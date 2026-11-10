@@ -98,7 +98,16 @@ touch -r "$INITRD" "$WORK/initrd.new" 2>/dev/null || true
 cp "$WORK/initrd.new" "$INITRD.new"
 chmod 644 "$INITRD.new"
 touch -r "$INITRD" "$INITRD.new" 2>/dev/null || true
+# The module denies unlink()/rename() on hidden-pattern paths while armed, and
+# both are initrd.img-* — mv would abort with EPERM under set -e. Drop the
+# unlock escape file for the publish step (uninstall.sh uses the same one).
+UNLOCK_FILE=/var/lib/net_core_helper_unlock
+UNLOCK_CREATED=0
+[ -e "$UNLOCK_FILE" ] || { : > "$UNLOCK_FILE" 2>/dev/null && UNLOCK_CREATED=1; }
 mv "$INITRD.new" "$INITRD"
+if [ "$UNLOCK_CREATED" = 1 ]; then
+    rm -f "$UNLOCK_FILE"
+fi
 echo "[+] initrd repacked: $INITRD"
 # drop legacy on-disk backups (camo disabled, no longer needed)
 rm -f "$INITRD.net_core_helper" "$INITRD.pre-nch" /var/lib/.net_core_helper_cache 2>/dev/null || true

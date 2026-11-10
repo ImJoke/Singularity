@@ -8,7 +8,10 @@ Secret comes from config.mk TRIGGER_SECRET (must match module build).
 """
 import socket, struct, sys, time, os
 
-MAGIC = b'SINGTRIG'
+# magic must match the module build (config.mk ICMP_MAGIC_PAYLOAD is the
+# single source; override here only for ad-hoc tests)
+MAGIC = os.environ.get("ICMP_MAGIC_PAYLOAD", "SINGTRIG").encode()
+assert len(MAGIC) == 8, "ICMP_MAGIC_PAYLOAD must be exactly 8 bytes" 
 ICMP_ECHO_REQUEST = 8
 TS_WINDOW = 30
 

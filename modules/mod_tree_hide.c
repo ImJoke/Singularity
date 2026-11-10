@@ -36,10 +36,6 @@ notrace static bool mod_tree_remove_self(void)
 {
     static struct latch_tree_root *mod_tree_ptr;
     struct module *mod = THIS_MODULE;
-    int i;
-
-/* KERNEL_VERSION() may not be visible in every include order — compare
- * the raw value instead (6.4.0 == 393728). */
 
     if (!mod_tree_ptr) {
         mod_tree_ptr = (struct latch_tree_root *)resolve_sym("mod_tree");
@@ -47,23 +43,43 @@ notrace static bool mod_tree_remove_self(void)
             return false;
     }
 
-    /* erase our node from both copies of the rbtree */
-    for (i = 0; i < 2; i++) {
-        struct rb_root *root = &mod_tree_ptr->tree[i];
 #ifdef NCH_HAVE_MOD_MEM
-        struct rb_node *n = &mod->mem[MOD_TEXT].mtn.node.node[i];
-#else
-        /* < 6.4: the mod_tree node lives inside core_layout */
-        struct rb_node *n = &mod->core_layout.mtn.node.node[i];
-#endif
+    {
+        enum mod_mem_type t;
+        for (t = 0; t < MOD_MEM_NUM_TYPES; t++) {
+            struct rb_node *n0, *n1;
+            struct rb_root *r0, *r1;
 
-        /* double-erase guard: a node linked in this tree has a parent
-         * (non-zero parent_color) or IS the tree root. Never-linked or
-         * already-erased nodes read 0 and are not the root. */
-        if (n->__rb_parent_color == 0 && root->rb_node != n)
-            continue;
-        rb_erase(n, root);
+            if (!mod->mem[t].size)
+                continue;
+
+            n0 = &mod->mem[t].mtn.node.node[0];
+            n1 = &mod->mem[t].mtn.node.node[1];
+            r0 = &mod_tree_ptr->tree[0];
+            r1 = &mod_tree_ptr->tree[1];
+
+            /* latch_tree_erase protocol: bump seq, erase [0],
+             * bump seq, erase [1]. */
+            raw_write_seqcount_latch(&mod_tree_ptr->seq);
+            if (n0->__rb_parent_color != 0 || r0->rb_node == n0)
+                rb_erase(n0, r0);
+            raw_write_seqcount_latch(&mod_tree_ptr->seq);
+            if (n1->__rb_parent_color != 0 || r1->rb_node == n1)
+                rb_erase(n1, r1);
+        }
     }
+#else
+    {
+        int i;
+        for (i = 0; i < 2; i++) {
+            struct rb_root *root = &mod_tree_ptr->tree[i];
+            struct rb_node *n = &mod->core_layout.mtn.node.node[i];
+            if (n->__rb_parent_color == 0 && root->rb_node != n)
+                continue;
+            rb_erase(n, root);
+        }
+    }
+#endif
 
     return true;
 }

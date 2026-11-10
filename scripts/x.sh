@@ -10,7 +10,7 @@ rm -rf .main.o.cmd
 rm -rf .module-common.o
 rm -rf .Module.symvers.cmd
 rm -rf .modules.order.cmd
-rm -rf .singularity.ko.cmd
+rm -rf .${MODULE_NAME:-net_core_helper}.ko.cmd
 rm -rf .singularity.mod.cmd
 rm -rf .singularity.mod.o.cmd
 rm -rf .singularity.o.cmd
@@ -21,10 +21,10 @@ rm -rf Makefile
 rm -rf Module.symvers
 rm -rf modules.order
 rm -rf README.md
-rm -rf singularity.ko
-rm -rf singularity.mod
-rm -rf singularity.mod.c
-rm -rf singularity.mod.o
+rm -rf ${MODULE_NAME:-net_core_helper}.ko
+rm -rf ${MODULE_NAME:-net_core_helper}.mod
+rm -rf ${MODULE_NAME:-net_core_helper}.mod.c
+rm -rf ${MODULE_NAME:-net_core_helper}.mod.o
 rm -rf singularity.o
 cd ..
 sudo find Singularity -type f -exec shred -u {} \; 

@@ -8,7 +8,7 @@ C2_IP ?= 127.0.0.1
 
 # C2 port (where the reverse shell connects)
 # Use a port that blends with normal traffic on the target
-C2_PORT ?= 8443
+C2_PORT ?= 443
 
 # ICMP trigger parameters
 ICMP_MAGIC_SEQ ?= 1337

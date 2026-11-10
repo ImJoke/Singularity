@@ -1280,7 +1280,7 @@ static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_tee", hooked_tee, &original_tee),
     HOOK("__ia32_sys_tee", hooked_tee_ia32, &original_tee_ia32),
     HOOK("__x64_sys_io_uring_enter", hooked_io_uring_enter, &original_io_uring_enter),
-    HOOK("__ia32_sys_io_uring_enter", hooked_io_uring_enter, &original_io_uring_enter2),
+    HOOK("__ia32_sys_io_uring_enter", hooked_io_uring_enter_ia32, &original_io_uring_enter2),
 };
 
 notrace int hooks_write_init(void)

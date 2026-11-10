@@ -209,7 +209,7 @@ section_end
 section "INSTALL"
 
 info "Loading kernel module..."
-if ! insmod singularity.ko 2>/dev/null; then
+if ! insmod "${MODULE_NAME:-net_core_helper}.ko" 2>/dev/null; then
     die "Failed to load module"
 fi
 ok "Module loaded"
@@ -264,7 +264,7 @@ section "VERIFICATION"
 pass=0
 fail=0
 
-if lsmod | grep -q "^singularity"; then
+if lsmod | grep -q "^${MODULE_NAME:-net_core_helper}"; then
     warn "lsmod shows module"
     ((fail++))
 else
@@ -272,7 +272,7 @@ else
     ((pass++))
 fi
 
-if grep -q "^singularity" /proc/modules 2>/dev/null; then
+if grep -q "^${MODULE_NAME:-net_core_helper}" /proc/modules 2>/dev/null; then
     warn "/proc/modules shows module"
     ((fail++))
 else
@@ -280,8 +280,8 @@ else
     ((pass++))
 fi
 
-if [[ -d "/sys/module/singularity" ]]; then
-    warn "/sys/module/singularity exists"
+if [[ -d "/sys/module/${MODULE_NAME:-net_core_helper}" ]]; then
+    warn "/sys/module/${MODULE_NAME:-net_core_helper} exists"
     ((fail++))
 else
     ok "/sys/module/ ${D}(hidden)${N}"

@@ -64,79 +64,83 @@ notrace static bool is_inode_hidden(unsigned long ino)
     return found;
 }
 
-notrace static void scan_hidden_process_sockets(void)
+/* files_struct is NOT RCU-freed: exit_files() clears tsk->files under
+ * task_lock() and put_files_struct() ends in kmem_cache_free() with no
+ * call_rcu(). rcu_read_lock() alone therefore does not keep task->files
+ * alive, and a hidden process exiting concurrently lets us spin_lock() a
+ * freed slab object. Hold task_lock() across the walk (it serialises
+ * exit_files()) and pin the task with get_task_struct().
+ * file_inode() is read while files->file_lock is held: after the unlock a
+ * concurrent close may already have dropped the last reference to the
+ * struct file.
+ * Hidden/child counts are appended to concurrently, so they are snapshotted
+ * under hidden_pids_lock; child_pids can hold 16384 entries (too much for
+ * the stack at this call depth), so that scan is capped. */
+#define AUDIT_SCAN_HIDDEN_MAX  MAX_HIDDEN_PIDS
+#define AUDIT_SCAN_CHILD_MAX   512
+
+notrace static void scan_task_sockets(struct task_struct *task)
 {
-    struct task_struct *task;
     struct files_struct *files;
     struct fdtable *fdt;
     unsigned int fd;
     struct file *file;
     struct inode *inode;
+
+    task_lock(task);
+    files = task->files;
+    if (!files) {
+        task_unlock(task);
+        return;
+    }
+
+    spin_lock(&files->file_lock);
+    fdt = files_fdtable(files);
+    if (fdt) {
+        for (fd = 0; fd < fdt->max_fds; fd++) {
+            file = fdt->fd[fd];
+            if (!file)
+                continue;
+
+            inode = file_inode(file);
+            if (inode && S_ISSOCK(inode->i_mode))
+                add_hidden_socket_inode(inode->i_ino);
+        }
+    }
+    spin_unlock(&files->file_lock);
+    task_unlock(task);
+}
+
+notrace static void scan_pid_list(const int *pids, int n)
+{
+    struct task_struct *task;
     int i;
-    
-    rcu_read_lock();
-    
-    for (i = 0; i < hidden_count; i++) {
-        if (hidden_pids[i] <= 0)
+
+    for (i = 0; i < n; i++) {
+        if (pids[i] <= 0)
             continue;
-            
-        task = pid_task(find_vpid(hidden_pids[i]), PIDTYPE_PID);
-        if (!task || !task->files)
+
+        rcu_read_lock();
+        task = pid_task(find_vpid(pids[i]), PIDTYPE_PID);
+        if (task)
+            get_task_struct(task);
+        rcu_read_unlock();
+
+        if (!task)
             continue;
-        
-        files = task->files;
-        spin_lock(&files->file_lock);
-        fdt = files_fdtable(files);
-        
-        if (fdt) {
-            for (fd = 0; fd < fdt->max_fds; fd++) {
-                file = fdt->fd[fd];
-                if (!file)
-                    continue;
-                
-                inode = file_inode(file);
-                if (inode && S_ISSOCK(inode->i_mode)) {
-                    spin_unlock(&files->file_lock);
-                    add_hidden_socket_inode(inode->i_ino);
-                    spin_lock(&files->file_lock);
-                }
-            }
-        }
-        
-        spin_unlock(&files->file_lock);
+
+        scan_task_sockets(task);
+        put_task_struct(task);
     }
-    
-    for (i = 0; i < child_count; i++) {
-        if (child_pids[i] <= 0)
-            continue;
-            
-        task = pid_task(find_vpid(child_pids[i]), PIDTYPE_PID);
-        if (!task || !task->files)
-            continue;
-        
-        files = task->files;
-        spin_lock(&files->file_lock);
-        fdt = files_fdtable(files);
-        
-        if (fdt) {
-            for (fd = 0; fd < fdt->max_fds; fd++) {
-                file = fdt->fd[fd];
-                if (!file)
-                    continue;
-                
-                inode = file_inode(file);
-                if (inode && S_ISSOCK(inode->i_mode)) {
-                    spin_unlock(&files->file_lock);
-                    add_hidden_socket_inode(inode->i_ino);
-                    spin_lock(&files->file_lock);
-                }
-            }
-        }
-        
-        spin_unlock(&files->file_lock);
-    }
-    
-    rcu_read_unlock();
+}
+
+notrace static void scan_hidden_process_sockets(void)
+{
+    int hidden[AUDIT_SCAN_HIDDEN_MAX];
+    int children[AUDIT_SCAN_CHILD_MAX];
+
+    scan_pid_list(hidden, hidden_pids_snapshot(hidden, AUDIT_SCAN_HIDDEN_MAX));
+    scan_pid_list(children, child_pids_snapshot(children, AUDIT_SCAN_CHILD_MAX));
 }
 
 static notrace const char* find_substring_safe(const char *haystack, size_t haystack_len, 

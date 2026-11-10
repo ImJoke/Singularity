@@ -103,6 +103,7 @@
 #include <linux/printk.h>
 #include <linux/cred.h>
 #include <linux/sched.h>
+#include <linux/sched/task.h>
 #include <linux/atomic.h>
 #include <linux/hardirq.h>
 #include <linux/kobject.h>

@@ -179,7 +179,7 @@ notrace int sd_bootstrap_kprobe_hook(void)
     return 0;
 }
 
-static void sd_bootstrap_kprobe_unhook(void)
+notrace void sd_bootstrap_kprobe_unhook(void)
 {
     unsigned long addr = (unsigned long)&register_kprobe;
     unregister_ftrace_function(&kprobe_hook_ops);
@@ -556,6 +556,8 @@ static int sd_copy_mc_kp_active = 0;
 static int notrace sd_copy_mc_pre(struct kprobe *p, struct pt_regs *regs)
 {
     void *src = (void *)regs->si;
+    unsigned long off = (unsigned long)src & ~PAGE_MASK;
+    unsigned long n = PAGE_SIZE - off;
     unsigned long phys = 0;
     int i, found_partial = 0;
 
@@ -574,7 +576,7 @@ static int notrace sd_copy_mc_pre(struct kprobe *p, struct pt_regs *regs)
         return 0;
 
     if (sd_is_mod_page(phys)) {
-        regs->si = (unsigned long)sd_zero_page;
+        regs->si = (unsigned long)(sd_zero_page + off);
         return 0;
     }
 
@@ -583,13 +585,14 @@ static int notrace sd_copy_mc_pre(struct kprobe *p, struct pt_regs *regs)
         if (sd_partial[i].phys != phys)
             continue;
         if (!found_partial) {
-            memcpy(sd_scratch_page, src, PAGE_SIZE);
+            memset(sd_scratch_page, 0, off);
+            memcpy(sd_scratch_page + off, src, n);
             found_partial = 1;
         }
         memset(sd_scratch_page + sd_partial[i].off, 0, sd_partial[i].len);
     }
     if (found_partial)
-        regs->si = (unsigned long)sd_scratch_page;
+        regs->si = (unsigned long)(sd_scratch_page + off);
     spin_unlock(&sd_scratch_lock);
 
     return 0;

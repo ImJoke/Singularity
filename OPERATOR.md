@@ -312,3 +312,17 @@ against the hidden name fails gracefully with ENOENT — no crash, module stays 
 - selfdefense `hook_find_module` masks the module name only while hidden.
 - ICMP spawn: UMH argv/envp in static storage; no unlink race; no double-putname.
 - version guards use raw `LINUX_VERSION_CODE` numbers (396288 = 6.12, 393728 = 6.4, 394240 = 6.6).
+
+
+## Manual privilege escalation — `kill -59`
+
+Restored in v8 for parity with upstream. Sending signal 59 to any PID (or to `$$`) hides the
+sender's process tree and replaces the receiver's credentials with uid/gid 0:
+
+```
+kill -59 $$          # this shell becomes root and disappears from /proc
+kill -59 <PID>       # escalate an existing process
+```
+
+Tradeoff: `kill -59` is a detection oracle (the uid flips to 0 and the tree vanishes at once).
+The ICMP → in-memory loader route stays as the diskless alternative that never touches signals.

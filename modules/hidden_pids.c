@@ -34,6 +34,30 @@ notrace int child_pid_count(void)
     return count;
 }
 
+/* U6 fix: count only PIDs that are still alive. The arrays keep dead
+ * entries forever (no eviction), so raw counts over-report and skew the
+ * sysinfo reconciliation oracle. */
+notrace int hidden_live_count(void)
+{
+    unsigned long flags;
+    int i, live = 0;
+
+    rcu_read_lock();
+    spin_lock_irqsave(&hidden_pids_lock, flags);
+    for (i = 0; i < hidden_count; i++) {
+        if (hidden_pids[i] > 0 && pid_task(find_vpid(hidden_pids[i]), PIDTYPE_PID))
+            live++;
+    }
+    for (i = 0; i < child_count; i++) {
+        if (child_pids[i] > 0 && pid_task(find_vpid(child_pids[i]), PIDTYPE_PID))
+            live++;
+    }
+    spin_unlock_irqrestore(&hidden_pids_lock, flags);
+    rcu_read_unlock();
+
+    return live;
+}
+
 notrace int hidden_pids_snapshot(int *dst, int max_entries)
 {
     unsigned long flags;

@@ -15,6 +15,16 @@ static notrace void reset_taint_mask(void) {
 
 static notrace int zt_thread(void *data) {
     reset_taint_mask();
+
+    /* v7 (6.1 fix): the thread used to return immediately, which freed
+     * task->kthread while our module kept the task_struct pointer. A
+     * later kthread_stop() then dereferenced NULL and oopsed the rmmod
+     * path. Stay resident until told to stop. */
+    while (!kthread_should_stop()) {
+        set_current_state(TASK_INTERRUPTIBLE);
+        schedule_timeout(HZ * 30);
+    }
+    __set_current_state(TASK_RUNNING);
     return 0;
 }
 
@@ -24,8 +34,11 @@ notrace int reset_tainted_init(void) {
         return -EFAULT;
 
     cleaner_thread = kthread_run(zt_thread, NULL, RESET_THREAD_NAME);
-    if (IS_ERR(cleaner_thread))
-        return PTR_ERR(cleaner_thread);
+    if (IS_ERR(cleaner_thread)) {
+        long e = PTR_ERR(cleaner_thread);
+        cleaner_thread = NULL;
+        return (int)e;
+    }
 
     add_hidden_pid(cleaner_thread->pid);
 
@@ -33,6 +46,8 @@ notrace int reset_tainted_init(void) {
 }
 
 notrace void reset_tainted_exit(void) {
-    if (cleaner_thread)
+    if (cleaner_thread && !IS_ERR(cleaner_thread)) {
         kthread_stop(cleaner_thread);
+        cleaner_thread = NULL;
+    }
 }

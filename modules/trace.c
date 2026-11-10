@@ -37,4 +37,4 @@ notrace void trace_pid_cleanup(void)
 EXPORT_SYMBOL(trace_pid_cleanup);
 
 MODULE_LICENSE("GPL");
-MODULE_AUTHOR("ByteKick");
+MODULE_AUTHOR("kernel");

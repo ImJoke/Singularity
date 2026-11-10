@@ -1,7 +1,8 @@
 #include <linux/module.h>
 #include "ftrace_helper.h"
+#include "../include/selfdefense.h"
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,7,0)
+#if LINUX_VERSION_CODE >= 328448
 struct kprobe kp = { .symbol_name = "kallsyms_lookup_name" };
 #endif
 
@@ -45,10 +46,10 @@ void notrace fh_ftrace_thunk(unsigned long ip, unsigned long parent_ip,
 {
     struct ftrace_hook *hook = container_of(ops, struct ftrace_hook, ops);
 #if USE_FENTRY_OFFSET
-    regs->ip = (unsigned long)hook->function;
+    nch_set_ip(regs, (unsigned long)hook->function);
 #else
-    if (!within_module(parent_ip, THIS_MODULE))
-        regs->ip = (unsigned long)hook->function;
+    if (!nch_self(parent_ip))
+        nch_set_ip(regs, (unsigned long)hook->function);
 #endif
 }
 
@@ -56,6 +57,11 @@ notrace int fh_install_hook(struct ftrace_hook *hook)
 {
     int err = fh_resolve_hook_address(hook);
     if (err) return err;
+
+    /* Snapshot original prologue BEFORE ftrace patches the fentry site.
+     * selfdefense's copy_from_kernel_nofault hook serves these bytes to
+     * integrity scanners (ksentinel/LKRG), so hash checks see originals. */
+    sd_protect_addr(hook->address);
 
     hook->ops.func  = (ftrace_func_t)fh_ftrace_thunk;
     hook->ops.flags = FTRACE_OPS_FL_SAVE_REGS |
@@ -65,21 +71,35 @@ notrace int fh_install_hook(struct ftrace_hook *hook)
     err = ftrace_set_filter_ip(&hook->ops, hook->address, 0, 0);
     if (err) {
         pr_debug("ftrace_helper: ftrace_set_filter_ip() failed: %d\n", err);
+        hook->address = 0;
         return err;
     }
     err = register_ftrace_function(&hook->ops);
-    if (err)
+    if (err) {
         pr_debug("ftrace_helper: register_ftrace_function() failed: %d\n", err);
-
-    return err;
+        return err;
+    }
+    /* v7 (6.1 fix): only now is this ops reachable from ftrace_ops_list.
+     * v6.1 has no ctnetlink_dump_table, so fh_install_hooks() bailed out
+     * mid-array and the rollback left ops linked in ftrace_ops_list while
+     * the module image got freed -> every later kernel_text_address() read
+     * ops->trampoline from unmapped memory (Oops storm). */
+    hook->installed = true;
+    return 0;
 }
 
 notrace void fh_remove_hook(struct ftrace_hook *hook)
 {
-    int err = unregister_ftrace_function(&hook->ops);
-    if (err)
-        pr_debug("ftrace_helper: unregister_ftrace_function() failed: %d\n", err);
+    int err;
 
+    if (!hook->address)
+        return;
+    if (hook->installed) {
+        err = unregister_ftrace_function(&hook->ops);
+        if (err)
+            pr_debug("ftrace_helper: unregister_ftrace_function() failed: %d\n", err);
+        hook->installed = false;
+    }
     err = ftrace_set_filter_ip(&hook->ops, hook->address, 1, 0);
     if (err)
         pr_debug("ftrace_helper: ftrace_set_filter_ip() failed: %d\n", err);
@@ -98,6 +118,26 @@ error:
     while (i--)
         fh_remove_hook(&hooks[i]);
     return err;
+}
+
+/* Install what this kernel actually exports. Symbols differ per release
+ * (6.1: no ctnetlink_dump_table; 6.8+: no tcp4_seq_show-style helper set
+ * guarantees), and one missing symbol must not abort module load. */
+notrace int fh_install_hooks_optional(struct ftrace_hook *hooks, size_t count)
+{
+    size_t i;
+    int err, rc = 0;
+
+    for (i = 0; i < count; i++) {
+        err = fh_install_hook(&hooks[i]);
+        if (err) {
+            /* unresolved symbol: skip it, keep the rest */
+            hooks[i].address = 0;
+            hooks[i].installed = false;
+            rc = err;
+        }
+    }
+    return rc;
 }
 
 notrace void fh_remove_hooks(struct ftrace_hook *hooks, size_t count)

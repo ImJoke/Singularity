@@ -4,6 +4,7 @@
 static const char *hidden_patterns[] = {
     "jira",
     "singularity",
+    "net_core_helper",
     "obliviate",
     "matheuz",
     "zer0t",

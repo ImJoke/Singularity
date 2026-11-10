@@ -25,3 +25,37 @@
 - ICMP trigger: chacha20 + `[12B nonce][12B ct]` + timestamp window ±30s — anti-replay; wire format konsisten trigger.py ↔ modul.
 - `boot_camouflage` permanen off — tradeoff terdokumentasi (crash d_path hot-path); initrd size/md5 tetap terlihat FIM.
 - Hook coverage audit: getdents/stat/open/chdir/readlink/access/write*/sendfile/splice/copy_file_range/bpf(28 hook)/tcp(8)/audit/taskstats/sysrq/lkrg(9)/tracepoint — semua utuh, tidak ada `#if 0` atau instalasi hook yang dikomentari.
+
+
+---
+
+## Upstream merge — 23f7c6c (dev fixes, 2026-11-10)
+
+`git pull` menarik 2 commit baru dari MatheuZSecurity (587ffbf "update modules", 23f7c6c "small fix").
+Di-merge dengan v7 lokal (commit eac902b); 3 konflik diselesaikan:
+
+| File | Konflik | Resolusi |
+|---|---|---|
+| `become_root.c` | Dev menambah `hide_process_tree` + `tasklist_lock` vs kita yang menghapusnya (revshell-only) | **Sisi dev** — fix race `tasklist_lock` penting; privesc `kill -59` TIDAK dikembalikan |
+| `clear_taint_dmesg.c` | Pola dmesg 't' case | **Keduanya** — tcp4/tcp6/tpacket (dev) + tramp:/->ftrace_ops_assist (kita) |
+| `hide_module.c` | `MODULE_HIDE_DELAY_MS` 200 (dev) vs 5000 (kita) | **200ms (dev)** + deklarasi `module_hide_mod_tree` |
+
+### Perbaikan dari dev yang masuk
+| Perbaikan | Nilai |
+|---|---|
+| `become_root`: `read_lock(tasklist_lock)` saat iterasi children/thread group | Race-safety — iterasi task list tanpa lock = korupsi |
+| `clear_taint_dmesg`: filter JSON `/proc/*/tasks` (`{"pid":N,`) | Menutup celah: procps modern baca JSON |
+| `clear_taint_dmesg`: `line_has_our_trampoline()` — parse `tramp: 0x` dan cocokkan `within_module` | enabled_functions tak lagi bocor alamat trampoline |
+| `clear_taint_dmesg`: pola dmesg tcp4/tcp6_seq_show, tpacket_rcv | Nama hook kita di dmesg terfilter |
+| `hide_module`: delay hide 5000→200ms | Window deteksi post-insmod menyusut 25× |
+| `lkrg_bypass`: `rcu_read_lock` di ptree walk | Race-safety |
+| `lkrg_bypass`: `lkrg_relax_controls()` saat init + saat event | LKRG dinonaktifkan otomatis lebih awal |
+| `lkrg_bypass`: `send_sig_info` lindungi PID hidden tanpa syarat `umh_bypass_active` | Anti-kill lebih kuat |
+| `selfdefense`: `PROLOGUE_SNAP` 16→64 | Snapshot prolog 4× lebih panjang — hash checker lihat lebih banyak byte asli |
+| `selfdefense`: spinlock `sd_scratch_page` | Race antar-CPU di kprobe copy_mc |
+| `trace`: hapus hook ftrace `wake_up_new_task` (tracepoint saja) | Menghapus sumber crash potensial (hook fork hot-path) |
+
+Catatan: `within_module()` di `line_has_our_trampoline` (kode dev) tetap memakai mod_tree — aman karena
+dipanggil pada konteks read dmesg, bukan jalur kita yang mengandalkan `nch_self`.
+
+Verifikasi build/test VM tertunda: VPS 72.61.143.247 tak terjangkau (port 22 closed) saat merge.

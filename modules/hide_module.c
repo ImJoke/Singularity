@@ -50,19 +50,21 @@ static void __sanitize_module_info(struct module *mod)
 
 static void __remove_symbols_from_kallsyms(struct module *mod)
 {
+    /* v8: restore upstream symbol removal, now that selfdefense's
+     * hook_kallsyms_lookup() answers a neutral name for nch_self()
+     * addresses — ftrace's t_show()/print_rec() therefore still resolve
+     * our trampolines (no WARN, no empty enabled_functions) while the
+     * symbol table itself stays invisible to /proc/kallsyms readers.
+     * v6.11 nulled nothing because the lookup fallback did not exist. */
     if (!mod->kallsyms)
         return;
-    /* Keep symtab/strtab INTACT (v6.11 fix): ftrace's t_show() ->
-     * print_rec() -> kallsyms_lookup() resolves our hooked functions.
-     * Nulling them made every lookup for our IPs fail → print_rec()
-     * returned -1 → WARN_ON_ONCE in t_show and an empty
-     * enabled_functions (a trivially observable artifact).
-     * Only the symbol COUNT and the module name are hidden; individual
-     * symbols still resolve, but no "net_core_helper" tag shows up
-     * because mod->name is zeroed (modname stays NULL → no "[name]"). */
-    (void)mod; /* everything intact: symbols still resolve, and mod->name
-                * is already zeroed by __sanitize_module_info() so no
-                * "[net_core_helper]" tag appears anywhere. */
+
+    mod->kallsyms->num_symtab = 0;
+    mod->kallsyms->symtab = NULL;
+    mod->kallsyms->strtab = NULL;
+#if LINUX_VERSION_CODE >= 393728   /* 6.4: typetab added */
+    mod->kallsyms->typetab = NULL;
+#endif
 }
 
 

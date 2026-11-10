@@ -855,7 +855,14 @@ notrace static bool should_filter_file(const char *filename) {
         strcmp(filename, "vmallocinfo") == 0 ||
         strcmp(filename, "trace_pipe") == 0 ||
         strcmp(filename, "touched_functions") == 0 ||
-        strcmp(filename, "messages") == 0)
+        strcmp(filename, "messages") == 0 ||
+        /* v8: the prefix families below do not match their base name
+         * ("kern.log." never matches "kern.log") — keep the bare names or
+         * the most-read log files are left unfiltered. */
+        strcmp(filename, "kern.log") == 0 ||
+        strcmp(filename, "syslog") == 0 ||
+        strcmp(filename, "auth.log") == 0 ||
+        strcmp(filename, "kcore") == 0)
         return true;
 
     /* rotation families (syslog.N, syslog.N.gz, kern.log.N, auth.log.N) */

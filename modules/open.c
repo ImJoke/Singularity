@@ -22,27 +22,32 @@ static asmlinkage long (*orig_fstat)(const struct pt_regs *);
 static asmlinkage long (*orig_fstat32)(const struct pt_regs *);
 
 
-static notrace bool is_hidden_proc_path(const char __user *pathname)
+static notrace noinline bool is_hidden_proc_path(const char __user *pathname)
 {
-    char buf[PATH_BUF_SIZE];
+    char *buf;
     long copied;
     char pid_buf[16] = {0};
     int i = 0, pid;
+    bool ret = false;
+    const char *after;
 
     if (!pathname)
         return false;
 
-    memset(buf, 0, PATH_BUF_SIZE);
-    copied = strncpy_from_user(buf, pathname, PATH_BUF_SIZE - 1);
-    if (copied < 0)
+    buf = __getname();
+    if (!buf)
         return false;
 
-    buf[PATH_BUF_SIZE - 1] = '\0';
+    copied = strncpy_from_user(buf, pathname, PATH_MAX - 1);
+    if (copied < 0)
+        goto out;
+
+    buf[PATH_MAX - 1] = '\0';
 
     if (strncmp(buf, "/proc/", 6) != 0)
-        return false;
+        goto out;
 
-    const char *after = buf + 6;
+    after = buf + 6;
     while (i < (int)sizeof(pid_buf) - 1 &&
            after[i] &&
            after[i] != '/' &&
@@ -53,15 +58,19 @@ static notrace bool is_hidden_proc_path(const char __user *pathname)
     pid_buf[i] = '\0';
 
     if (i == 0)
-        return false;
+        goto out;
 
     if (kstrtoint(pid_buf, 10, &pid) < 0)
-        return false;
+        goto out;
 
     if (pid == (int)task_tgid_vnr(current))
-        return false;
+        goto out;
 
-    return is_hidden_pid(pid) || is_child_pid(pid) || pid_is_thread(pid);
+    ret = is_hidden_pid(pid) || is_child_pid(pid) || pid_is_thread(pid);
+
+out:
+    __putname(buf);
+    return ret;
 }
 
 /* Don't block O_CREAT: a user creating a file whose name happens to match

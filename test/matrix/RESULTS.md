@@ -71,3 +71,23 @@ Root cause of the stale ops: ftrace_helper.c fh_remove_hook swallows
 unregister_ftrace_function failure via pr_debug (compiled out in release).
 TODO: harden with pr_err + module-level stale-ops counter (install.sh
 retry path can panic a real box this way).
+
+## 6.1 REGRESSION VERIFIED (v8.3.19 code)
+Build rc=0, C2 insmod rc=0, C3=0, C5=0, C6/C7 hide, C9 1000→0,
+C10=0 (fixed grep), C11 taint=0, C13 port hidden. **The v8.3.19
+__ia32_sys_pwrite64 rename is SAFE** — both `__ia32_sys_pwrite64` AND
+`__x64_sys_ia32_pwrite64` exist on 6.1 kallsyms (the old name was a valid
+6.x alias, absent on 5.4). No green cells broken.
+
+## FINAL CELL STATUS (4 FULL GREEN)
+| Kernel | Verdict |
+|---|---|
+| 6.12 host | ✅ build sanity |
+| **6.1 (lab1)** | ✅ **13/13 + regression verified on v8.3.19** |
+| **6.8 (lab2)** | ✅ **13/13** (re-verify pending on v8.3.19+) |
+| **5.15 (lab5)** | ✅ **13/13** (re-verify pending on v8.3.19+) |
+| **5.4 (lab3)** | ✅ **13/13 FRESH-BOOT VERIFIED** |
+| 5.10 Debian | ⏸ headers archive 404 |
+| 5.13 PVE | ⏸ not started |
+| 4.4 Photon | ⏸ needs kprobe backend |
+| 3.10 RHEL7 | ⏸ needs kprobe backend |

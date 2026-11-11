@@ -682,7 +682,15 @@ notrace int selfdefense_init(void)
     sd_resource_lock = (rwlock_t *)resolve_sym("resource_lock");
     sd_init_mod_pages();
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
     err = fh_install_hooks(sd_hooks_core, ARRAY_SIZE(sd_hooks_core));
+#else
+    /* <5.8: skip the probe_kernel_read hook — ftrace IPMODIFY on this
+     * tiny function recurses (orig call re-enters the fentry site) and
+     * exhausts the stack. We lose snapshot-serving on 5.4 but keep the
+     * other four core hooks. */
+    err = fh_install_hooks(&sd_hooks_core[1], ARRAY_SIZE(sd_hooks_core) - 1);
+#endif
     if (err)
         return err;
 

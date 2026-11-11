@@ -16,7 +16,7 @@
  * Use __getname()/putname() which allocates from the names_cache slab —
  * usercopy whitelists slab allocations unconditionally.
  */
-notrace __attribute__((noinline))
+notrace noinline
 bool should_hide_path(const char __user *pathname)
 {
     char *buf;

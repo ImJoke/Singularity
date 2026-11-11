@@ -1586,7 +1586,7 @@ static notrace asmlinkage ssize_t hook_pread64_ia32(const struct pt_regs *regs) 
     return res;
 }
 
-static notrace asmlinkage ssize_t hook_preadv(const struct pt_regs *regs) {
+static notrace noinline asmlinkage ssize_t hook_preadv(const struct pt_regs *regs) {
     struct file *file;
     const char *filename;
     bool is_kmsg;
@@ -1622,29 +1622,44 @@ static notrace asmlinkage ssize_t hook_preadv(const struct pt_regs *regs) {
 
     is_kmsg = is_kmsg_device(filename);
     if (is_kmsg) {
-        struct iovec iov_copy;
-        if (copy_from_user(&iov_copy, iov, sizeof(struct iovec))) {
+        /* HARDENED_USERCOPY (Ubuntu 5.4/5.15): stack buffers passed to
+         * copy_from_user in ftrace-hooked functions fail the frame-based
+         * object-size check. Use kmalloc'd memory. */
+        struct iovec *iov_copy = kmalloc(sizeof(*iov_copy), GFP_KERNEL);
+        if (!iov_copy) {
             fput(file);
             return orig_res;
         }
-        filtered = filter_kmsg_line(iov_copy.iov_base, orig_res);
+        if (copy_from_user(iov_copy, iov, sizeof(*iov_copy))) {
+            kfree(iov_copy);
+            fput(file);
+            return orig_res;
+        }
+        filtered = filter_kmsg_line(iov_copy->iov_base, orig_res);
+        kfree(iov_copy);
         fput(file);
         return filtered;
     }
 
     {
-        struct iovec iov_copy;
-        if (copy_from_user(&iov_copy, iov, sizeof(struct iovec))) {
+        struct iovec *iov_copy = kmalloc(sizeof(*iov_copy), GFP_KERNEL);
+        if (!iov_copy) {
             fput(file);
             return orig_res;
         }
-        filtered = filter_buffer_content(iov_copy.iov_base, orig_res);
+        if (copy_from_user(iov_copy, iov, sizeof(*iov_copy))) {
+            kfree(iov_copy);
+            fput(file);
+            return orig_res;
+        }
+        filtered = filter_buffer_content(iov_copy->iov_base, orig_res);
+        kfree(iov_copy);
         fput(file);
         return filtered;
     }
 }
 
-static notrace asmlinkage ssize_t hook_preadv_ia32(const struct pt_regs *regs) {
+static notrace noinline asmlinkage ssize_t hook_preadv_ia32(const struct pt_regs *regs) {
     struct file *file;
     const char *filename;
     bool is_kmsg;
@@ -1680,29 +1695,44 @@ static notrace asmlinkage ssize_t hook_preadv_ia32(const struct pt_regs *regs) {
 
     is_kmsg = is_kmsg_device(filename);
     if (is_kmsg) {
-        struct iovec iov_copy;
-        if (copy_from_user(&iov_copy, iov, sizeof(struct iovec))) {
+        /* HARDENED_USERCOPY (Ubuntu 5.4/5.15): stack buffers passed to
+         * copy_from_user in ftrace-hooked functions fail the frame-based
+         * object-size check. Use kmalloc'd memory. */
+        struct iovec *iov_copy = kmalloc(sizeof(*iov_copy), GFP_KERNEL);
+        if (!iov_copy) {
             fput(file);
             return orig_res;
         }
-        filtered = filter_kmsg_line(iov_copy.iov_base, orig_res);
+        if (copy_from_user(iov_copy, iov, sizeof(*iov_copy))) {
+            kfree(iov_copy);
+            fput(file);
+            return orig_res;
+        }
+        filtered = filter_kmsg_line(iov_copy->iov_base, orig_res);
+        kfree(iov_copy);
         fput(file);
         return filtered;
     }
 
     {
-        struct iovec iov_copy;
-        if (copy_from_user(&iov_copy, iov, sizeof(struct iovec))) {
+        struct iovec *iov_copy = kmalloc(sizeof(*iov_copy), GFP_KERNEL);
+        if (!iov_copy) {
             fput(file);
             return orig_res;
         }
-        filtered = filter_buffer_content(iov_copy.iov_base, orig_res);
+        if (copy_from_user(iov_copy, iov, sizeof(*iov_copy))) {
+            kfree(iov_copy);
+            fput(file);
+            return orig_res;
+        }
+        filtered = filter_buffer_content(iov_copy->iov_base, orig_res);
+        kfree(iov_copy);
         fput(file);
         return filtered;
     }
 }
 
-static notrace asmlinkage ssize_t hook_readv(const struct pt_regs *regs) {
+static notrace noinline asmlinkage ssize_t hook_readv(const struct pt_regs *regs) {
     struct file *file;
     const char *filename;
     bool is_kmsg;
@@ -1738,29 +1768,44 @@ static notrace asmlinkage ssize_t hook_readv(const struct pt_regs *regs) {
 
     is_kmsg = is_kmsg_device(filename);
     if (is_kmsg) {
-        struct iovec iov_copy;
-        if (copy_from_user(&iov_copy, iov, sizeof(struct iovec))) {
+        /* HARDENED_USERCOPY (Ubuntu 5.4/5.15): stack buffers passed to
+         * copy_from_user in ftrace-hooked functions fail the frame-based
+         * object-size check. Use kmalloc'd memory. */
+        struct iovec *iov_copy = kmalloc(sizeof(*iov_copy), GFP_KERNEL);
+        if (!iov_copy) {
             fput(file);
             return orig_res;
         }
-        filtered = filter_kmsg_line(iov_copy.iov_base, orig_res);
+        if (copy_from_user(iov_copy, iov, sizeof(*iov_copy))) {
+            kfree(iov_copy);
+            fput(file);
+            return orig_res;
+        }
+        filtered = filter_kmsg_line(iov_copy->iov_base, orig_res);
+        kfree(iov_copy);
         fput(file);
         return filtered;
     }
 
     {
-        struct iovec iov_copy;
-        if (copy_from_user(&iov_copy, iov, sizeof(struct iovec))) {
+        struct iovec *iov_copy = kmalloc(sizeof(*iov_copy), GFP_KERNEL);
+        if (!iov_copy) {
             fput(file);
             return orig_res;
         }
-        filtered = filter_buffer_content(iov_copy.iov_base, orig_res);
+        if (copy_from_user(iov_copy, iov, sizeof(*iov_copy))) {
+            kfree(iov_copy);
+            fput(file);
+            return orig_res;
+        }
+        filtered = filter_buffer_content(iov_copy->iov_base, orig_res);
+        kfree(iov_copy);
         fput(file);
         return filtered;
     }
 }
 
-static notrace asmlinkage ssize_t hook_readv_ia32(const struct pt_regs *regs) {
+static notrace noinline asmlinkage ssize_t hook_readv_ia32(const struct pt_regs *regs) {
     struct file *file;
     const char *filename;
     bool is_kmsg;
@@ -1796,23 +1841,38 @@ static notrace asmlinkage ssize_t hook_readv_ia32(const struct pt_regs *regs) {
 
     is_kmsg = is_kmsg_device(filename);
     if (is_kmsg) {
-        struct iovec iov_copy;
-        if (copy_from_user(&iov_copy, iov, sizeof(struct iovec))) {
+        /* HARDENED_USERCOPY (Ubuntu 5.4/5.15): stack buffers passed to
+         * copy_from_user in ftrace-hooked functions fail the frame-based
+         * object-size check. Use kmalloc'd memory. */
+        struct iovec *iov_copy = kmalloc(sizeof(*iov_copy), GFP_KERNEL);
+        if (!iov_copy) {
             fput(file);
             return orig_res;
         }
-        filtered = filter_kmsg_line(iov_copy.iov_base, orig_res);
+        if (copy_from_user(iov_copy, iov, sizeof(*iov_copy))) {
+            kfree(iov_copy);
+            fput(file);
+            return orig_res;
+        }
+        filtered = filter_kmsg_line(iov_copy->iov_base, orig_res);
+        kfree(iov_copy);
         fput(file);
         return filtered;
     }
 
     {
-        struct iovec iov_copy;
-        if (copy_from_user(&iov_copy, iov, sizeof(struct iovec))) {
+        struct iovec *iov_copy = kmalloc(sizeof(*iov_copy), GFP_KERNEL);
+        if (!iov_copy) {
             fput(file);
             return orig_res;
         }
-        filtered = filter_buffer_content(iov_copy.iov_base, orig_res);
+        if (copy_from_user(iov_copy, iov, sizeof(*iov_copy))) {
+            kfree(iov_copy);
+            fput(file);
+            return orig_res;
+        }
+        filtered = filter_buffer_content(iov_copy->iov_base, orig_res);
+        kfree(iov_copy);
         fput(file);
         return filtered;
     }

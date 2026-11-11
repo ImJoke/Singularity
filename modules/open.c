@@ -186,12 +186,16 @@ static notrace asmlinkage long hook_faccessat32(const struct pt_regs *regs)
     return orig_faccessat32(regs);
 }
 
-static notrace asmlinkage long hook_openat2(const struct pt_regs *regs)
+notrace noinline
+static asmlinkage long hook_openat2(const struct pt_regs *regs)
 {
     const char __user *pathname = (const char __user *)regs->si;
     const void __user *how = (const void __user *)regs->dx;
     __u64 flags = 0;
-    if (how && copy_from_user(&flags, how, sizeof(flags)) != 0)
+    /* get_user for a single scalar avoids the HARDENED_USERCOPY stack
+     * object-size check that copy_from_user(&scalar,...) trips on
+     * Ubuntu 5.4/5.15 ftrace-hooked frames. */
+    if (how && get_user(flags, (__u64 __user *)how) != 0)
         flags = 0;
     if (!(flags & O_CREAT) && should_hide_path(pathname))
         return -ENOENT;

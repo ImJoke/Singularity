@@ -447,29 +447,44 @@ static notrace int hooked_ctnetlink_dump_table(struct sk_buff *skb,
  * so the port looks permanently occupied by something invisible. */
 static asmlinkage long (*orig_inet_bind)(const struct pt_regs *);
 
-static notrace asmlinkage long hooked_inet_bind(const struct pt_regs *regs)
+notrace noinline
+static asmlinkage long hooked_inet_bind(const struct pt_regs *regs)
 {
     struct sockaddr __user *uaddr = (struct sockaddr __user *)regs->si;
     int addrlen = (int)regs->dx;
-    unsigned short fam;
 
     if (!uaddr || addrlen < (int)sizeof(unsigned short))
         return orig_inet_bind(regs);
-    if (copy_from_user(&fam, uaddr, sizeof(fam)) != 0)
-        return orig_inet_bind(regs);
 
-    /* v6.3x (critic): IPv6 was missed, so [::]:443 still bound and the
-     * v4/v6 results disagreed. Cover both families. */
-    if (fam == AF_INET && addrlen >= (int)sizeof(struct sockaddr_in)) {
-        struct sockaddr_in sin4;
-        if (copy_from_user(&sin4, uaddr, sizeof(sin4)) == 0 &&
-            ntohs(sin4.sin_port) == PORT)
-            return -EADDRINUSE;
-    } else if (fam == AF_INET6 && addrlen >= (int)sizeof(struct sockaddr_in6)) {
-        struct sockaddr_in6 sin6;
-        if (copy_from_user(&sin6, uaddr, sizeof(sin6)) == 0 &&
-            ntohs(sin6.sin6_port) == PORT)
-            return -EADDRINUSE;
+    /* HARDENED_USERCOPY: heap-allocate all sockaddr copies — stack
+     * buffers in ftrace-hooked frames fail the object-size check on
+     * Ubuntu 5.4/5.15. Single allocation covers the largest family. */
+    {
+        struct sockaddr_in6 *sa = kmalloc(sizeof(*sa), GFP_KERNEL);
+        if (!sa)
+            return orig_inet_bind(regs);
+
+        if (copy_from_user(sa, uaddr, sizeof(sa->sin6_family)) != 0) {
+            kfree(sa);
+            return orig_inet_bind(regs);
+        }
+
+        /* v6.3x (critic): IPv6 was missed, so [::]:443 still bound and
+         * the v4/v6 results disagreed. Cover both families. */
+        if (sa->sin6_family == AF_INET && addrlen >= (int)sizeof(struct sockaddr_in)) {
+            if (copy_from_user(sa, uaddr, sizeof(struct sockaddr_in)) == 0 &&
+                ntohs(((struct sockaddr_in *)sa)->sin_port) == PORT) {
+                kfree(sa);
+                return -EADDRINUSE;
+            }
+        } else if (sa->sin6_family == AF_INET6 && addrlen >= (int)sizeof(struct sockaddr_in6)) {
+            if (copy_from_user(sa, uaddr, sizeof(*sa)) == 0 &&
+                ntohs(sa->sin6_port) == PORT) {
+                kfree(sa);
+                return -EADDRINUSE;
+            }
+        }
+        kfree(sa);
     }
     return orig_inet_bind(regs);
 }

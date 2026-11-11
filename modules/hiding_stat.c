@@ -160,62 +160,71 @@ out:
     return cnt;
 }
 
-static notrace void adjust_user_stat_nlink(const char __user *pathname_user, void __user *user_stat, size_t stat_size, bool is_statx)
+static notrace noinline void adjust_user_stat_nlink(const char __user *pathname_user, void __user *user_stat, size_t stat_size, bool is_statx)
 {
     int hidden_cnt;
+    void *kbuf;
 
     if (!user_stat || !pathname_user)
         return;
 
+    /* HARDENED_USERCOPY (Ubuntu 5.4/5.15): stack buffers passed to
+     * copy_to_user/copy_from_user from ftrace-hooked callers fail the
+     * frame-based object-size check. Use one kmalloc'd buffer sized for
+     * the largest stat variant, shared by all branches below. */
+    kbuf = kmalloc(sizeof(struct statx), GFP_KERNEL);
+    if (!kbuf)
+        return;
+
     if (is_statx) {
-        struct statx kstx;
-        if (copy_from_user(&kstx, user_stat, sizeof(kstx)))
-            return;
-        if (!S_ISDIR(kstx.stx_mode))
-            return;
+        struct statx *kstx = kbuf;
+        if (copy_from_user(kstx, user_stat, sizeof(*kstx)))
+            goto out;
+        if (!S_ISDIR(kstx->stx_mode))
+            goto out;
         hidden_cnt = count_hidden_subdirs(pathname_user);
         if (hidden_cnt <= 0)
-            return;
-        if (kstx.stx_nlink > (u64)hidden_cnt)
-            kstx.stx_nlink -= (u64)hidden_cnt;
+            goto out;
+        if (kstx->stx_nlink > (u64)hidden_cnt)
+            kstx->stx_nlink -= (u64)hidden_cnt;
         else
-            kstx.stx_nlink = 1;
-        copy_to_user(user_stat, &kstx, sizeof(kstx));
-        return;
+            kstx->stx_nlink = 1;
+        copy_to_user(user_stat, kstx, sizeof(*kstx));
+        goto out;
     }
 
     if (stat_size == sizeof(struct stat)) {
-        struct stat kst;
-        if (copy_from_user(&kst, user_stat, sizeof(kst)))
-            return;
-        if (!S_ISDIR(kst.st_mode))
-            return;
+        struct stat *kst = kbuf;
+        if (copy_from_user(kst, user_stat, sizeof(*kst)))
+            goto out;
+        if (!S_ISDIR(kst->st_mode))
+            goto out;
         hidden_cnt = count_hidden_subdirs(pathname_user);
         if (hidden_cnt <= 0)
-            return;
-        if (kst.st_nlink > (unsigned long)hidden_cnt)
-            kst.st_nlink -= (unsigned long)hidden_cnt;
+            goto out;
+        if (kst->st_nlink > (unsigned long)hidden_cnt)
+            kst->st_nlink -= (unsigned long)hidden_cnt;
         else
-            kst.st_nlink = 1;
-        copy_to_user(user_stat, &kst, sizeof(kst));
-        return;
+            kst->st_nlink = 1;
+        copy_to_user(user_stat, kst, sizeof(*kst));
+        goto out;
     }
 
     if (stat_size == sizeof(struct compat_stat)) {
-        struct compat_stat kcs;
-        if (copy_from_user(&kcs, user_stat, sizeof(kcs)))
-            return;
-        if (!S_ISDIR(kcs.st_mode))
-            return;
+        struct compat_stat *kcs = kbuf;
+        if (copy_from_user(kcs, user_stat, sizeof(*kcs)))
+            goto out;
+        if (!S_ISDIR(kcs->st_mode))
+            goto out;
         hidden_cnt = count_hidden_subdirs(pathname_user);
         if (hidden_cnt <= 0)
-            return;
-        if (kcs.st_nlink > (compat_nlink_t)hidden_cnt)
-            kcs.st_nlink -= (compat_nlink_t)hidden_cnt;
+            goto out;
+        if (kcs->st_nlink > (compat_nlink_t)hidden_cnt)
+            kcs->st_nlink -= (compat_nlink_t)hidden_cnt;
         else
-            kcs.st_nlink = 1;
-        copy_to_user(user_stat, &kcs, sizeof(kcs));
-        return;
+            kcs->st_nlink = 1;
+        copy_to_user(user_stat, kcs, sizeof(*kcs));
+        goto out;
     }
 
 /* struct stat64 is only declared for arches that have a distinct 64-bit
@@ -225,24 +234,25 @@ static notrace void adjust_user_stat_nlink(const char __user *pathname_user, voi
 #if defined(CONFIG_KALLSYMS) && (defined(__sparc__) || defined(__alpha__) || \
                                  defined(__sh__) || defined(__s390x__))
     if (stat_size == sizeof(struct stat64)) {
-        struct stat64 kst64;
-        if (copy_from_user(&kst64, user_stat, sizeof(kst64)))
-            return;
-        if (!S_ISDIR(kst64.st_mode))
-            return;
+        struct stat64 *kst64 = kbuf;
+        if (copy_from_user(kst64, user_stat, sizeof(*kst64)))
+            goto out;
+        if (!S_ISDIR(kst64->st_mode))
+            goto out;
         hidden_cnt = count_hidden_subdirs(pathname_user);
         if (hidden_cnt <= 0)
-            return;
-        if (kst64.st_nlink > (unsigned long)hidden_cnt)
-            kst64.st_nlink -= (unsigned long)hidden_cnt;
+            goto out;
+        if (kst64->st_nlink > (unsigned long)hidden_cnt)
+            kst64->st_nlink -= (unsigned long)hidden_cnt;
         else
-            kst64.st_nlink = 1;
-        copy_to_user(user_stat, &kst64, sizeof(kst64));
-        return;
+            kst64->st_nlink = 1;
+        copy_to_user(user_stat, kst64, sizeof(*kst64));
+        goto out;
     }
 #endif
 
-    return;
+out:
+    kfree(kbuf);
 }
 
 

@@ -451,20 +451,20 @@ send_normal:
     return orig_netlink_unicast(ssk, skb, portid, nonblock);
 }
 
-static notrace asmlinkage long hook_recvmsg(const struct pt_regs *regs)
+static notrace noinline asmlinkage long hook_recvmsg(const struct pt_regs *regs)
 {
     long ret;
     int fd, err;
     struct user_msghdr __user *umsg;
-    struct user_msghdr kmsg;
-    struct iovec iov;
+    struct user_msghdr *kmsg = NULL;
+    struct iovec *iov = NULL;
     struct socket *sock;
     int protocol;
     unsigned char *kbuf = NULL;
     long new_len;
 
     ret = orig_recvmsg(regs);
-    
+
     if (ret <= 0)
         return ret;
 
@@ -475,47 +475,59 @@ static notrace asmlinkage long hook_recvmsg(const struct pt_regs *regs)
     sock = sockfd_lookup(fd, &err);
     if (!sock)
         return ret;
-    
+
     if (sock->sk->sk_family != AF_NETLINK) {
         sockfd_put(sock);
         return ret;
     }
-    
+
     protocol = sock->sk->sk_protocol;
     sockfd_put(sock);
-    
+
     if (protocol != NETLINK_SOCK_DIAG && protocol != NETLINK_NETFILTER)
         return ret;
 
-    if (copy_from_user(&kmsg, umsg, sizeof(kmsg)))
+    /* HARDENED_USERCOPY (Ubuntu 5.4/5.15): stack buffers passed to
+     * copy_to_user/copy_from_user in ftrace-hooked functions fail
+     * the frame-based object-size check. Use kmalloc'd memory. */
+    kmsg = kmalloc(sizeof(*kmsg), GFP_KERNEL);
+    if (!kmsg)
         return ret;
 
-    if (kmsg.msg_iovlen < 1 || !kmsg.msg_iov)
-        return ret;
+    if (copy_from_user(kmsg, umsg, sizeof(*kmsg)) != 0)
+        goto out;
 
-    if (copy_from_user(&iov, kmsg.msg_iov, sizeof(iov)))
-        return ret;
+    if (kmsg->msg_iovlen < 1 || !kmsg->msg_iov)
+        goto out;
 
-    if (!iov.iov_base || iov.iov_len == 0)
-        return ret;
+    iov = kmalloc(sizeof(*iov), GFP_KERNEL);
+    if (!iov)
+        goto out;
+
+    if (copy_from_user(iov, kmsg->msg_iov, sizeof(*iov)) != 0)
+        goto out;
+
+    if (!iov->iov_base || iov->iov_len == 0)
+        goto out;
 
     kbuf = kvmalloc(ret, GFP_KERNEL);
     if (!kbuf)
-        return ret;
+        goto out;
 
-    if (copy_from_user(kbuf, iov.iov_base, ret)) {
-        kvfree(kbuf);
-        return ret;
-    }
+    if (copy_from_user(kbuf, iov->iov_base, ret))
+        goto out;
 
     new_len = tcp_hiding_filter_netlink(protocol, kbuf, ret);
 
     if (new_len != ret && new_len > 0) {
-        if (copy_to_user(iov.iov_base, kbuf, new_len) == 0)
+        if (copy_to_user(iov->iov_base, kbuf, new_len) == 0)
             ret = new_len;
     }
 
+out:
     kvfree(kbuf);
+    kfree(iov);
+    kfree(kmsg);
     return ret;
 }
 

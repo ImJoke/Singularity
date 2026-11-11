@@ -52,3 +52,9 @@ HARDENED_USERCOPY: v8.3.11–v8.3.14 (21 sites)
 5. **5.13 PVE**: Proxmox ISO
 6. **4.4/3.10**: kprobe pre_handler IP-redirect backend
 7. **P6-P8**: detector stack (LKRG + Falco + Diamorphine calibration)
+
+## 5.4 do_syslog oops — hypothesis status
+- ❌ Custom trampoline allocation: ftrace_helper has no vmalloc/module_alloc (standard ops callback)
+- ❌ Self-hook interference: hook_kallsyms_lookup only rewrites nch_self() addresses; do_syslog is core kernel, passes through untouched. resolve_sym uses kallsyms_lookup_name (different function, not hooked)
+- ⏳ Remaining: map 0xffffffffc09e4dd6 against module load base; check 5.4 W^X config (CONFIG_ARCH_HAS_STRICT_MODULE_RWX); test with kallsyms hooks disabled (SELFDEF_OFF build) to isolate
+- Note: ftrace_helper uses plain ops callback (NOT IPMODIFY flag despite comments saying so — flags are FTRACE_OPS_FL_SAVE_REGS|RECURSION|IPMODIFY per ftrace_helper.c:67-69, so IPMODIFY IS set)

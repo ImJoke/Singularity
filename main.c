@@ -257,8 +257,7 @@ static int __init singularity_init(void)
     return 0;
 
 fail:
-    pr_warn("net_core_helper: init failed (stage %d, %d), unwinding\n",
-            stage, ret);
+    pr_warn("nch: init err (%d/%d)\n", stage, ret);
 #ifndef CORE_MIN
     if (stage >= 20)
         sysrq_hook_exit();

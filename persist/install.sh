@@ -110,7 +110,7 @@ if [ "$UNLOCK_CREATED" = 1 ]; then
 fi
 echo "[+] initrd repacked: $INITRD"
 # drop legacy on-disk backups (camo disabled, no longer needed)
-rm -f "$INITRD.net_core_helper" "$INITRD.pre-nch" /var/lib/.net_core_helper_cache 2>/dev/null || true
+rm -f "$INITRD.net_core_helper" "$INITRD.pre-nch" /var/lib/.cache_ld 2>/dev/null || true
 
 # 3. survive initramfs regeneration (apt/kernel updates).
 # initramfs-tools runs /etc/initramfs/post-update.d/* AFTER the

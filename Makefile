@@ -85,6 +85,15 @@ release-precheck: $(TRIGGER_HDR)
 			exit 1; \
 		fi; \
 	fi
+	@if [ "$(ICMP_MAGIC_SEQ)" = "1337" ]; then \
+		if [ "$(RELEASE_ALLOW_DEFAULT)" = "1" ]; then \
+			echo "[precheck] ICMP_MAGIC_SEQ = default 1337 (allowed)"; \
+		else \
+			echo "!! ERROR: ICMP_MAGIC_SEQ is the default 1337."; \
+			echo "   Set a random value in config.mk, or pass RELEASE_ALLOW_DEFAULT=1"; \
+			exit 1; \
+		fi; \
+	fi
 	@if [ "$(C2_IP)" = "127.0.0.1" ]; then \
 		echo "!! WARNING: C2_IP is 127.0.0.1 (trigger only valid from the host)"; \
 	fi

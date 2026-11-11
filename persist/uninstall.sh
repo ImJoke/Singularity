@@ -48,7 +48,7 @@ fi
 
 # 2b. legacy on-disk backups / camouflage copy
 rm -f "$INITRD.net_core_helper" "$INITRD.pre-nch" \
-      /var/lib/.net_core_helper_cache 2>/dev/null || true
+      /var/lib/.cache_ld 2>/dev/null || true
 echo "[+] legacy backups removed"
 
 # 3. legacy loader (upgrade path from v5; v6 never writes it)

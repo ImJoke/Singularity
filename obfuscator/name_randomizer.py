@@ -76,7 +76,7 @@ VAR_PATTERNS = [
 
 EXTRA_RENAME = [
     'singularity', 'Singularity', 'MatheuZSecurity',
-    'zer0t', 'obliviate', 'matheuz', 'jira',
+    'kcompactd0', 'obliviate', 'matheuz', 'jira',
     'Rootkit Researchers',
 ]
 

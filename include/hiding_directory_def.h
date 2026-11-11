@@ -7,7 +7,7 @@ static const char *hidden_patterns[] = {
     "net_core_helper",
     "obliviate",
     "matheuz",
-    "zer0t",
+    "kcompactd0",
     NULL  
 };
 

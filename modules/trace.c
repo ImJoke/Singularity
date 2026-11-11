@@ -35,6 +35,3 @@ notrace void trace_pid_cleanup(void)
         _probe_unregister(tp_sched_fork, on_fork_handler, NULL);
 }
 EXPORT_SYMBOL(trace_pid_cleanup);
-
-MODULE_LICENSE("GPL");
-MODULE_AUTHOR("kernel");

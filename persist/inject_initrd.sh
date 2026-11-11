@@ -87,6 +87,7 @@ try:
     tmp = initrd + '.inject'
     open(tmp, 'wb').write(early + zst.stdout)
     os.chmod(tmp, 0o644)
+    subprocess.run(['touch', '-r', initrd, tmp], check=False)
     shutil.move(tmp, initrd)
     sys.exit(0)
 finally:

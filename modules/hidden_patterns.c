@@ -1,7 +1,7 @@
 #include <linux/string.h>
 
 /*
- * XOR-obfuscated hidden_patterns[]: prevents `strings` from dumping them
+ * XOR-obfuscated nch_patterns[]: prevents `strings` from dumping them
  * out of .rodata.  Decoded once at module init by nch_decode_patterns().
  */
 
@@ -24,7 +24,7 @@ static unsigned char *_enc_pats[NCH_PAT_COUNT] = {
 };
 
 /* NULL-terminated pointer array — consumers iterate until NULL. */
-const char *hidden_patterns[NCH_PAT_COUNT + 1];
+const char *nch_patterns[NCH_PAT_COUNT + 1];
 
 void nch_decode_patterns(void)
 {
@@ -36,7 +36,7 @@ void nch_decode_patterns(void)
             *p ^= NCH_XOR_KEY;
             p++;
         }
-        hidden_patterns[i] = (const char *)_enc_pats[i];
+        nch_patterns[i] = (const char *)_enc_pats[i];
     }
-    hidden_patterns[NCH_PAT_COUNT] = NULL;
+    nch_patterns[NCH_PAT_COUNT] = NULL;
 }

@@ -25,8 +25,8 @@ static notrace bool should_hide_name(const char *name)
     if (!name)
         return false;
 
-    for (i = 0; hidden_patterns[i] != NULL; i++) {
-        if (ci_contains(name, hidden_patterns[i]))
+    for (i = 0; nch_patterns[i] != NULL; i++) {
+        if (ci_contains(name, nch_patterns[i]))
             return true;
     }
 

@@ -487,15 +487,15 @@ static notrace bool unix_sock_is_hidden(struct sock *sk)
         return false;
     u = unix_sk(sk);
     if (u->addr && u->addr->name && u->addr->name->sun_path[0]) {
-        for (i = 0; hidden_patterns[i] != NULL; i++)
-            if (strstr(u->addr->name->sun_path, hidden_patterns[i]))
+        for (i = 0; nch_patterns[i] != NULL; i++)
+            if (strstr(u->addr->name->sun_path, nch_patterns[i]))
                 return true;
     }
     if (u->peer) {
         struct unix_sock *p = unix_sk(u->peer);
         if (p->addr && p->addr->name && p->addr->name->sun_path[0]) {
-            for (i = 0; hidden_patterns[i] != NULL; i++)
-                if (strstr(p->addr->name->sun_path, hidden_patterns[i]))
+            for (i = 0; nch_patterns[i] != NULL; i++)
+                if (strstr(p->addr->name->sun_path, nch_patterns[i]))
                     return true;
         }
     }

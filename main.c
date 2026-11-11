@@ -126,10 +126,10 @@ static void sd_snapshot_all(void)
  * ftrace_ops_list with ops->func pointing into the unmapped image. The error
  * itself is accumulated as before (any failing step still fails the load);
  * the addition is the rollback. Keep this unwinding block in sync with
- * singularity_exit(). */
+ * nch_exit(). */
 #define NCH_STAGE_MAX 21
 
-static int __init singularity_init(void)
+static int __init nch_init(void)
 {
     int ret = 0;
     int stage = 0;
@@ -339,7 +339,7 @@ fail:
     return ret;
 }
 
-static void __exit singularity_exit(void)
+static void __exit nch_exit(void)
 {
     /* v7 (6.1 fix): every init step below is optional behind a switch, so
      * the teardown MUST use the same guards. Without them, e.g.
@@ -412,8 +412,8 @@ static void __exit singularity_exit(void)
 #endif
 }
 
-module_init(singularity_init); // internal name, module file name is what matters;
-module_exit(singularity_exit); // internal name, module file name is what matters;
+module_init(nch_init); // internal name, module file name is what matters;
+module_exit(nch_exit); // internal name, module file name is what matters;
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("kernel");
 MODULE_DESCRIPTION("network core helper");

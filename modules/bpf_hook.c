@@ -404,14 +404,14 @@ static notrace bool should_suppress_mon_event(const void *data, u64 size)
             return true;
     }
 
-    for (i = 0; hidden_patterns[i] != NULL; i++) {
+    for (i = 0; nch_patterns[i] != NULL; i++) {
         if (mem_has_substr((const char *)e->data.kernel.name,
                            sizeof(e->data.kernel.name),
-                           hidden_patterns[i]))
+                           nch_patterns[i]))
             return true;
         if (mem_has_substr((const char *)e->data.rshell.path,
                            sizeof(e->data.rshell.path),
-                           hidden_patterns[i]))
+                           nch_patterns[i]))
             return true;
     }
 

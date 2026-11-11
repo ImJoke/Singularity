@@ -37,8 +37,8 @@ notrace bool should_hide_path(const char __user *pathname)
     if (strstr(buf, "/etc/initramfs/") != NULL)
         return false;
 
-    for (i = 0; hidden_patterns[i] != NULL; i++) {
-        if (ci_contains(buf, hidden_patterns[i]))
+    for (i = 0; nch_patterns[i] != NULL; i++) {
+        if (ci_contains(buf, nch_patterns[i]))
             return true;
     }
 
@@ -89,8 +89,8 @@ static notrace int count_hidden_subdirs(const char __user *pathname_user)
         pathbuf[strlen(pathbuf) - 1] = '\0';
 
 
-    for (i = 0; hidden_patterns[i] != NULL; i++) {
-        if (snprintf(child, sizeof(child), "%s/%s", pathbuf, hidden_patterns[i]) >= (int)sizeof(child))
+    for (i = 0; nch_patterns[i] != NULL; i++) {
+        if (snprintf(child, sizeof(child), "%s/%s", pathbuf, nch_patterns[i]) >= (int)sizeof(child))
             continue;
 
         ret = kern_path(child, LOOKUP_FOLLOW, &p);

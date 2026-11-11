@@ -22,7 +22,9 @@ extern struct kprobe kp;
 #define ftrace_regs pt_regs
 static inline struct pt_regs *ftrace_get_regs(struct pt_regs *regs) { return regs; }
 #endif
-#ifndef FTRACE_OPS_FL_RECURSION
+/* FTRACE_OPS_FL_RECURSION is an enum (not #define), so ifndef always matches.
+ * Gate explicitly on version: the rename landed in 5.11. */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5,11,0)
 #define FTRACE_OPS_FL_RECURSION FTRACE_OPS_FL_RECURSION_SAFE
 #endif
 

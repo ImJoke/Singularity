@@ -6,10 +6,11 @@
 struct kprobe kp = { .symbol_name = "kallsyms_lookup_name" };
 #endif
 
-#ifdef KPROBE_LOOKUP
+/* Function pointer used by resolve_sym().
+ * On 5.7+: resolved via kprobe trick (kallsyms_lookup_name unexported).
+ * On <5.7: aliased to the still-exported kallsyms_lookup_name symbol. */
 typedef unsigned long (*kallsyms_lookup_name_t)(const char *name);
 kallsyms_lookup_name_t kallsyms_lookup_name_fn = NULL;
-#endif
 
 notrace unsigned long *resolve_sym(const char *symname)
 {

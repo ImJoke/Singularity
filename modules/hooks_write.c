@@ -1254,7 +1254,7 @@ static struct ftrace_hook hooks[] = {
     HOOK("__ia32_sys_writev", hooked_writev32, &original_writev32),
 
     HOOK("__x64_sys_pwrite64", hooked_pwrite64, &original_pwrite64),
-    HOOK("__x64_sys_ia32_pwrite64", hooked_pwrite64_ia32, &original_pwrite64_ia32),
+    HOOK("__ia32_sys_pwrite64", hooked_pwrite64_ia32, &original_pwrite64_ia32),
 
     HOOK("__x64_sys_pwritev", hooked_pwritev, &original_pwritev),
     HOOK("__x64_sys_pwritev2", hooked_pwritev2, &original_pwritev2),

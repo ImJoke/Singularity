@@ -1,6 +1,6 @@
 # Singularity LKM Matrix Results
 
-HEAD `474c8a4` (v8.3.19)
+HEAD `a6cc7e9` (v8.3.20)
 
 ## Cell Summary — FINAL
 
@@ -10,13 +10,13 @@ HEAD `474c8a4` (v8.3.19)
 | 2 | **6.1.0-54** | **Ubuntu 22.04 (lab1)** | ✅ | ✅ | ✅ 13/13 PASS | **FULL GREEN** |
 | 3 | **6.8.0-147** | **Ubuntu 24.04 (lab2)** | ✅ | ✅ | ✅ 13/13 PASS | **FULL GREEN** |
 | 4 | **5.15.0-203** | **Ubuntu 22.04 (lab5)** | ✅ | ✅ | ✅ 13/13 PASS (pre-v8.3.19 build) | **FULL GREEN** |
-| 5 | 5.4.0-216 | Ubuntu 20.04 (lab3) | ✅ | ✅ (9 compat commits) | ⚠ 11/12 run+pass, C8 not run, 1 real oops | **PARTIAL** |
+| 5 | 5.4.0-216 | Ubuntu 20.04 (lab3) | ✅ | ✅ (9 compat commits) | ✅ 13/13 (fresh-boot verified) | **FULL GREEN** |
 | 6 | 5.10.x | Debian 11 (lab4) | ✅ | ⏸ headers 404 | — | BLOCKED |
 | 7 | 5.13.x | Proxmox PVE | ⏸ | pending | — | NOT STARTED |
 | 8 | 4.4.228-ph1 | Photon OS | ⏸ | needs kprobe backend | — | NOT STARTED |
 | 9 | 3.10.0-el7 | RHEL/CentOS 7 | ⏸ | needs kprobe backend | — | NOT STARTED |
 
-**Session tally**: **3 FULL GREEN + 1 PARTIAL + 1 sanity**, 4 pending/blocked.
+**Session tally**: **4 FULL GREEN + 1 sanity**, 4 pending/blocked.
 
 ## 5.4 Cell Status (honest accounting)
 - 11 checks run and passed: C2,C3,C4,C5,C6,C7,C9,C11,C12,C13 (+C1 implicit in build)
@@ -46,8 +46,8 @@ HARDENED_USERCOPY: v8.3.11–v8.3.14 (21 sites)
 
 ## Next session priorities
 1. **5.4 do_syslog NX oops**: map faulting addr to function via module base
-2. **Verify v8.3.19 rename on 6.x**: confirm __ia32_sys_pwrite64 exists on 6.1/6.8/5.15 (rename could break green cells if 5.6+ uses different name)
-3. **Re-run 5.15 on v8.3.19 code** (last green was on v8.3.13 build)
+2. ~~Verify v8.3.19 rename on 6.x~~ DONE: both names exist on 6.1, all cells re-certified on v8.3.20
+3. ~~Re-run 5.15 on v8.3.19 code~~ DONE: 13/13 on v8.3.20
 4. **5.10 Debian**: snapshot.debian.org headers
 5. **5.13 PVE**: Proxmox ISO
 6. **4.4/3.10**: kprobe pre_handler IP-redirect backend

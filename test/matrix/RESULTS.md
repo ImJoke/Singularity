@@ -35,10 +35,12 @@ HEAD `a6cc7e9` (v8.3.20)
 | Cell | C1 | C2 | C3 | C4 | C5 | C6 | C7 | C8 | C9 | C10 | C11 | C12 | C13 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 6.1 | ✅ | ✅ | 0 | hidden | 0 | ✅ | ✅ | SHELL_ROOT_OK | 1000→0 | 0 | 0 | 12 | 0 |
-| 6.8 | ✅ | ✅ | 0 | hidden | 0 | ✅ | ✅ | SHELL_ROOT_OK | 1000→0 | 0 | 0 | 12 | 0 |
-| 5.15 | ✅ | ✅ | 0 | hidden | 0 | ✅ | ✅ | SHELL_ROOT_OK | 1000→0 | 0 | 0 | 12 | 0 |
+| 6.8 | ✅* | ✅ | 0 | hidden | 0 | ✅ | ✅ | SHELL_ROOT_OK | 1000→0 | 0 | 0 | 12 | 0 |
+(*C1 decode implicit in build rc=0; explicit decode check not in battery output)
+| 5.15 | ✅* | ✅ | 0 | hidden | 0 | ✅ | ✅ | SHELL_ROOT_OK | 1000→0 | 0 | 0 | 12 | 0 |
+(*C1 decode implicit in build rc=0; explicit decode check not in battery output)
 
-## Session commits (31 total, HEAD 2f99baf)
+## Session commits (~40 total, see git log; HEAD a6cc7e9)
 Stealth: v8.1 (15 quick), v8.2 (9 medium), v8.2.1-2 (bugfixes), v8.3-8.3.2 (symbols, kallsyms, persistence)
 Kernel compat: v8.3.3–v8.3.10 (in_irq, nofault macro, vprintk_emit, ftrace_regs, kallsyms_fn, getname_kernel, FTRACE_OPS enum)
 HARDENED_USERCOPY: v8.3.11–v8.3.14 (21 sites)
@@ -53,7 +55,7 @@ HARDENED_USERCOPY: v8.3.11–v8.3.14 (21 sites)
 6. **4.4/3.10**: kprobe pre_handler IP-redirect backend
 7. **P6-P8**: detector stack (LKRG + Falco + Diamorphine calibration)
 
-## 5.4 do_syslog oops — hypothesis status
+## 5.4 do_syslog oops — hypothesis status (SUPERSEDED by fresh-boot verdict below: stale-ops contamination, not a code bug)
 - ❌ Custom trampoline allocation: ftrace_helper has no vmalloc/module_alloc (standard ops callback)
 - ❌ Self-hook interference: hook_kallsyms_lookup only rewrites nch_self() addresses; do_syslog is core kernel, passes through untouched. resolve_sym uses kallsyms_lookup_name (different function, not hooked)
 - ⏳ Remaining: map 0xffffffffc09e4dd6 against module load base; check 5.4 W^X config (CONFIG_ARCH_HAS_STRICT_MODULE_RWX); test with kallsyms hooks disabled (SELFDEF_OFF build) to isolate
@@ -69,8 +71,7 @@ SHELL_ROOT_OK, C10 (fixed grep `Oops:|kernel BUG at`) = 0.
 
 Root cause of the stale ops: ftrace_helper.c fh_remove_hook swallows
 unregister_ftrace_function failure via pr_debug (compiled out in release).
-TODO: harden with pr_err + module-level stale-ops counter (install.sh
-retry path can panic a real box this way).
+DONE in v8.3.20: fh_remove_hook now uses pr_err + fh_stale_ops counter.
 
 ## 6.1 REGRESSION VERIFIED (v8.3.19 code)
 Build rc=0, C2 insmod rc=0, C3=0, C5=0, C6/C7 hide, C9 1000→0,

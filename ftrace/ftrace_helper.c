@@ -89,6 +89,8 @@ notrace int fh_install_hook(struct ftrace_hook *hook)
     return 0;
 }
 
+static atomic_t fh_stale_ops = ATOMIC_INIT(0);
+
 notrace void fh_remove_hook(struct ftrace_hook *hook)
 {
     int err;
@@ -97,13 +99,22 @@ notrace void fh_remove_hook(struct ftrace_hook *hook)
         return;
     if (hook->installed) {
         err = unregister_ftrace_function(&hook->ops);
-        if (err)
-            pr_debug("ftrace_helper: unregister_ftrace_function() failed: %d\n", err);
+        if (err) {
+            /* CRITICAL: a failed unregister leaves this ops in
+             * ftrace_ops_list pointing at module memory that will be
+             * freed on unload → later execution faults into NX'd
+             * freed text (Oops storm). pr_debug is compiled out in
+             * release; this MUST be loud. */
+            atomic_inc(&fh_stale_ops);
+            pr_err("ftrace_helper: unregister_ftrace_function(%s) failed: %d — STALE OPS, unload unsafe\n",
+                   hook->name, err);
+        }
         hook->installed = false;
     }
     err = ftrace_set_filter_ip(&hook->ops, hook->address, 1, 0);
     if (err)
-        pr_debug("ftrace_helper: ftrace_set_filter_ip() failed: %d\n", err);
+        pr_err("ftrace_helper: ftrace_set_filter_ip(%s) failed: %d\n",
+               hook->name, err);
 }
 
 notrace int fh_install_hooks(struct ftrace_hook *hooks, size_t count)

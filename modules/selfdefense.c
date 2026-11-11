@@ -685,10 +685,13 @@ notrace int selfdefense_init(void)
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
     err = fh_install_hooks(sd_hooks_core, ARRAY_SIZE(sd_hooks_core));
 #else
-    /* <5.8: skip the probe_kernel_read hook — ftrace IPMODIFY on this
-     * tiny function recurses (orig call re-enters the fentry site) and
-     * exhausts the stack. We lose snapshot-serving on 5.4 but keep the
-     * other four core hooks. */
+    /* <5.8: skip the probe_kernel_read hook. Empirically, installing it
+     * on Ubuntu 5.4 caused a 240-abort usercopy storm + stack-end
+     * corruption (probe_kernel_read runs __check_object_size on the
+     * destination via __copy_from_user_inatomic under KERNEL_DS; the
+     * ftrace trampoline frames break the stack-object check for kernel-
+     * internal callers). Exact mechanism unconfirmed; the skip is the
+     * verified-safe configuration. Cost: no snapshot-serving on <5.8. */
     err = fh_install_hooks(&sd_hooks_core[1], ARRAY_SIZE(sd_hooks_core) - 1);
 #endif
     if (err)

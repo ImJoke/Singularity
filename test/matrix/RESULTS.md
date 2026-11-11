@@ -58,3 +58,16 @@ HARDENED_USERCOPY: v8.3.11–v8.3.14 (21 sites)
 - ❌ Self-hook interference: hook_kallsyms_lookup only rewrites nch_self() addresses; do_syslog is core kernel, passes through untouched. resolve_sym uses kallsyms_lookup_name (different function, not hooked)
 - ⏳ Remaining: map 0xffffffffc09e4dd6 against module load base; check 5.4 W^X config (CONFIG_ARCH_HAS_STRICT_MODULE_RWX); test with kallsyms hooks disabled (SELFDEF_OFF build) to isolate
 - Note: ftrace_helper uses plain ops callback (NOT IPMODIFY flag despite comments saying so — flags are FTRACE_OPS_FL_SAVE_REGS|RECURSION|IPMODIFY per ftrace_helper.c:67-69, so IPMODIFY IS set)
+
+## 5.4 FRESH-BOOT VERDICT (post-session continuation)
+**13/13 PASS — 4th FULL GREEN CELL.** The previous "1 runtime oops" was
+stale-ops contamination: that boot carried 2 failed insmods (v8.3.18 at
+stage-10) before the v8.3.19 success; the failed unwind left ftrace ops
+pointing at freed module text (NX'd after vfree), which faulted at t=1965s
+via kmsg_read's fentry site. Fresh boot + single insmod: zero oops, C8
+SHELL_ROOT_OK, C10 (fixed grep `Oops:|kernel BUG at`) = 0.
+
+Root cause of the stale ops: ftrace_helper.c fh_remove_hook swallows
+unregister_ftrace_function failure via pr_debug (compiled out in release).
+TODO: harden with pr_err + module-level stale-ops counter (install.sh
+retry path can panic a real box this way).

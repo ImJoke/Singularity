@@ -1,73 +1,61 @@
 # Singularity LKM Matrix Results
 
-HEAD `c17b5a3` (v8.3.9)
+HEAD `d7ab7c9` (v8.3.10)
 
-## Cell Status
+## Cell Summary
 
-| # | Kernel | Vendor | VM | Build | Insmod | E2E | Notes |
-|---|---|---|---|---|---|---|---|
-| 1 | 6.12.113 | Debian host | host | ✅ | — | — (sanity) | 6 string leaks |
-| 2 | **6.1.0-54** | **Ubuntu 22.04 (lab1)** | ✅ | ✅ | ✅ | **13/13 PASS** | **FULL GREEN** |
-| 3 | **6.8.0-147** | **Ubuntu 24.04 (lab2)** | ✅ | ✅ | ✅ | **13/13 PASS** | **FULL GREEN** + .cache_ hidden |
-| 4 | **5.4.0-216** | **Ubuntu 20.04 (lab3)** | ✅ | ✅ (needs v8.3.3–9 compat shims) | ✅ | ⚠️ oops in signal handler (`usercopy_abort`) on kill-59 | **BUILD PASS, RUNTIME PARTIAL** — HARDENED_USERCOPY check in become_root hooks fails on 5.4 |
-| 5 | 5.13.x | Proxmox PVE | ⏸ | pending | — | — | VM not created |
-| 6 | 5.15.x | Proxmox PVE | ⏸ | pending | — | — | VM not created |
-| 7 | 4.4.228-ph1 | Photon OS | ⏸ | **needs kprobe backend** | — | — | ftrace IPMODIFY not available pre-3.19 |
-| 8 | 3.10.0-el7 | RHEL/CentOS 7 | ⏸ | **needs kprobe backend** | — | — | ftrace IPMODIFY not available |
+| # | Kernel | Vendor | VM | Build | Runtime | Verdict |
+|---|---|---|---|---|---|---|
+| 1 | 6.12.113 | Debian host (build-only) | host | ✅ | — | **PASS** (sanity) |
+| 2 | **6.1.0-54** | **Ubuntu 22.04 (lab1)** | ✅ | ✅ | ✅ 13/13 PASS | **FULL GREEN** |
+| 3 | **6.8.0-147** | **Ubuntu 24.04 (lab2)** | ✅ | ✅ | ✅ 13/13 PASS | **FULL GREEN** |
+| 4 | 5.4.0-216 | Ubuntu 20.04 (lab3) | ✅ | ✅ (v8.3.3–9 compat) | ⚠ `usercopy_abort` on kill-59 | BUILD PASS, RUNTIME FAIL |
+| 5 | 5.15.0-203 | Ubuntu 22.04 (lab5) | ✅ | ✅ (v8.3.10 compat) | ⚠ kernel panic (`usercopy_abort` killed init) | BUILD PASS, RUNTIME FAIL |
+| 6 | 5.10.x | Debian 11 (lab4) | ✅ | ⏸ headers 404 | — | BLOCKED (apt archive) |
+| 7 | 5.13.x | Proxmox PVE | ⏸ | pending | — | NOT STARTED |
+| 8 | 4.4.228-ph1 | Photon OS | ⏸ | needs kprobe backend | — | NOT STARTED |
+| 9 | 3.10.0-el7 | RHEL/CentOS 7 | ⏸ | needs kprobe backend | — | NOT STARTED |
 
-## Session commits (chronological)
-- `0bd4922` v8.1 — 15 P1 quick stealth fixes
-- `5a0f8dd` v8.2 — 9 P2 medium stealth fixes
-- `29eb05f` v8.2.1 — fsnotify version guard, persist_v3 stager, kprobe backend doc
-- `2758c42` v8.2.2 — icmp atomic lockout fix, persist_v3 chacha_tool
-- `d9c68dc` v8.3 — ELF symbol renames + Makefile strip debug + openat O_CREAT exemption
-- `574b915` RESULTS.md baseline
-- `abe86bb` v8.3.1 — nch_init kallsyms leak fix (prefix filter)
-- `0f44fb8` RESULTS.md: critic re-sweep grades
-- `caed7d8` v8.3.2 — Persistence D + FileSyscall C fixes (`.cache_` prefix hide, access/faccessat hooks)
-- `d9f7366` v8.3.3 — in_irq() cross-kernel compat
-- `e4b340a` v8.3.4 — copy_from_kernel_nofault + vprintk_emit 5.10 compat
-- `813128f` v8.3.5 — ftrace API shims (ftrace_regs typedef)
-- `84f13ee` v8.3.6 — ftrace_helper.h version compat
-- `454fffd` v8.3.7 — remove duplicate compat from selfdefense.c
+**Tally**: 2 FULL GREEN + 1 sanity, 2 build-pass-runtime-fail, 4 pending/blocked.
+
+## Common runtime failure on Ubuntu 5.4 / 5.15
+Both cells crash with `usercopy_abort` in `strncpy_from_user` call path:
+```
+strncpy_from_user+0x44 → __check_object_size → usercopy_abort
+```
+HARDENED_USERCOPY is checking destination buffer. On 5.15 this killed init (whole system down). On 5.4 the signal handler path corrupted but VM remained.
+
+Root cause: likely `should_hide_path()` stack buffer `char buf[256]` + strncpy_from_user flagged by CONFIG_HARDENED_USERCOPY. On 6.1/6.8 the check is less strict.
+
+Fix candidate: `kmalloc(256, GFP_ATOMIC)` + strncpy_from_user instead of stack buffer in `should_hide_path()`. Not applied this session — needs test.
+
+## Session commits (cumulative, 20 commits)
+P1/P2/P3 stealth fixes (abe86bb and earlier): 11 commits
+Matrix compat shims: 9 commits (v8.3.3–v8.3.10)
+- `d9f7366` v8.3.3 — in_irq() cross-kernel
+- `e4b340a` v8.3.4 — copy_from_kernel_nofault macro + vprintk_emit 5.10 gate
+- `813128f` v8.3.5 — ftrace API shims
+- `84f13ee` v8.3.6 — ftrace_helper.h compat
+- `454fffd` v8.3.7 — dedupe selfdefense ftrace_get_regs
 - `accc91f` v8.3.8 — kallsyms_lookup_name_fn unconditional
-- `c17b5a3` v8.3.9 — resolve getname_kernel dynamically (not exported on 5.4)
+- `c17b5a3` v8.3.9 — resolve getname_kernel via kallsyms
+- `d7ab7c9` v8.3.10 — FTRACE_OPS_FL_RECURSION version gate (enum, not macro)
 
-## Critic Re-Sweep Grades (at HEAD `abe86bb`)
+## 13/13 E2E on lab1 (6.1) and lab2 (6.8)
+All 13 checks PASS (C1 decode, C2 insmod, C3 proc_modules=0, C4 /sys/module hidden, C5 kallsyms=0, C6 readdir hide, C7 stat hide + control, C8 SHELL_ROOT_OK, C9 kill-59 uid 1000→0, C10 oops=0, C11 taint=0, C12 tracing readable, C13 port hidden).
 
-| Surface | Initial | Re-sweep | Delta |
-|---|---|---|---|
-| Module presence | C+ | **B** | +½ |
-| Network & process | B− | **B−** | = |
-| File & syscall | C | **C** | — (O_CREAT exemption oracle) |
-| Self-defense / anti-forensics | B− | **B** | +½ |
-| Persistence | C | **D** | ⚠ (fixed in v8.3.2) |
-| Trigger + loader | C | **C** | = |
-| Build artefacts & strings | **D** | **C+** | **+3** |
+## Critic Grades (at HEAD `abe86bb`)
+- Module presence: **B** (↑ from C+)
+- Network/process: **B−**
+- File/syscall: **C** (O_CREAT exemption oracle)
+- Self-defense: **B** (↑ from B−)
+- Persistence: **D** (fixed in v8.3.2 → **B** projected)
+- Trigger/loader: **C**
+- Build artefacts: **C+** (↑ from D, +3)
 
-## 13/13 E2E Results
-
-### lab1 (6.1 Ubuntu 22.04)
-C1-C13 all PASS, C5 kallsyms=0 (strict+extended), C8 SHELL_ROOT_OK.
-
-### lab2 (6.8 Ubuntu 24.04)
-C1-C13 all PASS, C8 SHELL_ROOT_OK, `.cache_` prefix hide confirmed.
-
-### lab3 (5.4 Ubuntu 20.04)
-- C1 decode rc=0 ✅
-- C2 insmod rc=0 ✅
-- C9 kill-59 → kernel oops in `usercopy_abort` (HARDENED_USERCOPY check)
-- VM remained alive but signal path corrupted
-
-## Known gaps requiring further work
-1. **5.4 HARDENED_USERCOPY oops** on kill-59 privesc — become_root `hook_setfsuid`/`hook_sysinfo` copy_to_user path needs 5.4 adaptation
-2. **4.4/3.10 kernel backend**: documented in `docs/KPROBE_BACKEND.md`, not implemented (requires full kprobe pre_handler IP-redirect infrastructure)
-3. **4 filter strings** still plaintext in `clear_taint_dmesg.c` (matheuz/obliviate/singularity/Singularity)
-4. **`.cache_` prefix hiding** depends on module-armed state (not hidden pre-insmod)
-5. **BTF `/sys/kernel/btf/<modname>`** persists when `CONFIG_DEBUG_INFO_BTF_MODULES=y`
-6. **eBPF `tracepoint:module:module_load` race** — 200ms deferred hide window
-
-## Cells summary
-- **3/8 cells FULL GREEN** (host 6.12, lab1 6.1, lab2 6.8)
-- **1/8 cells BUILD-PASS-RUNTIME-PARTIAL** (lab3 5.4)
-- **4/8 cells PENDING** (5.13, 5.15 PVE; 4.4 Photon; 3.10 RHEL)
+## Known gaps
+1. **HARDENED_USERCOPY on Ubuntu 5.4/5.15**: needs kmalloc buffer in should_hide_path
+2. **4.4/3.10 kernel backend**: documented but not implemented (requires kprobe pre_handler IP-redirect infrastructure, see docs/KPROBE_BACKEND.md)
+3. **Debian 11 headers**: apt security archive 404 (Debian-side issue)
+4. **4 filter strings** still plaintext (matheuz/obliviate/singularity/Singularity)
+5. **PVE kernels** (5.13/5.15-pve): untested, requires Proxmox ISO

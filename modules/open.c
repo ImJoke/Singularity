@@ -277,8 +277,12 @@ static struct ftrace_hook hooks[] = {
     HOOK("__ia32_sys_access",     hook_access32,    &orig_access32),
     HOOK("__x64_sys_faccessat",   hook_faccessat,   &orig_faccessat),
     HOOK("__ia32_sys_faccessat",  hook_faccessat32, &orig_faccessat32),
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
     HOOK("__x64_sys_faccessat2",  hook_faccessat2,  &orig_faccessat2),
+#endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,6,0)
     HOOK("__x64_sys_openat2",     hook_openat2,     &orig_openat2),
+#endif
     HOOK("__x64_sys_fstat",       hook_fstat,        &orig_fstat),
     HOOK("__ia32_sys_fstat",      hook_fstat32,      &orig_fstat32),
 };

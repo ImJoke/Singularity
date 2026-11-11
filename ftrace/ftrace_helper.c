@@ -2,7 +2,7 @@
 #include "ftrace_helper.h"
 #include "../include/selfdefense.h"
 
-#if LINUX_VERSION_CODE >= 328448
+#ifdef KPROBE_LOOKUP
 struct kprobe kp = { .symbol_name = "kallsyms_lookup_name" };
 #endif
 

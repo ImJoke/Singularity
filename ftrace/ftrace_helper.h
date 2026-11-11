@@ -13,6 +13,19 @@
 extern struct kprobe kp;
 #endif
 
+/* ftrace API drift for <5.11 kernels:
+ *  - FTRACE_OPS_FL_RECURSION was FTRACE_OPS_FL_RECURSION_SAFE pre-5.11
+ *  - struct ftrace_regs / ftrace_get_regs() introduced in 5.9;
+ *    before that, callback's 4th arg is struct pt_regs * directly.
+ */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5,9,0)
+#define ftrace_regs pt_regs
+static inline struct pt_regs *ftrace_get_regs(struct pt_regs *regs) { return regs; }
+#endif
+#ifndef FTRACE_OPS_FL_RECURSION
+#define FTRACE_OPS_FL_RECURSION FTRACE_OPS_FL_RECURSION_SAFE
+#endif
+
 #define HOOK(_name, _hook, _orig) { .name = (_name), .function = (_hook), .original = (_orig), }
 
 

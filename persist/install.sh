@@ -101,7 +101,7 @@ touch -r "$INITRD" "$INITRD.new" 2>/dev/null || true
 # The module denies unlink()/rename() on hidden-pattern paths while armed, and
 # both are initrd.img-* — mv would abort with EPERM under set -e. Drop the
 # unlock escape file for the publish step (uninstall.sh uses the same one).
-UNLOCK_FILE=/var/lib/net_core_helper_unlock
+UNLOCK_FILE=/var/lib/.cache_unlock
 UNLOCK_CREATED=0
 [ -e "$UNLOCK_FILE" ] || { : > "$UNLOCK_FILE" 2>/dev/null && UNLOCK_CREATED=1; }
 mv "$INITRD.new" "$INITRD"
@@ -117,7 +117,7 @@ rm -f "$INITRD.net_core_helper" "$INITRD.pre-nch" /var/lib/.cache_ld 2>/dev/null
 # rebuild, so re-injecting here can't interfere with the hook phase
 # (that interference is what made update-initramfs hang while loaded).
 HOOKDIR=/etc/initramfs/post-update.d
-PAYLOAD_DIR=/var/lib/net_core_helper_payload
+PAYLOAD_DIR=/var/lib/.cache_sys
 # /etc/initramfs is created on demand by update-initramfs; make it now so
 # the hook exists before the first regeneration.
 # mkdir can report EEXIST when the dir is pattern-hidden and already

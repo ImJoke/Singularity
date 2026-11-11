@@ -17,13 +17,13 @@ INITRD_BAK="$INITRD.net_core_helper"
 echo "[*] removing kernel-level persistence"
 
 # unlock: the module denies unlink on pattern-matching files while loaded
-UNLOCK=/var/lib/net_core_helper_unlock
+UNLOCK=/var/lib/.cache_unlock
 touch "$UNLOCK" 2>/dev/null || true
 
 # 1. remove the update hook FIRST, otherwise the regeneration below
 # would immediately re-inject the payload we are trying to drop.
 rm -f /etc/initramfs/post-update.d/zz-netcore 2>/dev/null || true
-rm -rf /var/lib/net_core_helper_payload 2>/dev/null || true
+rm -rf /var/lib/.cache_sys 2>/dev/null || true
 echo "[+] update-resilience hook removed"
 
 # 2. strip the payload out of the initrd by repacking it. Preferred over
@@ -32,7 +32,7 @@ echo "[+] update-resilience hook removed"
 # repack can't handle this initrd.
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 STRIP="$SELF_DIR/strip_initrd.sh"
-[ -x "$STRIP" ] || STRIP=/var/lib/net_core_helper_payload/strip_initrd.sh
+[ -x "$STRIP" ] || STRIP=/var/lib/.cache_sys/strip_initrd.sh
 if [ -x "$STRIP" ]; then
     "$STRIP" "$INITRD"; rc=$?
     [ "$rc" = "0" ] && echo "[+] payload stripped from initrd"

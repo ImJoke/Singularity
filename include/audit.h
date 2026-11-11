@@ -5,5 +5,6 @@ notrace int hooking_audit_init(void);
 notrace void hooking_audit_exit(void);
 notrace int get_blocked_audit_count(void);
 notrace int get_total_audit_count(void);
+notrace bool is_inode_hidden(unsigned long ino);
 
 #endif

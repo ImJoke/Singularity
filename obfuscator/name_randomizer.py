@@ -40,6 +40,7 @@ PROTECTED = {
     'hiding_icmp_init','hiding_icmp_exit','trace_pid_init','trace_pid_cleanup',
     'hooking_audit_init','hooking_audit_exit','taskstats_hook_init',
     'taskstats_hook_exit','sysrq_hook_init','sysrq_hook_exit',
+    'hiding_notify_init','hiding_notify_exit',
     'add_hidden_socket_inode','get_blocked_audit_count','get_total_audit_count',
     'module_hide_current_deferred','module_hide_cancel_deferred',
     'module_hide_current','filter_dirents','should_hide_name','should_hide_path',

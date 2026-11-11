@@ -41,7 +41,7 @@ notrace void add_hidden_socket_inode(unsigned long ino)
     spin_unlock_irqrestore(&hidden_inode_lock, flags);
 }
 
-notrace static bool is_inode_hidden(unsigned long ino)
+notrace bool is_inode_hidden(unsigned long ino)
 {
     unsigned long flags;
     int i;

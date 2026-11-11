@@ -647,8 +647,14 @@ static void sd_copy_mc_kprobe_remove(void)
 }
 
 static struct ftrace_hook sd_hooks_core[] = {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
     HOOK("copy_from_kernel_nofault", hook_copy_from_kernel_nofault,
                                      &orig_copy_from_kernel_nofault),
+#else
+    /* <5.8: symbol is probe_kernel_read (same dst/src/size signature) */
+    HOOK("probe_kernel_read", hook_copy_from_kernel_nofault,
+                              &orig_copy_from_kernel_nofault),
+#endif
     HOOK("kallsyms_lookup",          hook_kallsyms_lookup,
                                      &orig_kallsyms_lookup),
     HOOK("kallsyms_on_each_symbol",  hook_kallsyms_on_each_symbol,

@@ -129,6 +129,22 @@ static notrace int hook_register_kprobe(struct kprobe *p)
     return orig_register_kprobe(p);
 }
 
+/*
+ * ftrace API drift:
+ *  <5.11: callback takes (ip, parent_ip, ops, struct pt_regs *regs)
+ *         no ftrace_regs; FTRACE_OPS_FL_RECURSION was FTRACE_OPS_FL_RECURSION_SAFE.
+ *  >=5.11: struct ftrace_regs introduced, callback takes ftrace_regs *fregs,
+ *          ftrace_get_regs(fregs) unwraps it.
+ * We compat-shim pre-5.11 to use pt_regs directly with ftrace_regs as an alias.
+ */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5,11,0)
+#define ftrace_regs pt_regs
+static inline struct pt_regs *ftrace_get_regs(struct pt_regs *regs) { return regs; }
+#endif
+#ifndef FTRACE_OPS_FL_RECURSION
+#define FTRACE_OPS_FL_RECURSION FTRACE_OPS_FL_RECURSION_SAFE
+#endif
+
 static struct ftrace_ops kprobe_hook_ops = {
     .func  = NULL,
     .flags = FTRACE_OPS_FL_SAVE_REGS |

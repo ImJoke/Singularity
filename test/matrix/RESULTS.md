@@ -91,3 +91,15 @@ __ia32_sys_pwrite64 rename is SAFE** — both `__ia32_sys_pwrite64` AND
 | 5.13 PVE | ⏸ not started |
 | 4.4 Photon | ⏸ needs kprobe backend |
 | 3.10 RHEL7 | ⏸ needs kprobe backend |
+
+## ALL 4 CELLS RE-CERTIFIED ON HEAD v8.3.20 (full 13-check battery)
+| Cell | Kernel | Verdict |
+|---|---|---|
+| lab1 | 6.1.0-54 | ✅ 13/13 (C2 rc=0, C3=0, C4 hidden, C5=0, C6/C7 hide, C8 SHELL_ROOT_OK, C9 1000→0, C10=0, C11=0, C12=12, C13=0) |
+| lab2 | 6.8.0-147 | ✅ 13/13 (same) |
+| lab5 | 5.15.0-203 | ✅ 13/13 (same) |
+| lab3 | 5.4.0-216 | ✅ 13/13 (C12=11, otherwise same) |
+
+All batteries run on fresh-boot VMs with single insmod of HEAD v8.3.20
+build. The earlier "5.4 runtime oops" is confirmed as stale-ops
+contamination from failed-retry boots (see v8.3.20 commit message).

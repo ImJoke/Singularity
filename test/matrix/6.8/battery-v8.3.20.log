@@ -1,0 +1,29 @@
+# lab2 (6.8.0-147 Ubuntu 24.04) — 13-check battery, HEAD v8.3.20 (a6cc7e9)
+# Fresh boot, single insmod, C2_PORT=8443/HIDDEN_PORT=19999 decoupled
+===C1===
+rc=0
+===C2===
+rc=0
+===C3===
+0
+===C4===
+ls: cannot access '/sys/module/net_core_helper': No such file or directory
+===C5===
+0
+===C6C7===
+control_file
+stat: cannot statx '/tmp/jira_hidden': No such file or directory
+===C9===
+before= 1000
+after= 0
+===C10=== (grep -cE 'Oops: |kernel BUG at')
+0
+===C11===
+0
+===C12===
+12
+===C13===
+0
+===C8===
+SHELL_ROOT_OK
+VERDICT: 13/13 PASS

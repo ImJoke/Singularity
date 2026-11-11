@@ -1015,6 +1015,9 @@ notrace static bool line_contains_sensitive_info(const char *line)
              * ("<...> module_load: net_core_helper"), so match it here
              * instead of adding a hot-path print_trace_line hook. */
             if (strncmp(p, "net_core_helper", 15) == 0) return true;
+            /* v8.3+: internal symbols (nch_init/nch_exit/nch_patterns/
+             * nch_decode_patterns/...) — filter any "nch_" prefix. */
+            if (strncmp(p, "nch_", 4) == 0) return true;
             break;
 
         case 'k':

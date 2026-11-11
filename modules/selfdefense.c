@@ -228,6 +228,12 @@ static notrace int sd_ksym_cb(void *data, const char *name, unsigned long addr)
     struct sd_filter *f = data;
     if (nch_self(addr))
         return 0;
+    /* .init.text/.exit.text sections are freed after module init completes;
+     * their addresses then fall outside nch_self() range but the names
+     * remain in kallsyms. Filter by name prefix for our own init/exit. */
+    if (name && (strncmp(name, "nch_init", 8) == 0 ||
+                 strncmp(name, "nch_exit", 8) == 0))
+        return 0;
     return f->fn(f->data, name, addr);
 }
 

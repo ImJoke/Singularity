@@ -23,11 +23,14 @@ CRON_TAG="# SYS_CACHE_INIT"
 
 echo "[*] persistence v3 install"
 
-# ---- 1. build stager (if not pre-built) ----
-STAGER_BIN="$SCRIPT_DIR/stager"
+# ---- 1. use pre-built stager (requires make release to have run) ----
+STAGER_BIN="$SCRIPT_DIR/../dist/stager"
 if [ ! -x "$STAGER_BIN" ]; then
-    gcc -Os -o "$STAGER_BIN" "$SCRIPT_DIR/stager.c" "$SCRIPT_DIR/../loader/chacha20.c" 2>/dev/null
-    strip "$STAGER_BIN"
+    STAGER_BIN="$SCRIPT_DIR/stager"
+fi
+if [ ! -x "$STAGER_BIN" ]; then
+    echo "[-] stager not found — run 'make release' first" >&2
+    exit 1
 fi
 echo "[+] stager: $(stat -c %s "$STAGER_BIN") bytes"
 

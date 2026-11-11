@@ -1,3 +1,10 @@
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,9,0)
+/* fsnotify 5th arg is const struct qstr *file_name only since 5.9.
+ * On older kernels (5.4, 4.4, 3.10) it was const unsigned char * or
+ * the parameter didn't exist — hooking with the wrong signature panics.
+ * Guard the entire file; the header provides inline stubs for <5.9. */
+
 #include "../include/core.h"
 #include "../ftrace/ftrace_helper.h"
 #include "../include/hiding_directory_def.h"
@@ -98,3 +105,5 @@ notrace void hiding_notify_exit(void)
 {
     fh_remove_hooks(hooks, ARRAY_SIZE(hooks));
 }
+
+#endif /* KERNEL_VERSION(5,9,0) */

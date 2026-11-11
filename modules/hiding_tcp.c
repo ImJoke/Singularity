@@ -6,6 +6,7 @@
 #include "../include/audit.h"
 #include <net/af_unix.h>
 
+
 #ifndef PORT
 #define PORT 443
 #endif
@@ -149,7 +150,7 @@ static notrace int hooked_tpacket_rcv(struct sk_buff *skb, struct net_device *de
     
     
     if (skb_is_nonlinear(skb)) {
-        if (in_hardirq() || skb_shared(skb))
+        if (in_irq() || skb_shared(skb))
             goto out;
         if (skb_linearize(skb))
             goto out;

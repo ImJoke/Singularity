@@ -51,10 +51,13 @@ CELLS="1:2400:base.qcow2:debian
 
 # ---------------------------------------------------------------- helpers
 cellinfo() { # $1=N -> sets PORT BASE DISTRO
-    local line
+    local line rest
     line=$(echo "$CELLS" | tr -s ' \n' '\n' | grep "^$1:")
-    PORT=${line%%:*}; rest=${line#*:}
-    BASE=${rest%%:*}; DISTRO=${rest##*:}
+    rest=${line#*:}          # drop cell#  -> "2400:base.qcow2:debian"
+    PORT=${rest%%:*}         # 2400
+    rest=${rest#*:}          # "base.qcow2:debian"
+    BASE=${rest%%:*}         # base.qcow2
+    DISTRO=${rest##*:}       # debian
 }
 
 vmrun() { # $1=N  rest: command inside VM
@@ -83,18 +86,19 @@ waitssh() { # $1=N ; waits until SSH answers
 # ---------------------------------------------------------------- images
 IMAGES="
 base.qcow2|https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2
-ubuntu-22.04.qcow2|https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img
-ubuntu-24.04.qcow2|https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
-ubuntu-20.04.qcow2|https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img
+ubuntu-22.04.qcow2|https://cloud-images.ubuntu.com/releases/jammy/release/jammy-server-cloudimg-amd64.img
+ubuntu-24.04.qcow2|https://cloud-images.ubuntu.com/releases/noble/release/noble-server-cloudimg-amd64.img
+ubuntu-20.04.qcow2|https://cloud-images.ubuntu.com/releases/focal/release/focal-server-cloudimg-amd64.img
 debian-11.qcow2|https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2
 "
 
 do_images() {
     mkdir -p "$IMGDIR"
     echo "$IMAGES" | while IFS='|' read -r name url; do
-        [ -f "$IMGDIR/$name" ] && { echo "have $name"; continue; }
+        [ -s "$IMGDIR/$name" ] && { echo "have $name"; continue; }
         echo "downloading $name ..."
-        wget -q -O "$IMGDIR/$name" "$url" && echo "ok $name" || echo "FAIL $name"
+        wget -q -O "$IMGDIR/$name.tmp" "$url" && mv "$IMGDIR/$name.tmp" "$IMGDIR/$name" \
+            && echo "ok $name" || { rm -f "$IMGDIR/$name.tmp"; echo "FAIL $name"; }
     done
     ls -la "$IMGDIR"
 }
@@ -126,7 +130,13 @@ users:
     shell: /bin/bash
     ssh_authorized_keys:
       __PUBKEY__
-package_update: false
+package_update: true
+packages:
+  - build-essential
+  - linux-headers-generic  # replaced by -$(uname -r) in build step if generic misses
+  - libelf-dev
+  - python3
+  - git
 ssh_pwauth: false
 UD
     sed -i "s|__PUBKEY__|$(cat "$KEY.pub" | awk '{print $1" "$2}')|" "$dir/seed/user-data"

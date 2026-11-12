@@ -1,11 +1,40 @@
-# lab1 (6.1, base.qcow2) — 13-check battery, v8.4.x tree (39fb4fb)
-# Post-reinstall re-certification: fresh VPS, pubkey auth, do_key fix proven
-# (.lab-ready in ~10s vs 200s pre-fix; all 5 seeds now carry the pubkey)
-C1 decode      PASS    C2 insmod      PASS
-C3 /proc/modules PASS   C4 /sys/module PASS
-C5 kallsyms     PASS    C6 readdir     PASS
-C7 stat         PASS    C9 kill-59     PASS
-C10 oops        PASS    C11 taint      PASS
-C12 tracing     PASS    C13 port       PASS
-C8 ICMP->PTY    PASS
-=== RESULTS: 13 pass, 0 fail === ALL_13_PASS
+# lab1 (6.1.0-54 Debian 12 base) — RAW battery output, v8.4.x tree (9a8c7f4), post-reinstall re-run
+cell 1 started — poll readiness separately: '/root/vm-setup.sh wait 1'
+READY
+waiting .lab-ready: ready after ~10s
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+build_started
+polling build: done after ~420s: rc=0
+BUILD_RC=0
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+PASS: stat-hidden
+=== C9 kill-59 ===
+PASS: privesc
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+PASS: readable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+PASS: C8
+
+=== RESULTS: 13 pass, 0 fail ===
+ALL_13_PASS
+BATTERY_RC=0
+PIPELINE_DONE

@@ -1,0 +1,17 @@
+# lab5 (5.15.0-203 Ubuntu 22.04) — 13-check battery, v8.4.x tree (bf2082b)
+# FIRST FULLY-AUTOMATED RUN via lab/vm-setup.sh — 2026-11-12
+# Provisioned from scratch: images → cell 5 → boot → wait → build → battery
+=== C1 decode ===      PASS: artifacts
+=== C2 insmod ===      PASS: insmod
+=== C3 /proc/modules === PASS: hidden
+=== C4 /sys/module ===   PASS: sysfs-hidden
+=== C5 kallsyms ===      PASS: clean
+=== C6 readdir ===       PASS: readdir
+=== C7 stat ===          PASS: stat-hidden
+=== C9 kill-59 ===       PASS: privesc
+=== C10 oops ===         PASS: no-oops
+=== C11 taint ===        PASS: taint0
+=== C12 tracing ===      PASS: readable
+=== C13 port ===         PASS: hidden
+=== C8 ICMP->PTY ===    PASS: C8
+=== RESULTS: 13 pass, 0 fail === ALL_13_PASS

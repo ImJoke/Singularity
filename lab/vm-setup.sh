@@ -314,11 +314,13 @@ case "${1:-}" in
     battery) do_battery "${2:?cell#}" ;;
     status)  do_status ;;
     all)
+        apt-get update -qq || { echo "FATAL: apt-get update failed"; exit 1; }
         apt-get install -yq qemu-system-x86 qemu-img genisoimage wget openssh-client >/dev/null 2>&1
+        command -v qemu-system-x86_64 >/dev/null || { echo "FATAL: qemu-system-x86_64 not installed — apt install failed"; exit 1; }
         do_key; do_images
         echo "$CELLS" | tr -s ' \n' '\n' | cut -d: -f1 | while read -r n; do do_cell "$n"; done
         do_status
-        echo "next: '$0 boot N' then '$0 build N /path/tar.gz' then '$0 battery N'"
+        echo "next: '$0 boot N' then '/root/vm-setup.sh build N /path/tar.gz' then '$0 battery N'"
         ;;
     *)
         sed -n '2,30p' "$0"

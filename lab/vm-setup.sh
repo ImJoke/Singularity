@@ -216,18 +216,26 @@ do_build() { # $1=N $2=tarball-on-vps
         sed -i "s/^C2_PORT ?= .*/C2_PORT ?= 8443/" /tmp/tk/config.mk
         sed -i "s|-DPORT=\$(C2_PORT) -DHIDDEN_PORT=\$(C2_PORT)|-DPORT=19999 -DHIDDEN_PORT=19999|" /tmp/tk/Makefile
         # exact headers for the running kernel; output kept for diagnosis
-        sudo -n apt-get install -yq linux-headers-$(uname -r) > /tmp/apt.log 2>&1
+        sudo -n apt-get install -yq linux-headers-$(uname -r) make > /tmp/apt.log 2>&1 \
+            || { echo "APT_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
+        command -v make >/dev/null || { echo "FATAL: make missing after apt install"; exit 1; }
         rm -f /tmp/build.rc
         setsid bash -c "cd /tmp/tk && make release RELEASE_ALLOW_DEFAULT=1 > /tmp/build.log 2>&1; echo rc=\$? > /tmp/build.rc" </dev/null >/dev/null 2>&1 &
         echo build_started
     '
     echo -n "polling build: "
+    local rc=""
     for i in $(seq 1 30); do
         sleep 20
         rc=$(vmrun "$n" "cat /tmp/build.rc 2>/dev/null" 2>/dev/null | grep -E "^rc=")
-        [ -n "$rc" ] && { echo "done after ~$((i*20))s: $rc"; return 0; }
+        [ -n "$rc" ] && break
     done
-    echo "TIMEOUT"; vmrun "$n" "tail -5 /tmp/build.log"; return 1
+    if [ -z "$rc" ]; then echo "TIMEOUT"; vmrun "$n" "tail -5 /tmp/build.log"; return 1; fi
+    echo "done after ~$((i*20))s: $rc"
+    [ "$rc" = "rc=0" ] && return 0
+    echo "BUILD FAILED ($rc) — tail of /tmp/build.log:"
+    vmrun "$n" "tail -15 /tmp/build.log"
+    return 1
 }
 
 # ---------------------------------------------------------------- battery

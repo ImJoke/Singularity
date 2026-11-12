@@ -112,7 +112,11 @@ do_images() {
 
 # ---------------------------------------------------------------- ssh key
 do_key() {
-    [ -f "$KEY" ] || ssh-keygen -t ed25519 -N "" -f "$KEY"
+    mkdir -p "$LABROOT"            # parent must exist BEFORE ssh-keygen
+    if [ ! -f "$KEY" ]; then
+        ssh-keygen -t ed25519 -N "" -f "$KEY" -q || { echo "FATAL: ssh-keygen failed"; exit 1; }
+    fi
+    [ -s "$KEY.pub" ] || { echo "FATAL: $KEY.pub missing — cannot seed cells"; exit 1; }
     mkdir -p "$LABROOT/pub"
     cp "$KEY.pub" "$LABROOT/pub/"
 }

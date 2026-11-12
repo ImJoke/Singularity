@@ -218,14 +218,14 @@ do_build() { # $1=N $2=tarball-on-vps
         # exact headers for the running kernel; output kept for diagnosis
         # Debian 11 (bullseye) is EOL: security pool 404s for old kernels.
         # Fallback: point sources at archive.debian.org and retry once.
-        if ! sudo -n apt-get install -yq linux-headers-$(uname -r) make > /tmp/apt.log 2>&1; then
+        if ! sudo -n apt-get install -yq linux-headers-$(uname -r) make gcc > /tmp/apt.log 2>&1; then
             echo "apt install failed — trying archive.debian.org fallback" >> /tmp/apt.log
             echo "deb http://archive.debian.org/debian-security bullseye-security main" \
                 | sudo -n tee /etc/apt/sources.list.d/archive.list > /dev/null
             sudo -n apt-get -o Acquire::Check-Valid-Until=false update >> /tmp/apt.log 2>&1
             sudo -n apt-get install -yq --no-install-recommends \
                 -o Acquire::Check-Valid-Until=false \
-                linux-headers-$(uname -r) make >> /tmp/apt.log 2>&1 \
+                linux-headers-$(uname -r) make gcc >> /tmp/apt.log 2>&1 \
                 || { echo "APT_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
         fi
         command -v make >/dev/null || { echo "FATAL: make missing after apt install"; exit 1; }

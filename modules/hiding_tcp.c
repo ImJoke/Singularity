@@ -472,7 +472,7 @@ static notrace bool nch_port_in_use(unsigned short port)
     for (i = 0; i < (int)nch_inet_hashinfo->bhash_size; i++) {
         spin_lock_bh(&nch_inet_hashinfo->bhash[i].lock);
         hlist_for_each_entry(tb, &nch_inet_hashinfo->bhash[i].chain, node) {
-            if (tb->port == htons(port)) {
+            if (tb->port == port) {
                 spin_unlock_bh(&nch_inet_hashinfo->bhash[i].lock);
                 return true;
             }

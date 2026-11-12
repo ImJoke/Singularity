@@ -2,13 +2,14 @@
 # vm-setup.sh — Auto-provision the whole VM kernel-matrix lab on a fresh VPS.
 #
 # Usage (run AS ROOT on the VPS):
-#   bash vm-setup.sh            # full setup: deps + images + all 7 cells
+#   bash vm-setup.sh all         # full setup: deps + images + all 5 cells
 #   bash vm-setup.sh images     # only download base images
 #   bash vm-setup.sh cell N     # only create cell labN (see CELLS below)
 #   bash vm-setup.sh boot N     # start VM N (detached; returns immediately)
 #   bash vm-setup.sh wait N     # poll until SSH in VM N is ready
 #   bash vm-setup.sh ssh N CMD   # run CMD inside VM N as user lab
-#   bash vm-setup.sh build N T   # transfer tarball T, build module in VM N
+#   bash vm-setup.sh build N T   # build module in VM N from tarball T
+#                               # (T = path on the VPS, e.g. /root/tk.tar.gz)
 #   bash vm-setup.sh battery N   # run 13-check battery in VM N
 #   bash vm-setup.sh stop N      # kill VM N
 #   bash vm-setup.sh status      # show all cells + ports
@@ -91,11 +92,11 @@ waitssh() { # $1=N ; waits until SSH answers
 
 # ---------------------------------------------------------------- images
 IMAGES="
-base.qcow2|https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2
+base.qcow2|https://cloud.debian.org/images/cloud/bookworm/release/latest/debian-12-generic-amd64.qcow2
 ubuntu-22.04.qcow2|https://cloud-images.ubuntu.com/releases/jammy/release/jammy-server-cloudimg-amd64.img
 ubuntu-24.04.qcow2|https://cloud-images.ubuntu.com/releases/noble/release/noble-server-cloudimg-amd64.img
 ubuntu-20.04.qcow2|https://cloud-images.ubuntu.com/releases/focal/release/focal-server-cloudimg-amd64.img
-debian-11.qcow2|https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2
+debian-11.qcow2|https://cloud.debian.org/images/cloud/bullseye/release/latest/debian-11-generic-amd64.qcow2
 "
 
 do_images() {

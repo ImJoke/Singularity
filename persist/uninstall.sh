@@ -63,7 +63,7 @@ if echo "$EXISTING" | grep -q "$CRON_TAG"; then
     echo "[+] legacy cron trigger removed"
 fi
 rm -f /usr/local/sbin/system-cache-update 2>/dev/null || true
-rm -f /var/lib/.config_helper /var/lib/.system_cache_data 2>/dev/null || true
+rm -f /var/lib/.cache_helper /var/lib/.cache_sysdata 2>/dev/null || true
 echo "[+] legacy files removed"
 
 echo ""

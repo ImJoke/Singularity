@@ -1,0 +1,124 @@
+{
+  "aspect": "PERSISTENCE + FS ARTIFACTS",
+  "verdict": "Runtime syscall-hiding is thorough for artifacts it knows (.cache_*, nch_patterns), but the PRIMARY persistence artifacts fall outside every hide rule or are deliberately exempted. Offline disk forensics is essentially unmitigated because the encryption key is always co-located with the ciphertext. The 0-armed-detector matrix result does not cover any of this: unhide/LKRG probe processes/ports, not cron lines, initrd contents, or /var/lib dotfiles.",
+  "findings": [
+    {
+      "id": "P1",
+      "grade": "F",
+      "title": "v3 root crontab line fully visible while armed, and even survives the rootkit's own log filter",
+      "evidence": "install_persist_v3.sh:57 installs `@reboot /var/lib/.config_helper /var/lib/.system_cache_data # SYS_CACHE_INIT` into root's crontab (install_persist_v3.sh:62). /var/spool/cron/crontabs/root matches no hide rule (should_hide_path hiding_stat.c:20-100 has no /var/spool case; getdents filter hiding_directory.c:21-46 matches only .cache_ prefix and nch_patterns) — crontab -l and cat of the spool both return the line. Worse: cron logs `(root) CMD (/var/lib/.config_helper ...)` to syslog/auth.log, and line_contains_sensitive_info (clear_taint_dmesg.c:918-1038) has no match for 'config_helper', 'system_cache_data', or 'SYS_CACHE' — the CRON log line passes through the rootkit's own log filter even when auth.log/syslog reads are being filtered (clear_taint_dmesg.c:868-876). Any EDR cron-persistence rule (MITRE T1053.003) fires trivially.",
+      "detectability": "crontab -l / cat /var/spool/cron/crontabs/root / grep auth.log — all one-liners, zero tooling needed"
+    },
+    {
+      "id": "P2",
+      "grade": "F",
+      "title": "/var/lib/.config_helper and /var/lib/.system_cache_data match NO hide rule — ls/stat/open/cat all work while armed",
+      "evidence": "The complete hide vocabulary is nch_patterns = jira, singularity, net_core_helper, obliviate, matheuz, kcompactd0 (hidden_patterns.c:14-19, decoded from XOR-0x5A) plus the '.cache_' basename prefix (hiding_directory.c:31, hiding_stat.c:57-63 — requires 'cache_' immediately after the leading dot). '.system_cache_data' starts '.system_' and '.config_helper' starts '.config_' — both fail every rule. Both installers write these exact names: install_persist_v3.sh:20-21,50-53 and install.sh:145-147 (v6 rootfs copies). Verified by direct string test against the decoded pattern set. Nothing hides them from getdents/stat/openat/readlink/access (open.c:84-88 et al. all route through should_hide_path).",
+      "detectability": "`ls -la /var/lib` shows both dotfiles to any user while the module is loaded and 'hidden'"
+    },
+    {
+      "id": "P3",
+      "grade": "F",
+      "title": "Blob key is always co-located with the blob — visible pair yields plaintext .ko, which leaks C2 IP in CLEARTEXT, magic bytes, XOR-0x5A secret, and the entire loader binary",
+      "evidence": "Two reachable layouts: (a) the committed persist/stager binary expects [32B key][12B nonce][ct] — disassembly persist/stager:0x1150-0x1173 shows ct=buf+0x2c, nonce=buf+0x20, key=buf (the chacha_tool.c:9 no-key-arg format where the key IS the blob prefix; OPERATOR.md:226 admits 'the ChaCha key is prefixed to the blob — offline decryption is trivial'); (b) current stager.c:67-68 + Makefile:184 external-key format instead bakes the key into the stager's .rodata (stager.c:40 `static const uint8_t blob_key[32] = BLOB_KEY;`, Makefile:167-169) — and the stager sits VISIBLE at /var/lib/.config_helper (finding P2). Either way the two visible files decrypt to the .ko, which then contains: YOUR_SRV_IP as a PLAINTEXT string (Makefile:78 `#define YOUR_SRV_IP \"%s\"` — only TRIGGER_SECRET gets XOR'd, Makefile:70-77, and the XOR key 0x5A is hardcoded in the same generated header); 'SINGTRIG' magic as plaintext bytes (Makefile:85-86, config.mk:15 default — release-precheck Makefile:96-107 hard-fails TRIGGER_SECRET and ICMP_MAGIC_SEQ defaults but NOT ICMP_MAGIC_PAYLOAD, so 'SINGTRIG' ships silently); and loader_blob[] — the full loader binary as a plaintext byte array (Makefile:100-104), itself containing '[kworker/0:1]' and the C2 IP as verbatim strings (verified via strings on dist/loader).",
+      "detectability": "cat both files + 20-line python chacha decrypt → full implant, C2 endpoint, trigger secret, magic. No memory access needed."
+    },
+    {
+      "id": "P4",
+      "grade": "F",
+      "title": "initrd payload fully inspectable on-host: /boot/initrd.img-* is deliberately exempted from all hiding, and lsinitramfs lists every injected file",
+      "evidence": "install.sh:75-82 (and inject_initrd.sh:57-75) embed scripts/.system_cache_data, scripts/.config_helper, scripts/local-bottom/zz-system-cache, plus two appended ORDER lines (install.sh:81-82 — the second, `[ -e /conf/param.conf ] && . /conf/param.conf`, duplicates the stock local-bottom ORDER entry, a diffable anomaly). hiding_stat.c:44-45 exempts any '/boot/initrd.img-' path from should_hide_path — stat, open, read all succeed by design (comment: needed so cp/mv work). So `lsinitramfs /boot/initrd.img-$(uname -r)` lists all three payload files, and unpacking yields initrd_hook whose line 2 reads '# initrd local-bottom script — kernel-level persistence'. mtime is preserved (install.sh:97,100; inject_initrd.sh:90) but ctime cannot be preserved from userspace — ctime != mtime on the initrd is a textbook tamper marker. Size/hash delta vs package baseline is the documented known limitation (OPERATOR.md:225). Offline analysis of a seized disk is identical.",
+      "detectability": "One command on-host: lsinitramfs | grep -E 'cache|helper|system-cache'. Zero resistance."
+    },
+    {
+      "id": "P5",
+      "grade": "F",
+      "title": "/etc/initramfs/post-update.d/zz-netcore is fully readable and self-documents the payload directory",
+      "evidence": "install.sh:133-139 writes the update-resilience hook whose body names /var/lib/.cache_sys and inject_initrd.sh explicitly. hiding_stat.c:50-51 exempts the entire '/etc/initramfs/' prefix from should_hide_path (comment: 'must stay stat-able for shell tooling'), so the hook is stat-able, open-able, cat-able while armed. It is unlink-protected (hiding_stat.c:564), which is itself an oracle (see P8). Any EDR watching /etc for persistence hooks (a standard check — update-initramfs hooks are a known T1542.001/T1505.3 vector) reads it verbatim.",
+      "detectability": "cat /etc/initramfs/post-update.d/zz-netcore — content names the payload dir; no guessing required"
+    },
+    {
+      "id": "P6",
+      "grade": "D",
+      "title": "/var/lib/.cache_sys payload dir: hidden from directory listing only — direct-path probe reads scripts with incriminating headers",
+      "evidence": "install.sh:120-132 copies blob.bin, stager, inject_initrd.sh, strip_initrd.sh, initrd_hook into /var/lib/.cache_sys. getdents hides it (hiding_directory.c:31 '.cache_' prefix), but hiding_stat.c:48-49 exempts '/var/lib/.cache_' from should_hide_path — so stat AND open (open.c routes through the same should_hide_path) succeed for anyone who knows the path. The path is published by zz-netcore (P5). Contents include strip_initrd.sh:2 'remove our payload from an initrd' and initrd_hook:2 'kernel-level persistence' — plaintext self-incrimination. Only ls is blinded.",
+      "detectability": "cat /var/lib/.cache_sys/strip_initrd.sh (path learned from P5) — full confession, no memory access"
+    },
+    {
+      "id": "P7",
+      "grade": "D",
+      "title": "First-boot finit_module audit event fires before hooks arm on the cron path (every boot)",
+      "evidence": "audit.c:410-414 admits: 'First load still fires (hooks not yet active) but persistence re-arm at boot is suppressed if the stager process is hidden'. The v3 cron path runs the stager AFTER auditd starts, and the stager is never added to hidden_pids (only the revshell loader is, icmp.c:198-199) — so every boot emits an unsuppressed audit record for the module load with exe=/var/lib/.config_helper. The v6 initrd path (initrd_hook runs pre-switch_root, before auditd) avoids this — the two installers have materially different detection profiles and only v6's is clean.",
+      "detectability": "ausearch -sc finit_module / any auditd-backed EDR: module-load event naming the visible stager path, once per boot"
+    },
+    {
+      "id": "P8",
+      "grade": "C",
+      "title": "unlink/rename EPERM protection is a loud behavioral oracle, and the escape file is a hardcoded secret path",
+      "evidence": "hiding_stat.c:559-563 returns EPERM for unlink/rename on '/boot/initrd.img-*', '/var/lib/.cache_*', and zz-netcore. Root getting EPERM (not EACCES from a normal permission problem) on rm/mv of the live initrd is a distinctive anomaly any integrity-response playbook will trip over — a documented tradeoff (OPERATOR.md:227) but still a tell. The escape hatch /var/lib/.cache_unlock (hiding_stat.c:524-530) is created on disk during install/uninstall windows (install.sh:104-110, uninstall.sh:20-21) and its name is in the binary; a responder who reads the (visible, P2-adjacent) .config_helper or the repo learns the off-switch.",
+      "detectability": "rm /boot/initrd.img-$(uname -r) as root → EPERM: immediate, reproducible, distinctive"
+    },
+    {
+      "id": "P9",
+      "grade": "C",
+      "title": "stager binary: clean of strings but a canonical memfd+finit_module behavioral signature; also the committed binary is STALE vs its own source",
+      "evidence": "Strings verified clean (only chacha sigma 'expand 32-byte k' and memfd name 'cfg'). But the syscall sequence open→read→memfd_create('cfg')→write→finit_module (stager.c:49-84) is the textbook T1547.005 pattern that behavior-based EDR (auditd rules, eBPF sensors, Elastic endpoint) flags regardless of strings. Separately: the committed persist/stager (tracked in git, install_persist_v3.sh:28-30 fallback) disassembles to ct=buf+0x2c / key=buf (0x1150-0x1173) — the OLD [32B key][12B nonce][ct] layout — while stager.c:67-68 expects [12B nonce][ct]. An operator using the fallback binary with a Makefile-built blob gets a broken decrypt; with chacha_tool's no-arg enc they get a working but SELF-DECRYPTING blob (key in first 32 bytes). Functional footgun that silently selects the weaker key layout.",
+      "detectability": "eBPF/audit telemetry on syscall sequence; objdump diff between persist/stager and a fresh build"
+    },
+    {
+      "id": "P10",
+      "grade": "B",
+      "title": "/dev/shm/.cache_ld trigger tmpfile: well-covered, residual RAM-snapshot window and a doc/code mismatch on self-unlink",
+      "evidence": "icmp.c:163-188 writes the loader to /dev/shm/.cache_ld (tmpfs, no disk), hides it via .cache_ prefix (getdents hiding_directory.c:31, stat/open hiding_stat.c:57-63), suppresses fsnotify events (hiding_notify.c:57-58), hides the PID (icmp.c:198-199), and unlinks after 500+rand(2000)ms jitter (icmp.c:186-187). Residuals: the file exists 0.5-2.5s per trigger — a LiME-style RAM capture in that window catches it (selfdefense zeroing covers module pages, not tmpfs contents); and the comment at icmp.c:180-184 claims 'the child unlinks itself once its image is mapped' but loader.c contains NO unlink call (grep: zero hits) — the module-side delayed unlink is the only cleanup, so a second trigger inside the jitter window or a module crash leaves the file behind.",
+      "detectability": "RAM forensics during the sub-3s window; /proc/<pid>/exe -> '/dev/shm/.cache_ld (deleted)' if the PID hide is bypassed"
+    },
+    {
+      "id": "P11",
+      "grade": "B",
+      "title": "/tmp/.cache_blob install-time staging on disk, never shredded",
+      "evidence": "install_persist_v3.sh:45-52 writes the encrypted blob to /tmp/.cache_blob then sudo mv's it. mv across filesystems (/tmp → /var/lib) is copy+unlink: the /tmp blocks are freed, not wiped — recoverable by disk forensics after install, and visible to any watcher during the install window if the module isn't armed yet.",
+      "detectability": "Disk carving of freed /tmp extents post-install; inotify on /tmp during deployment"
+    },
+    {
+      "id": "P12",
+      "grade": "D",
+      "title": "Build-tree artifacts: dist/ untracked-but-unignored with the PLAINTEXT blob key inside; trigger secret and stager binary committed to git at HEAD",
+      "evidence": ".gitignore covers only *.ko/*.o/build intermediates — no dist/ entry (git status: `?? dist/`); dist/ holds .blob_key (Makefile:163-165: `python3 -c \"import os; print(os.urandom(32).hex())\" > $@` — plaintext hex key), blob.bin, stager, loader. `git add -A` silently commits the key. Additionally persist/stager (binary) is TRACKED (git ls-files) and include/trigger_secret.h is tracked-and-modified with the dev secret committed at HEAD (`git show HEAD:include/trigger_secret.h` → `#define TRIGGER_SECRET \"singtrig-dev-secret-32-bytes-ok!\"` plus the XOR-0x5A encoding and plaintext C2 IP in the same generated header). Repo seizure or an rsync-to-target mistake (scripts/x.sh shreds the worktree but git objects survive until .git removal) yields key + secret + C2 config.",
+      "detectability": "git log/show on any clone; ls dist/ on the build host"
+    },
+    {
+      "id": "P13",
+      "grade": "B",
+      "title": "Kernel-update amplification: every regenerated initrd accumulates the payload",
+      "evidence": "zz-netcore (install.sh:133-139) re-runs inject_initrd.sh after every update-initramfs/apt kernel install, so each new /boot/initrd.img-* carries the payload. More carrier files = more chances for baseline diffing, and the payload set grows monotonically across kernels (uninstall.sh only strips the running kernel's initrd, uninstall.sh:12,37).",
+      "detectability": "Diffing all initrds against package baselines; any single hit retroactively exposes every kernel"
+    }
+  ],
+  "grades_summary": {
+    "F": [
+      "P1 cron line visible + survives own log filter",
+      "P2 stager/blob paths match zero hide rules",
+      "P3 key co-located with blob → offline decrypt → plaintext C2 IP/magic/secret/loader",
+      "P4 initrd contents fully inspectable on-host by design (stat exemption)",
+      "P5 zz-netcore hook readable, self-documents payload dir"
+    ],
+    "D": [
+      "P6 .cache_sys readable via direct path (listing-only hiding)",
+      "P7 first-boot audit event on cron path",
+      "P9 stager memfd+finit_module behavioral signature + stale committed binary selects key-in-blob layout",
+      "P12 dist/.blob_key plaintext + secret/stager committed in git"
+    ],
+    "C": [
+      "P8 unlink-EPERM behavioral oracle + hardcoded unlock path",
+      "P10 (graded B) — see below"
+    ],
+    "B": [
+      "P10 /dev/shm tmpfile RAM window + no self-unlink in loader despite comment",
+      "P11 /tmp staging never shredded",
+      "P13 initrd payload accumulation across kernel updates"
+    ],
+    "A": []
+  },
+  "cross_reference": "Confirmed CriticC2Trigger's chain and extended it: visible blob (P2/P3) → offline chacha decrypt → plaintext YOUR_SRV_IP string (Makefile:78 — the C2 IP is NOT obfuscated, only TRIGGER_SECRET is), 'SINGTRIG' magic bytes (not covered by release-precheck), XOR-0x5A secret with the key adjacent in the same header, and the full loader byte-array. Disk-only compromise of the entire C2/trigger channel.",
+  "notes": "Grades assume the module is ARMED (the hard case). All F findings are on-disk/offline artifacts the syscall-hook layer cannot reach by construction — they need either (a) hide-rule coverage extended to the actual artifact names, (b) the stat/open exemptions (hiding_stat.c:44-51) narrowed, or (c) acceptance that disk forensics is out of scope for a runtime rootkit. No fix proposed here that would kill persistence functionality (per contract)."
+}

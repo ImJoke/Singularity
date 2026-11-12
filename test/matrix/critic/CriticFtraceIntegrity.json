@@ -1,0 +1,129 @@
+{
+  "aspect": "FTRACE INTEGRITY",
+  "summary": "The fork covers the classic usermode tracefs leaks (kallsyms trampoline lines, vmallocinfo, enabled_functions format strings), but the snapshot-serving defense poisons ftrace's OWN code-verification path: any post-install ftrace state change on a hooked function triggers ftrace_bug -> ftrace_kill host-wide with an unfiltered dmesg splat. Combined with unconditional blanking of available_filter_functions and a broken tracing_on roundtrip, an EDR has multiple one-liner detections.",
+  "findings": [
+    {
+      "id": "F1",
+      "grade": "D",
+      "title": "Snapshot-serving poisons ftrace_verify_code -> host-wide ftrace_kill + unfiltered dmesg splat",
+      "evidence": "selfdefense.c:188-215 (hook_copy_from_kernel_nofault serves stale 64-byte snapshots for ANY snapshotted kernel address, not just module addresses: lines 208-212); snapshots taken pre-patch (ftrace_helper.c:65 sd_protect_addr before register_ftrace_function; main.c:25-119 explicit list; every fh_install_hook snapshots its target). Kernel side (v6.1 sources): arch/x86 ftrace_verify_code (arch/x86/kernel/ftrace.c:75-98) reads the 5-byte fentry site via copy_from_kernel_nofault before every patch transition, and x86 ftrace_replace_code (arch/x86/kernel/ftrace.c:218) verifies rec->ip on every FTRACE_UPDATE_MODIFY_CALL/MAKE_NOP. Any post-install state change on any of the ~150 hooked recs — echo function > current_tracer (global_ops empty hash -> all recs count 1->2), echo 1 > function_profile_enabled, kprobe-on-ftrace arm on a hooked syscall (kernel/kprobes.c:1093-1103 arm_kprobe_ftrace; CONFIG_KPROBES_ON_FTRACE on Ubuntu/Debian), or the module's own uninstall path — expects 'call <trampoline>' but is served the stale NOP bytes -> memcmp fails -> WARN_ON(1) -> ftrace_bug (kernel/trace/ftrace.c:2077-2131) -> FTRACE_WARN_ON_ONCE -> ftrace_kill() (ftrace.c:50-62, 8039): ftrace_disabled=1, every tracefs function file open returns -ENODEV host-wide, all later kprobe/BPF-fentry registration fails.",
+      "leak": "The ftrace_bug splat lines ('------------[ ftrace bug ]------------', 'ftrace failed to modify __x64_sys_read+0x0/0x...', 'actual:', 'expected:', 'ftrace record flags:', WARN stack) match NO pattern in line_contains_sensitive_info (clear_taint_dmesg.c:918-1042) — only the '\\ttramp:' line is caught (case 't', line 984). The splat leaks to dmesg/journal/netconsole/pstore unfiltered; taint 512 is wiped within 30s by reset_tainted.c:11-14 but the journal persists it.",
+      "detection": "Falco/Tetragon/Tracee kprobe drivers register kprobes on exactly these syscalls at startup and fail -ENODEV on a system that worked before; 'echo function > current_tracer' is a one-liner tripwire. The 13/13 battery (test/matrix/battery.sh) never enables a tracer nor registers kprobes on hooked functions, so this is untested. Applies to 5.8+ cells (5.10/5.15/6.1/6.8); on 5.4 the copy hook is skipped (selfdefense.c:678-689) so the tripwire does not fire there (but hooked prologues then show patched bytes to scanners).",
+      "direction": "Serve ftrace-internal verify reads the CURRENT site bytes (e.g., recognize ftrace_verify_code/ftrace_replace_code callers or re-snapshot after each patch) — serving stale bytes only to non-ftrace scanners preserves both stealth and ftrace liveness."
+    },
+    {
+      "id": "F2",
+      "grade": "D",
+      "title": "available_filter_functions / enabled_functions / touched_functions read() returns EOF — a never-empty file is empty",
+      "evidence": "should_blank_tracefs() returns true unconditionally (clear_taint_dmesg.c:46-49); hook_read:1187-1195 and hook_read_ia32:1368-1376 return 0 for all four files. On any CONFIG_DYNAMIC_FTRACE host available_filter_functions has tens of thousands of lines; a 0-byte read is impossible on a clean kernel (open only fails -ENODEV when ftrace is already dead).",
+      "detection": "wc -l /sys/kernel/tracing/available_filter_functions == 0 while ftrace_enabled=1 and trace is readable (battery C12 only checks trace is non-empty). trace-cmd / perf ftrace fail to start. Any EDR tracefs-integrity check flags it instantly."
+    },
+    {
+      "id": "F3",
+      "grade": "D",
+      "title": "read() vs pread64()/readv() inconsistency on the same tracefs files",
+      "evidence": "hook_pread64:1488-1493, hook_preadv:1604-1609, hook_preadv_ia32:1677-1682, hook_readv:1750-1755, hook_readv_ia32:1823-1828 blank ONLY enabled_functions/touched_functions — available_filter_functions and available_filter_functions_addrs via pread64/readv fall through to should_filter_file (clear_taint_dmesg.c:857-858) and return line-FILTERED content (thousands of lines) while read() returns EOF.",
+      "detection": "cat reports an empty file; os.pread()/any pread-based collector on the same fd gets a full listing. The two views of one file disagree — tampering confirmed by a two-syscall probe."
+    },
+    {
+      "id": "F4",
+      "grade": "D",
+      "title": "tracing_on roundtrip broken + ftrace_enabled/tracing_on share one saved value buffer",
+      "evidence": "Writes to tracefs tracing_on are swallowed (hooks_write.c:385-415 is_real_tracing_on; dispatch at 598-600, 708-710, 861-864, 923-927, 985-989, 1027-1031, 1069-1073, 1111-1115) but there is NO read-side fake for tracing_on anywhere in clear_taint_dmesg.c (is_real_ftrace_enabled at 178-214 matches only the proc/sysfs ftrace_enabled path; should_filter_file has no 'tracing_on'). So 'echo 0 > tracing_on; cat tracing_on' prints 1 (real kernel state unchanged). Worse: BOTH files' writes store into the single saved_ftrace_value (hooks_write.c:555) — 'echo 0 > ftrace_enabled; echo 1 > tracing_on; cat ftrace_enabled' prints 1.",
+      "detection": "Two one-liner roundtrips; any EDR that verifies its own sysctl/tracefs writes reads back the wrong value."
+    },
+    {
+      "id": "F5",
+      "grade": "C",
+      "title": "ftrace_enabled fake-read artifacts: 0-byte replies inside the 100ms window and EFAULT on short buffers",
+      "evidence": "clear_taint_dmesg.c:1153-1181 (x64) / 1334-1362 (ia32): after ftrace_write_intercepted, only one read per 100ms gets the fake '0\\n'; reads within the window return 0 bytes — a 0-byte read of a proc sysctl file never happens on a clean host. If count < fake_len (e.g., 1-byte buffer), the hook returns -EFAULT (1173-1177, 1354-1358) where a clean sysctl returns 1 byte.",
+      "detection": "Polling EDRs see alternating EOF/data; a 1-byte read probe gets EFAULT. Also the real kernel ftrace_enabled stays 1 while the file shows 0 — kernel-mode readers (/proc/kcore KCORE_TEXT path uses copy_from_kernel_nofault, kernel fs/proc/kcore.c:549 — ftrace_enabled is not snapshotted so the real value is served) see the divergence."
+    },
+    {
+      "id": "F6",
+      "grade": "C",
+      "title": "IPMODIFY exclusivity: kretprobes / livepatch / direct ftrace ops on hooked functions fail -EBUSY",
+      "evidence": "Every hook sets FTRACE_OPS_FL_IPMODIFY (ftrace_helper.c:68-70; selfdefense.c:137-139 for kprobe_hook_ops). The kernel permits exactly one IPMODIFY ops per rec (kernel/trace/ftrace.c:1893-1990, 'Cannot have two ipmodify on same rec'). Kretprobes use kprobe_ipmodify_ops when post_handler != NULL (kernel/kprobes.c:1067-1070, 1098-1103); livepatch ops are IPMODIFY; register_ftrace_direct has no ops_func -> -EBUSY (ftrace.c:1949-1955). The fork's register_kprobe hook (selfdefense.c:113-130) passes the error through unmasked.",
+      "detection": "Registering a kretprobe on any of the ~150 hooked functions (all major syscall entries, tcp4_seq_show, vprintk_emit, netlink_unicast, audit_log_start, ...) returns -EBUSY where a clean host succeeds. BPF fentry/fexit coexists via SHARE_IPMODIFY (kernel/bpf/trampoline.c:36-57), so modern BPF-based EDRs are unaffected — but kretprobe-based and livepatch-based tooling gets a hard, attributable failure."
+    },
+    {
+      "id": "F7",
+      "grade": "C",
+      "title": "ftrace_ops_list walk (kernel-side) fully exposed; fake symbol 'kernel_helper' resolves in no symbol table",
+      "evidence": "~150 ftrace_ops embedded in the hidden module (ftrace_helper.h:64-71) are linked into core ftrace_ops_list via register_ftrace_function (ftrace_helper.c:78); nothing unlinks or hides them. ops->func points into module text; ops->trampoline is a per-ops vmalloc page. hook_kallsyms_lookup (selfdefense.c:263-287) answers nch_self addresses with strscpy(namebuf, \"kernel_helper\") — a name absent from core kallsyms and any System.map — plus *symbolsize = PAGE_SIZE for every query (selfdefense.c:277) and modname = NULL.",
+      "detection": "A kernel-mode EDR (or BPF with kallsyms helpers) walking ftrace_ops_list collects ops->func addresses whose names do not exist in any symbol table and whose symbolsize is uniformly 4096. Unresolvable-name-on-core-address is an instant red flag."
+    },
+    {
+      "id": "F8",
+      "grade": "C",
+      "title": "~150 per-ops dynamic trampolines: perf ksymbol burst at load; pages outside every phys-hide set",
+      "evidence": "register_ftrace_function -> ftrace_update_trampoline (kernel/trace/ftrace.c:7422-7440) -> x86 create_trampoline -> module_alloc page PER ops (arch/x86/kernel/ftrace.c:308-348) -> perf_event_ksymbol(PERF_RECORD_KSYMBOL_TYPE_OOL, ..., \"ftrace_trampoline\") for each. The phys-hide machinery covers only module mem[] pages (sd_init_mod_pages selfdefense.c:458-492; walk_system_ram_res/walk_iomem_res_desc hooks 372-411; sd_poison_iomem 420-443) — trampoline pages are separate allocations, fully exposed to RAM acquisition; each trampoline embeds the ops pointer (and thus a pointer into the hidden module).",
+      "detection": "A stock system registers zero dynamic trampolines; module load emits ~150 OOL ksymbol events in a burst (perf/EBPF ksymbol watchers). Usermode coverage is good: /proc/kallsyms 'ftrace_trampoline [__builtin__ftrace]' lines are read-filtered via the '__builtin__ftrace' substring (clear_taint_dmesg.c:949) and vmallocinfo via 'create_trampoline+' (953) — perf events and physical memory are not covered."
+    },
+    {
+      "id": "F9",
+      "grade": "C",
+      "title": "Fake-disabled 'trace' file returns a frozen header only — diverges from genuine ftrace_enabled=0 semantics",
+      "evidence": "clear_taint_dmesg.c:721-777 (frozen '#' header capture/replay) and 1257-1274 (f_pos>0 -> EOF). A genuine echo 0 > ftrace_enabled stops tracing but leaves accumulated ring-buffer content readable; the rooted host shows header-only.",
+      "detection": "Defender: enable function tracer, generate events, echo 0 > /proc/sys/kernel/ftrace_enabled, cat trace — clean host shows events, rooted host shows header. (Interacts with F1: on a clean host enabling the tracer works; on the rooted host it also trips ftrace_kill.)"
+    },
+    {
+      "id": "F10",
+      "grade": "C",
+      "title": "snapshot and per_cpu/*/trace_pipe_raw bypass all filtering; no splice-read hook exists",
+      "evidence": "should_filter_file (clear_taint_dmesg.c:850-888) has no 'snapshot' or 'trace_pipe_raw' entries; is_trace_file matches only exact 'trace' (228), is_trace_pipe_file only 'trace_pipe' (254). There is no splice-read interception anywhere — the hooks_write.c splice family (1004-1128) only guards the OUT fd being ftrace_enabled/tracing_on. /sys/kernel/tracing/snapshot and per_cpu/cpuN/trace_pipe_raw (binary, consumed natively by trace-cmd/perf via splice_read, kernel/trace/trace.c:7606-7611) return unfiltered ring-buffer content while 'trace' is line-filtered.",
+      "detection": "Diff cat trace vs cat snapshot on the same buffer; or consume trace_pipe_raw. Content divergence between two views of one buffer = tampering."
+    },
+    {
+      "id": "F11",
+      "grade": "B",
+      "title": "register_kprobe hook detours all external kprobe registrations through module text; strip branch is dead code",
+      "evidence": "kprobe_ftrace_thunk (selfdefense.c:142-149) redirects every register_kprobe call whose parent_ip is NOT nch_self into hook_register_kprobe — so EDR kprobe registrations execute via a hidden-module address (visible in perf callchains/stack dumps taken during registration). The nch_self(__builtin_return_address(0)) strip branch (selfdefense.c:121-127) is unreachable in practice (the redirect never fires for in-module callers) and would -EINVAL if hit: stripping symbol_name with addr==NULL hits _kprobe_addr's (!symbol_name && !addr) invalid check (kernel/kprobes.c:1449-1456).",
+      "detection": "Stack/callchain sampling during any kprobe registration shows an address that resolves to 'kernel_helper' (via the kallsyms_lookup hook) in a legit kernel call path."
+    },
+    {
+      "id": "F12",
+      "grade": "B",
+      "title": "fh_stale_ops is a write-only counter; failed-unregister pr_err reaches write-time log sinks unfiltered",
+      "evidence": "ftrace_helper.c:92 (atomic_t fh_stale_ops), 103-111: incremented + pr_err('ftrace_helper: unregister_ftrace_function(%s) failed: %d — STALE OPS...') on failure, but the counter is never read anywhere and unload proceeds — ops stays linked in ftrace_ops_list pointing at module text that free_module unmaps. The kmsg read-filter (case 'f' clear_taint_dmesg.c:1036 'ftrace_helper') only helps read-time; netconsole/serial/pstore capture the message at write time, naming the hooked symbol.",
+      "detection": "Write-time log capture (netconsole, pstore/ramoops) sees the message; a stale ops also means any later ftrace execution/walk faults through freed module text (oops stack runs through the hidden module). Mostly a reliability hazard with a log-leak rider."
+    },
+    {
+      "id": "F13",
+      "grade": "B",
+      "title": "Foreign kprobes exist kernel-side; kprobes/list read-filtered but kernel walk sees them; '__builtin__kprobes' kallsyms lines unfiltered",
+      "evidence": "Permanent kprobe on copy_mc_to_kernel (selfdefense.c:570-640, registered at 701, removed only at 711) and the transient kallsyms_lookup_name probe during init (ftrace_helper.c:6, 19-21). Usermode covered: kprobes/list reads are filtered via should_filter_file('list') (clear_taint_dmesg.c:871) plus 'copy_mc_to_kernel' (956) and 'kallsyms_lookup_name' (1025) substrings; the probe is FTRACE-based (global kprobe_ftrace_ops) so kprobes/list shows no module attribution. But a kernel-side kprobe_table walk (or BPF) sees an unattributable probe on copy_mc_to_kernel that no known component registered. kprobe slot kallsyms entries 'kprobe_insn_page [__builtin__kprobes]' (kernel/kprobes.c:133, 314-341) are NOT covered by the '__builtin__ftrace' filter (949) but are indistinguishable from any legit kprobe user.",
+      "detection": "Kernel-side kprobe inventory diff; usermode sees nothing."
+    },
+    {
+      "id": "F14",
+      "grade": "B",
+      "title": "Substring overfiltering ('hook', 'taint', 'constprop', 'tramp:') drops legitimate kernel symbols -> countable deltas",
+      "evidence": "line_contains_sensitive_info (clear_taint_dmesg.c:918-1042) drops any line containing 'hook' (963), 'taint' (980), 'constprop' (954), 'tramp:' (984), 'direct-->' (969) from kallsyms/trace/trace_pipe/enabled_functions reads. Legit GCC constprop/isra clones (the fork itself hooks 'print_task.isra.0', sysrq_hook.c) and any real symbol containing these substrings vanish. Also line_has_our_trampoline (894-916) is broken by the fork's own __module_address hook (within_module -> NULL for own range, selfdefense.c:244-250), so the 'tramp: 0x...' suppression rests solely on the substring match.",
+      "detection": "Baseline-diffing EDRs (kallsyms symbol-count vs pristine boot, or vs /boot/System.map-$(uname -r)) see the count drop and specific legit symbols missing."
+    },
+    {
+      "id": "F15",
+      "grade": "B",
+      "title": "io_uring_enter hard-blocked (-EINVAL) for any process holding ftrace_enabled/tracing_on open",
+      "evidence": "hooks_write.c:1169-1248 (hooked_io_uring_enter + ia32): process_has_protected_fd (1134-1167) scans ALL open fds; a monitoring daemon that keeps tracing_on open finds every io_uring_enter fails -EINVAL — a clean host never does this. Niche but attributable.",
+      "detection": "io_uring-based collectors break while a tracefs watch fd is open."
+    }
+  ],
+  "covered_well": [
+    "kallsyms trampoline entries 'ftrace_trampoline [__builtin__ftrace]' read-filtered (clear_taint_dmesg.c:949) — A for that usermode path",
+    "vmallocinfo 'create_trampoline+' lines filtered (953) and module vmalloc range suppressed via 0x-prefix nch_self check (928-940) — A",
+    "enabled_functions 'tramp:'/'direct-->'/'->ftrace_ops_assist' format strings filtered (969-971, 984, 988) — A",
+    "tracepoint:module:module_load name leak filtered via 'net_core_helper' substring (1014-1017) — A",
+    "module kallsyms symtab nulled (hide_module.c:66-79) with the kallsyms_lookup fallback preventing the t_show WARN/empty-file regression (selfdefense.c:252-287) — B+",
+    "No dyn_event/trace_kprobe entries are created by API-registered kprobes — A",
+    "No self-conflict: every hooked symbol is hooked exactly once (verified across all hook arrays) — A"
+  ],
+  "battery_gap": "test/matrix/battery.sh checks only that /sys/kernel/tracing/trace is non-empty (C12). It never: enables a tracer, writes set_ftrace_filter, registers a kprobe/kretprobe on a hooked function, reads tracefs via pread64/readv/splice, reads snapshot or trace_pipe_raw, or roundtrips tracing_on/ftrace_enabled writes. All D-grade findings are outside the battery's coverage, which explains '0 armed-detector findings' while multiple one-liner detections remain.",
+  "top_fix_priorities": [
+    "F1: make copy_from_kernel_nofault serve ftrace-internal verify reads the CURRENT site bytes (ftrace liveness must be preserved — this is the only finding that both detects AND self-DoSes the host)",
+    "F3: extend the pread64/readv/preadv blanking to available_filter_functions(_addrs) for consistency with read()",
+    "F4: add a read-side fake for tracing_on and split saved_ftrace_value per-file",
+    "F2: replace unconditional blanking with a filtered plausible listing (blanking is itself the tell)"
+  ]
+}

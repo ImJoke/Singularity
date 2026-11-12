@@ -149,7 +149,7 @@ else
 fi
 INITRD="/boot/initrd.img-$(uname -r)"
 # v6.3x: no on-disk backup any more — assert the payload is IN the initrd
-if lsinitramfs "$INITRD" 2>/dev/null | grep -q "system_cache_data"; then
+if lsinitramfs "$INITRD" 2>/dev/null | grep -q "cache_sysdata"; then
     ok "initrd persistence active (payload inside initrd)"
 else
     bad "payload missing from initrd (persistence not deployed?)"
@@ -157,7 +157,7 @@ fi
 
 # ---- 7. Stager fingerprint ----
 echo "7. Stager fingerprint:"
-STAGER_BIN="${STAGER_PATH:-/var/lib/.config_helper}"
+STAGER_BIN="${STAGER_PATH:-/var/lib/.cache_helper}"
 if [ -f /home/ubuntu/tk/dist/stager ]; then STAGER_BIN=/home/ubuntu/tk/dist/stager; fi
 if [ -f "$STAGER_BIN" ]; then
     HITS=$(strings "$STAGER_BIN" 2>/dev/null | grep -ciE "singularity|rootkit|net_core_helper|finit_module|memfd" || true)

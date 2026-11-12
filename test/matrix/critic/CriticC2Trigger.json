@@ -1,0 +1,188 @@
+{
+  "aspect": "C2/ICMP TRIGGER — trigger-channel detection surface",
+  "verdict": "Wire-side payload encryption is solid (A), but the channel is fully compromised by a static-analysis chain: unhidden disk blob → embedded key → plaintext magic + XOR-0x5A secret + cleartext C2 IP in the .ko. Several network-side behavioral signatures (magic seq, id=time, burst pattern, echo-reply leak, counter oracles) remain detectable by a competent NIDS/EDR regardless.",
+  "findings": [
+    {
+      "id": "T1",
+      "topic": "ICMP payload signature (encrypted payload)",
+      "grade": "A",
+      "finding": "Payload is genuinely opaque on the wire: [12B fresh nonce][12B chacha20 ct] (trigger.py:61-66), no plaintext magic, nonce from os.urandom per packet (trigger.py:62), kernel-side decrypt mirrors userspace exactly (icmp_chacha.c:44-78 vs trigger.py:31-58: same RFC 8439 QR rounds, counter starts 0 both sides — icmp_chacha.c:56, trigger.py:47, LE key/nonce word loads identical). Without the secret there is no byte-level signature. Verified interop-consistent.",
+      "cites": [
+        "singularity/scripts/trigger.py:61-66",
+        "singularity/modules/icmp_chacha.c:44-78",
+        "singularity/modules/icmp.c:241-255"
+      ]
+    },
+    {
+      "id": "T2",
+      "topic": "Magic seq on wire",
+      "grade": "D",
+      "finding": "Fixed magic seq (default 1337, icmp.c:12, trigger_secret.h:9, trigger.py:24) is sent in CLEARTEXT in every trigger, forever, per target. Real ping increments seq 0,1,2…; a constant seq=1337 (or any fixed high value) from one external source is a trivial NIDS/netflow rule. release-precheck blocks only the DEFAULT value (Makefile:102-109), not the fixed-constant pattern; per-target override changes the value, not the detectability. The seq is also echoed in the kernel's echo reply (see T7).",
+      "cites": [
+        "singularity/modules/icmp.c:12,233-235",
+        "singularity/include/trigger_secret.h:9",
+        "singularity/Makefile:102-109"
+      ]
+    },
+    {
+      "id": "T3",
+      "topic": "Plaintext 'SINGTRIG' magic baked into module .rodata",
+      "grade": "F",
+      "finding": "static const u8 magic[8] = ICMP_MAGIC_PAYLOAD (icmp.c:250) compiles the magic as PLAINTEXT bytes in .rodata (trigger_secret.h:10 shows {0x53,0x49,...} = 'SINGTRIG'). Unlike TRIGGER_SECRET (XOR-obfuscated) and unlike ICMP_MAGIC_SEQ (precheck-guarded), the magic payload is neither obfuscated nor checked by release-precheck (Makefile:89-113 covers TRIGGER_SECRET, ICMP_MAGIC_SEQ, C2_IP only; config.mk:15 default SINGTRIG ships silently). `strings`/YARA on the .ko hits 'SINGTRIG' directly. Combined with T9/T10 (blob obtainable + key in blob), this yields a complete offline trigger-protocol recovery: magic, seq, secret, C2 IP.",
+      "cites": [
+        "singularity/modules/icmp.c:250",
+        "singularity/include/trigger_secret.h:10",
+        "singularity/config.mk:15",
+        "singularity/Makefile:89-113"
+      ]
+    },
+    {
+      "id": "T4",
+      "topic": "Trigger secret obfuscation (single-byte XOR)",
+      "grade": "D",
+      "finding": "TRIGGER_SECRET is obfuscated with fixed single-byte XOR key 0x5A (trigger_secret.h:2-5, generated Makefile:72-81), decoded once at init (icmp.c:289). Defeats `strings` only; any analyst or automated 255-key brute-force recovers it in seconds (verified: dev default decodes to 'singtrig-dev-secret-32-bytes-ok!'). With the secret, an EDR/analyst can (a) retroactively decrypt captured trigger traffic, (b) forge triggers, (c) write a decrypting NIDS rule. Precheck does block the dev default secret (Makefile:93-101), but the obfuscation strength itself is trivial.",
+      "cites": [
+        "singularity/include/trigger_secret.h:2-5",
+        "singularity/modules/icmp.c:289",
+        "singularity/Makefile:72-81,93-101"
+      ]
+    },
+    {
+      "id": "T5",
+      "topic": "ChaCha key handling — key embedded in module blob (loader/dropper path)",
+      "grade": "F",
+      "finding": "chacha_tool 'enc' without key arg prepends the 32-byte key to the blob: layout [32B key][12B nonce][ct] (chacha_tool.c:4-10, code at :87-90 writes key then nonce then ct). install.sh:145 stages this exact blob.bin at /var/lib/.system_cache_data. The comment in loader/chacha20.c:5-9 admits it: 'transport obfuscation against static scanning, not authenticated secrecy'. Since the blob file is NOT hidden from ls/stat (confirmed by CriticPersistence: matches no nch_pattern and not the '.cache_' prefix — hiding_directory.c:31, hiding_stat.c:57-63), the encrypted .ko on disk is self-decrypting: cat blob | chacha_tool dec > ko works with zero external material. The external-key variant exists (chacha_tool.c:5, used for the stager per Makefile:184) but the deployed disk artifact uses the key-in-blob form.",
+      "cites": [
+        "singularity/loader/chacha_tool.c:4-10,84-97",
+        "singularity/loader/chacha20.c:5-9",
+        "singularity/persist/install.sh:145",
+        "singularity/config.mk:38"
+      ]
+    },
+    {
+      "id": "T6",
+      "topic": "Packet size pattern",
+      "grade": "B",
+      "finding": "Random 16-48B padding (trigger.py:67-71) defeats fixed-24B fingerprinting — good. Residual: total ICMP payload is a uniform 40-72B band of pure random bytes, vs real ping's structured payload (Linux: 8B timestamp+counter then 0x08-pattern fill; Windows: 'aAbBcC…'). Size-band + entropy clustering (T8) still isolates the trigger class. Kernel correctly ignores padding (icmp.c:244 reads first 24B only).",
+      "cites": [
+        "singularity/scripts/trigger.py:67-71",
+        "singularity/modules/icmp.c:241-244"
+      ]
+    },
+    {
+      "id": "T7",
+      "topic": "Echo reply leak (bidirectional confirmation)",
+      "grade": "C",
+      "finding": "hook_icmp_rcv passes EVERY packet to orig_icmp_rcv (icmp.c:274-275 — all paths fall through to out:), so the kernel generates a normal echo REPLY carrying the magic seq and the full nonce+ct payload echoed back. Nothing suppresses or mangles the reply (grep for ECHOREPLY/icmp_reply across repo: no matches). A NIDS sees a request+reply pair with the anomalous seq — the target actively confirms receipt of the trigger. The reply also doubles the wire exposure of the seq/payload pattern.",
+      "cites": [
+        "singularity/modules/icmp.c:274-275",
+        "singularity/modules/icmp.c:212-276 (whole-hook passthrough)"
+      ]
+    },
+    {
+      "id": "T8",
+      "topic": "Timing + identifier fingerprints",
+      "grade": "C",
+      "finding": "Three independent correlatable patterns in the default trigger burst: (1) ICMP echo id = int(time.time()) & 0xffff (trigger.py:111) — real ping uses PID or 0; id≈(now mod 65536) is a per-packet verifiable fingerprint; (2) fixed 3-packet burst at exactly 1.0s interval, no jitter (trigger.py:94,109-117,167-168); (3) high-entropy payload in an echo request (entropy-based NIDS heuristics). Individually weak; together a complete network-side trigger signature for any flow-analysis EDR, independent of the secret.",
+      "cites": [
+        "singularity/scripts/trigger.py:111",
+        "singularity/scripts/trigger.py:94,109-117,167-168"
+      ]
+    },
+    {
+      "id": "T9",
+      "topic": "AF_PACKET filtered but TC/XDP eBPF and counters see the trigger",
+      "grade": "C",
+      "finding": "tpacket_rcv hook drops trigger packets from AF_PACKET taps (hiding_tcp.c:160-167 — is_hidden_ipv4(saddr) match), so tcpdump sees nothing. BUT: (a) TC/XDP eBPF programs do not traverse tpacket_rcv — the bpf suppression hooks (bpf_hook.c:899-908 etc.) gate on is_child_of_hidden_process(current) which is false in softirq, so an EDR's TC-ingress program observes the magic-seq packet and its ringbuf event passes; (b) interface counters (/proc/net/dev, ethtool stats) are not reconciled — 'counters say bytes arrived, capture says nothing' is the classic rootkit discrepancy oracle. No /proc/net/dev filtering exists anywhere in the tree.",
+      "cites": [
+        "singularity/modules/hiding_tcp.c:140-167",
+        "singularity/modules/bpf_hook.c:899-908",
+        "(absence: no /proc/net/dev or ethtool-stat hook in repo)"
+      ]
+    },
+    {
+      "id": "T10",
+      "topic": "Conntrack count oracle",
+      "grade": "C",
+      "finding": "C2 flows (both the ICMP trigger tuple and the persistent C2 TCP session) are scrubbed from ctnetlink dumps via byte-scan for C2-IP and PORT (hiding_tcp.c:330-412, hooked at :580 or client-side via recvmsg/recvfrom audit.c:454-586). But nf_conntrack_count (sysctl/proc counter) is NOT adjusted (grep nf_conntrack_count: no matches; clear_taint_dmesg.c:535-546 filters only the /proc/net/nf_conntrack TABLE file). During any live shell session: `cat /proc/sys/net/netfilter/nf_conntrack_count` exceeds `conntrack -L | wc -l` by the hidden entries — a direct tamper oracle. Note 6.1 lacks the ctnetlink_dump_table hook (hiding_tcp.c:590 comment) but the client-side recvmsg filter still applies there.",
+      "cites": [
+        "singularity/modules/hiding_tcp.c:330-412,580,590",
+        "singularity/modules/audit.c:454-586",
+        "singularity/modules/clear_taint_dmesg.c:535-546"
+      ]
+    },
+    {
+      "id": "T11",
+      "topic": "tmpfs loader window: inotify/fanotify leak on 5.4 cell",
+      "grade": "D",
+      "finding": "On trigger, the loader is written to /dev/shm/.cache_ld and lives 0.5-2.5s (jittered, icmp.c:163,168,186-187) before unlink. On kernels >=5.9 the fsnotify hook suppresses inotify/fanotify events (hiding_notify.c:57-58,63-90) and getdents/stat hide it (hiding_directory.c:31, hiding_stat.c:57-63) — covered. But hiding_notify is COMPILED OUT below 5.9 (hiding_notify.c:2-4; header comment at hiding_notify.h:10-13 admits 'inotify/fanotify events for hidden files will fire. Accepted limitation for 3.10/4.4/5.4 cells'). The 5.4 cell is one of the 5 supported/tested kernels: `inotifywait -m /dev/shm` there sees IN_CREATE+IN_MODIFY+IN_CLOSE_WRITE+IN_DELETE for an ELF named .cache_ld — 'execution from tmpfs' is a standard EDR/Sigma baseline (T1611). Grade D on 5.4; B on 5.10+.",
+      "cites": [
+        "singularity/modules/icmp.c:163,168,186-187",
+        "singularity/modules/hiding_notify.c:2-4,57-90",
+        "singularity/include/hiding_notify.h:10-13",
+        "singularity/modules/hiding_directory.c:31",
+        "singularity/modules/hiding_stat.c:57-63"
+      ]
+    },
+    {
+      "id": "T12",
+      "topic": "Loader binary plaintext strings in window/session memory",
+      "grade": "C",
+      "finding": "The embedded loader (loader_blob.h, generated verbatim from dist/loader at Makefile:117-122 — NO encryption, starts 0x7f 0x45 0x4c 0x46) contains plaintext '[kworker/0:1]', '127.0.0.1' (baked C2 IP), '/bin/bash', '--noprofile' (verified via strings on dist/loader). During the 0.5-2.5s tmpfs window a disk/memory sweep of /dev/shm hits; after unlink, the exec'd image pages persist in physical memory for the whole shell session (mem_hide covers module pages + hidden task_structs, NOT the userspace loader/bash image). Acquisition paths (kcore, LiME) are blocked by other layers, so this needs the window or an unblocked acquisition vector. Also: a USERSPACE process with comm '[kworker/0:1]' (icmp.c:14, loader.c:89) is the classic bracket-comm tell if any enumeration path leaks the pid — multiple hiding layers mitigate, residual B.",
+      "cites": [
+        "singularity/include/loader_blob.h:1",
+        "singularity/Makefile:117-122",
+        "singularity/loader/loader.c:89",
+        "singularity/modules/icmp.c:14",
+        "singularity/modules/mem_hide.c (scope: module pages + task_structs only)"
+      ]
+    },
+    {
+      "id": "T13",
+      "topic": "Fake TLS record on C2 connection",
+      "grade": "C",
+      "finding": "loader.c:149-160 sends a TLS-record-SHAPED header (16 03 01 00 18) + 24 random bytes, then switches to raw PTY. It fools only port-based classifiers: (1) a valid ClientHello's first content byte is 0x01 (handshake) — 24 random bytes are not a parseable handshake, so Zeek/Suricata TLS analyzers log a malformed/failed handshake; (2) subsequent shell bytes parse as arbitrary TLS record types → 'garbage after ClientHello' anomaly; (3) no real ClientHello means no JA3/JA4 — 'port-443 flow with no TLS fingerprint' is itself an EDR signal. Any TLS-inspecting NIDS flags the C2 flow.",
+      "cites": [
+        "singularity/loader/loader.c:144-160"
+      ]
+    },
+    {
+      "id": "T14",
+      "topic": "Single-fire guard (trigger_inflight)",
+      "grade": "B",
+      "finding": "Guard is correctly held through the full spawn (atomic_set to 0 happens at the END of spawn_revshell, after the 0.5-2.5s msleep+unlink — icmp.c:207), so the default 3-packet burst mostly collapses to one spawn; kmalloc-failure path resets (icmp.c:266-268); no /proc exposure of the guard. Residuals: (a) ~25% of bursts (msleep >2.0s) admit a second concurrent spawn → O_TRUNC of .cache_ld under the first loader's exec (icmp.c:168) and duplicate C2 connections; (b) if the workqueue item never runs, inflight stays 1 forever and the channel silently dies (reliability, not detection). The v8 comment (icmp.c:182-184) claims 'the child unlinks itself once its image is mapped' — FALSE: loader.c contains no unlink code (grep 'unlink' in loader/: no matches); the parent does the unlink.",
+      "cites": [
+        "singularity/modules/icmp.c:44,182-187,207,260-268",
+        "singularity/loader/loader.c (no unlink present)"
+      ]
+    },
+    {
+      "id": "T15",
+      "topic": "Hidden-PID accumulation → PID-reuse false hiding",
+      "grade": "C",
+      "finding": "Every trigger permanently adds the kworker pid + UMH child pids to hidden/child lists (icmp.c:198-199, lkrg_bypass.c:362-365, trace.c:10-17); no removal API exists (grep remove/del/clear_hidden_pid: no matches). is_child_pid matches on pid ONLY (hidden_pids.c:140-158) and does NOT validate child_start_times even though start_time is recorded (hidden_pids.c:119,134) — so a recycled PID silently becomes an unrelated process that is hidden from getdents/audit/eBPF. This is precisely unhide-style pid-probing territory (spawn processes, watch which vanish from listings) and a self-DoS. The armed detector battery shows 0 unhide findings only because the list stays tiny in the test window.",
+      "cites": [
+        "singularity/modules/hidden_pids.c:103-158",
+        "singularity/modules/icmp.c:198-199",
+        "singularity/modules/lkrg_bypass.c:362-365",
+        "singularity/modules/trace.c:10-17"
+      ]
+    },
+    {
+      "id": "T16",
+      "topic": "Trigger source-IP gate + cleartext C2 IP in .ko",
+      "grade": "B",
+      "finding": "Trigger accepts only src == YOUR_SRV_IP (icmp.c:230-233); YOUR_SRV_IP is baked as a PLAINTEXT string into the .ko (Makefile:83-84 printf '#define YOUR_SRV_IP \"%s\"'). Same IP is the reverse-shell destination and the conntrack/tpacket hide key (hiding_tcp.c:22-37). One .ko compromise (via T5) reveals the single infrastructure IP for both trigger and C2; an EDR can then watch that source for any protocol. Anti-replay window ±30s (icmp.c:28,59) is sound (A on its own).",
+      "cites": [
+        "singularity/modules/icmp.c:28,59,230-233",
+        "singularity/Makefile:83-84",
+        "singularity/modules/hiding_tcp.c:22-37"
+      ]
+    }
+  ],
+  "top_compromise_chain": "Unhidden /var/lib/.system_cache_data (persistence lane, confirmed) → self-decrypting blob (T5, chacha_tool.c:8-9 key-in-blob) → .ko with plaintext 'SINGTRIG' magic (T3), XOR-0x5A secret (T4), cleartext C2 IP (T16) → full retroactive decryption of all captured trigger traffic + forgery + infrastructure pivot. The wire encryption (T1, grade A) protects only against an adversary who has never touched disk or memory — which is not the EDR threat model.",
+  "cross_peer_notes_sent": [
+    "CriticPersistence: blob visibility + key-in-blob chain (confirmed back with cites incl. stager external-key variant Makefile:184)",
+    "CriticNetProcVisibility: port-443 over-broad sock hiding (hiding_tcp.c:60-61), TC/XDP gap, conntrack byte-scan overbreadth"
+  ]
+}

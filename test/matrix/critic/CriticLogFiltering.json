@@ -1,0 +1,127 @@
+{
+  "aspect": "DMESG/LOG FILTERING + TAINT",
+  "findings": [
+    {
+      "detection": "ausearch -sc finit_module / aureport on any auditd host yields the complete load record; EDRs with auditd (RHEL family default) get it for free",
+      "evidence": "audit.c:409-414 comment admits 'First load still fires (hooks not yet active)'. The finit_module audit event (syscall 328) is emitted BEFORE hooking_audit_init() runs (main.c:237, stage 16) and BEFORE any hiding. SYSCALL record (exe=, pid=, a0=) contains no filter keyword ('init_module' literal absent from raw record); PROCTITLE record has full insmod cmdline. should_filter_file (clear_taint_dmesg.c:850-888) has NO 'audit' basename — /var/log/audit/audit.log and audit.log.N(.gz) reads pass through hook_read unfiltered (verified: zero 'audit' matches in filter list).",
+      "file": "modules/audit.c:409-414; modules/clear_taint_dmesg.c:850-888; main.c:237",
+      "grade": "D",
+      "id": "L1",
+      "title": "First-load audit trail persists in /var/log/audit/audit.log; 'audit.log' absent from read filter"
+    },
+    {
+      "detection": "Serial console capture, netconsole, IPMI SOL, /dev/vcs* read, hypervisor console log — all show the unfiltered 'net_core_helper: loading out-of-tree module taints kernel' warning (pr_warn = level 4 < console_loglevel 7 default)",
+      "evidence": "All filtering is read-side (do_syslog, /dev/kmsg, log-file reads). hook_vprintk_emit (lkrg_bypass.c:312-336) gates ONLY format strings containing 'LKRG'/'lkrg'/'p_lkrg' — the module-load banner, taint messages, and any other sensitive printk pass into the ring and out every console sink. No console_drivers/call_console hook exists (verified). /dev/vcs* (live console screen buffer, d_name 'vcs1') is not in should_filter_file — in-guest 'cat /dev/vcs1' bypasses every filter.",
+      "file": "modules/lkrg_bypass.c:312-336,449; modules/clear_taint_dmesg.c:2013-2024",
+      "grade": "D",
+      "id": "L2",
+      "title": "Serial console / netconsole /dev/vcs output completely unfiltered"
+    },
+    {
+      "detection": "EDR agent or attacker uses io_uring reads (liburing) on /dev/kmsg, kern.log, .journal — receives raw unfiltered records",
+      "evidence": "hooks_write.c:1169-1201 hooked_io_uring_enter only blocks when process_has_protected_fd() (ftrace_enabled/tracing_on fds open). A reader of kern.log has no such fds → passthrough. clear_taint_dmesg.c hooks only sys_read/readv/pread64/preadv syscall entries; io_uring IORING_OP_READ never transits them.",
+      "file": "modules/hooks_write.c:1169-1201; modules/clear_taint_dmesg.c:2013-2024",
+      "grade": "C",
+      "id": "L3",
+      "title": "io_uring reads bypass ALL read filtering"
+    },
+    {
+      "detection": "preadv2(kern.log) / mmap(kern.log) by ripgrep or EDR agent → raw log content; seq-gap detector (prev+1 != seq) flags suppression",
+      "evidence": "preadv2 (syscall 327) is in NO hook table (verified grep: zero preadv2 read hooks). No mmap hook anywhere — ripgrep mmaps files >threshold, exposing the on-disk 'net_core_helper...taints kernel' banner. Additionally filter_kmsg_line (clear_taint_dmesg.c:1114-1132, loop at 1287-1296) consumes the suppressed /dev/kmsg record but seq is embedded per-record → reader sees seq jumps (1234,1237,...) — classic dmesg-hijack heuristic.",
+      "file": "modules/clear_taint_dmesg.c:2013-2024 (hook table)",
+      "grade": "C",
+      "id": "L4",
+      "title": "preadv2 syscall unhooked; mmap of log files unhooked"
+    },
+    {
+      "detection": "klogctl(10) vs klogctl(3) byte-count mismatch = tamper proof; sendfile(sock, kern.log_fd) ships raw log off-host",
+      "evidence": "hook_do_syslog (1927-1928) passes through every type except 2/3/4: SYSLOG_ACTION_SIZE_UNREAD(10)/SIZE_BUFFER(9) report the FULL ring size including suppressed records, while READ(3) returns filtered bytes — guaranteed mismatch whenever anything was suppressed. hooked_fd_transfer_common (900-930) and hooked_splice_common (1004-1034) check ONLY the output fd for ftrace/tracing protection; sendfile/splice FROM kern.log/kmsg/.journal to any socket or file passes raw bytes.",
+      "file": "modules/clear_taint_dmesg.c:1927-1928; modules/hooks_write.c:900-1033",
+      "grade": "C",
+      "id": "L5",
+      "title": "klogctl SIZE_UNREAD/size-buffer not reconciled; sendfile/splice FROM log files unfiltered"
+    },
+    {
+      "detection": "journalctl _TRANSPORT=audit / SIEM shows audit events that auditd-side filtering supposedly blocked",
+      "evidence": "audit.c:588-593 hooks only netlink_unicast. journald subscribes to audit group AUDIT_NLGRP_READLOG via netlink_broadcast — not hooked (verified: no netlink_broadcast anywhere in modules/). Audit records that fail should_block_audit_msg's keyword set (e.g. SYSCALL record for finit_module whose exe is a camo path, containing no 'init_module'/'net_core_helper' literal) reach journald's audit journal; read-time keyword filter only drops lines containing our strings.",
+      "file": "modules/audit.c:588-593 (hook table)",
+      "grade": "C",
+      "id": "L6",
+      "title": "netlink_broadcast audit multicast path not hooked"
+    },
+    {
+      "detection": "RHEL-family host: grep taint /var/log/messages.1 → module-load banner; ausearch on audit.log.1.gz",
+      "evidence": "should_filter_file rotation prefixes cover only syslog./kern.log./auth.log. On RHEL/CentOS/Amazon (typical EDR hosts): messages.1, messages.1.gz, messages-YYYYMMDD, secure, secure.N, audit.log, audit.log.N.gz all unfiltered. Bare 'messages' is filtered but every rotated copy leaks the pre-load banner (banner is written to disk by rsyslog BEFORE clear_taint_dmesg_init() runs — hooks cannot affect ingest).",
+      "file": "modules/clear_taint_dmesg.c:874-878",
+      "grade": "C",
+      "id": "L7",
+      "title": "RHEL-family log names and rotated messages.* unfiltered"
+    },
+    {
+      "detection": "One command: echo test > trace_marker; cat trace → marker absent while tracing_on=1 proves filtering. ftrace_enabled=1 + empty available_filter_functions is an impossible clean-kernel state",
+      "evidence": "should_blank_tracefs() (46-49) returns true unconditionally: enabled_functions/touched_functions/available_filter_functions(_addrs) read as 0 bytes even when ftrace is genuinely enabled and ftrace_write_intercepted=false (ftrace_enabled still reads real '1'). filter_trace_output ftrace_disabled branch (721-778) freezes the '#' header from first read and serves it forever — new events, including a defender's own trace_marker, never appear.",
+      "file": "modules/clear_taint_dmesg.c:46-49,1187-1195,721-778",
+      "grade": "C",
+      "id": "L8",
+      "title": "Tracefs contradiction: ftrace_enabled=1 but available_filter_functions empty; frozen trace header"
+    },
+    {
+      "detection": "EDR agent logs 'kernel taint detected' to its own file/socket → write() returns full count but file/socket contains truncated stream; self-verification (size check, syslog framing, read-back) fails",
+      "evidence": "hooked_write filters any write whose content matches taint+kernel-log heuristics, then copy_to_user overwrites the caller's buffer (663) and calls orig with filtered_len, but returns original_count (676) — caller believes all bytes landed. is_kernel_log_output (206-209) requires len>=50: short taint lines (<50B) escape the filter (inconsistent suppression). The caller's user buffer is also mutated in place — a canary check detects it.",
+      "file": "modules/hooks_write.c:619-676,206-209",
+      "grade": "C",
+      "id": "L9",
+      "title": "Silent write truncation with false success return; 50-byte heuristic gate"
+    },
+    {
+      "detection": "Taint-flag poller or taint-transition monitor catches the load-time nonzero window; any post-load taint (self-inflicted ftrace WARN bit 512 per selfdefense.c:201-204, later oops, another OOT module) reappears and stays — 'tainted' EDR rule fires",
+      "evidence": "zt_thread (16-28) calls reset_taint_mask() once before entering a 30s-sleep loop — never again. kthread_run (36) schedules asynchronously: window between insmod (loader sets TAINT_OOT_MODULE before init) and the kthread actually running. reset_taint_mask (11-14) writes 0 to the whole mask, wiping PRE-EXISTING taints (nvidia 'P', zfs, firmware) — a host with a proprietary module loaded showing taint 0 is internally inconsistent.",
+      "file": "modules/reset_tainted.c:11-28,36",
+      "grade": "C",
+      "id": "L10",
+      "title": "Taint clear is one-shot and racy; wipes pre-existing taints"
+    },
+    {
+      "detection": "Correlation rule: 'finit_module in audit.log (or strace/EDR syscall trace) but no taints-kernel line in any log' = definitive log-suppression detection",
+      "evidence": "The 'loading out-of-tree module taints kernel' banner is a deterministic side-effect of any OOT load. Our filters drop every line containing 'taint' (clear_taint_dmesg.c:980) and 'net_core_helper' (1017). Its systematic absence after a recorded module load is itself the indicator.",
+      "file": "modules/clear_taint_dmesg.c:980,1017",
+      "grade": "C",
+      "id": "L11",
+      "title": "Absence of the expected banner proves suppression (meta-detection)"
+    },
+    {
+      "detection": "Offline disk forensics (mount on clean host), EDR file-shipper using unhooked paths, FIM on journal files",
+      "evidence": "journald/rsyslog ingest the load banner before hooks exist; read-time filtering hides it in-guest but the bytes persist. load_and_persistence.sh:75 instructs running scripts/journal.sh — the file does not exist (verified), so the documented cleanup never happens.",
+      "file": "load_and_persistence.sh:75; scripts/ (journal.sh missing)",
+      "grade": "B",
+      "id": "L12",
+      "title": "Pre-load banner bytes persist on disk; journal.sh cleanup script referenced but MISSING"
+    },
+    {
+      "detection": "If LKRG runs on 5.4 cell, its alerts appear in dmesg/journalctl reads",
+      "evidence": "vprintk hook is #if >=5.10 (308) and only drops LKRG-formatted messages; line_contains_sensitive_info has NO 'lkrg'/'LKRG' keyword (case 'l' absent, verified switch-case list) — on the 5.4 cell the only LKRG suppression is the read-side keyword list, which does not include it.",
+      "file": "modules/lkrg_bypass.c:301-337,448-450; modules/clear_taint_dmesg.c:945-1038",
+      "grade": "B",
+      "id": "L13",
+      "title": "vprintk_emit gate is LKRG-only and absent on <5.10 (5.4 cell)"
+    },
+    {
+      "detection": "Failure-mode only: ring buffer + serial console show 'nch: init err'; rapid double-read of ftrace_enabled yields empty",
+      "evidence": "main.c:272 pr_warn emits 'nch: init err' — read filter matches 'nch_' (1020) not 'nch:', so the line survives dmesg reads. ftrace_enabled fake-read rate-limits to 0 within 100ms (1161-1166) — a poller sees intermittent empty reads of a never-empty sysctl.",
+      "file": "main.c:272; modules/clear_taint_dmesg.c:1020,1161-1177",
+      "grade": "B",
+      "id": "L14",
+      "title": "Failure-path pr_warn 'nch: init err' not filtered; ftrace_enabled 100ms rate-limit returns 0"
+    },
+    {
+      "detection": "kdump/vmcore, /proc/crash, memory-forensic ring-buffer carving — inherent to read-time design, noted for completeness",
+      "evidence": "Suppression never removes records from printk_ringbuffer; any path reading ring memory directly (crash dump, /dev/mem if not restricted, hibernation image) recovers everything.",
+      "file": "modules/clear_taint_dmesg.c (design)",
+      "grade": "B",
+      "id": "L15",
+      "title": "Crash dump / vmcore contains full unfiltered ring buffer"
+    }
+  ],
+  "summary": "The read-side filtering web (do_syslog, /dev/kmsg, log-file basename filter, keyword line filter) is internally solid — both syslog(2) and all read syscall variants except preadv2 are covered, and journald's ingest is pre-filtered. But the architecture is fundamentally read-time-only, leaving four D/C-grade exfil channels (serial console//dev/vcs, audit.log, io_uring, sendfile/splice-from) and five independent tamper-oracles (kmsg seq gaps, SIZE_UNREAD mismatch, missing expected banner, tracefs contradiction, write truncation). The taint story is one-shot and racy. Strongest single finding: L1 — on any auditd-enabled host the first module load leaves a permanent, unfiltered, ausearch-able audit trail.",
+  "verdict": "No A grades earned in this aspect: every suppression mechanism has at least one bypass or self-betraying artifact an EDR can instrument."
+}

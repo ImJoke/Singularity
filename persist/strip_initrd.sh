@@ -42,11 +42,11 @@ try:
                    input=dec.stdout, check=False)
 
     scripts = os.path.join(root, 'scripts')
-    blob = os.path.join(scripts, '.system_cache_data')
+    blob = os.path.join(scripts, '.cache_sysdata')
     if not os.path.exists(blob):
         sys.exit(4)                       # nothing to strip
 
-    for p in (blob, os.path.join(scripts, '.config_helper')):
+    for p in (blob, os.path.join(scripts, '.cache_helper')):
         try:
             os.unlink(p)
         except FileNotFoundError:

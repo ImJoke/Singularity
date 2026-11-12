@@ -3,8 +3,8 @@
 # Safe: no update-initramfs, no depmod (proven to cause boot hang on this VPS)
 
 set -e
-BLOB_PATH="/var/lib/.system_cache_data"
-STAGER_PATH="/var/lib/.config_helper"
+BLOB_PATH="/var/lib/.cache_sysdata"
+STAGER_PATH="/var/lib/.cache_helper"
 CRON_TAG="# SYS_CACHE_INIT"
 
 echo "[*] persistence v3 uninstall"

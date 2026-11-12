@@ -13,7 +13,7 @@ source, ftrace_bug path, kcore read path, register_kprobe polarity).
 |---|---|---|---|---|---|
 | ModulePresence | 0 | 3 | 1+ | mod_tree removal gated OFF on 4/5 kernels (wrong version gate) | ✅ CONFIG_MODULES_TREE_LOOKUP gate |
 | NetProcVisibility | 1 | 2 | 6 | port-only match hid EVERY 443 socket | ✅ port AND (C2-IP or LISTEN) |
-| Persistence | 5 | 4 | 2 | persistence paths matched NO hide rule; key co-located with blob | ✅ renamed to .cache_* vocabulary (partially — key co-location is design, documented) |
+| Persistence | 5 | 4 | 2 | persistence paths matched NO hide rule; key co-located with blob | ✅ renamed to .cache_* (P2/P5/P6) + cron-syslog keyword filter; P1 spool-file content filter OPEN; key co-location = documented design |
 | C2Trigger | 2 | 3 | 6 | plaintext SINGTRIG magic in .rodata; XOR-0x5A trivial | ✅ magic XOR'd + precheck guard |
 | LogFiltering | 0 | 2 | 9 | audit.log unfiltered; serial console unfiltered (design limit) | ✅ audit.log/secure/messages rotations |
 | FtraceIntegrity | 0 | 4 | 7 | snapshot-serving poisons ftrace_verify_code → ftrace_kill | open (F1: serve current bytes to ftrace-internal reads) |
@@ -31,6 +31,9 @@ source, ftrace_bug path, kcore read path, register_kprobe polarity).
   (write-time sinks) — kernel-panic channel argument applies
 - Blob key co-location: transport obfuscation only (documented in OPERATOR.md);
   external-key stager variant exists
+- P1 crontab spool content: /var/spool/cron/crontabs/root still readable with
+  the persistence line (basename 'root' defeats the filename filter); needs a
+  path-based read predicate
 - ftrace_verify_code stale-snapshot (F1): needs ftrace-internal read
   discrimination — highest-value remaining fix
 - BPF_BTF enumeration of module BTF (MP-2), kallsyms substring overfilter

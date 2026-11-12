@@ -346,6 +346,15 @@ static void __exit nch_exit(void)
      * selfdefense_exit() unregistered a bootstrap ftrace_ops that was never
      * registered (func_hash == NULL) and oopsed the rmmod path. */
     module_hide_cancel_deferred();
+#ifndef SELFDEF_OFF
+    /* v8.6 (F1/SD-2): selfdefense FIRST. Its copy_from_kernel_nofault
+     * hook must be dead BEFORE any other ftrace hook is unregistered —
+     * unregister_ftrace_function is itself an ftrace rec transition
+     * that reads sites via copy_from_kernel_nofault; with the snapshot
+     * hook still live it would memcmp against stale bytes and
+     * ftrace_bug -> ftrace_kill the host on rmmod. */
+    selfdefense_exit();
+#endif
 #ifndef MEMHIDE_OFF
     mem_hide_exit();
 #endif
@@ -404,9 +413,7 @@ static void __exit nch_exit(void)
 #ifndef CORE_MIN
     reset_tainted_exit();
 #endif
-#ifndef SELFDEF_OFF
-    selfdefense_exit();
-#endif
+/* selfdefense_exit moved to the top of nch_exit (v8.6 F1/SD-2) */
 #ifndef LKRG_OFF
     lkrg_bypass_exit();
 #endif

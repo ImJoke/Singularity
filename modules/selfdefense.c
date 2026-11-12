@@ -185,11 +185,28 @@ notrace void sd_bootstrap_kprobe_unhook(void)
 static long (*orig_copy_from_kernel_nofault)(void *dst, const void *src,
                                               size_t size);
 
+/* v8.6 (F1/SD-2): ftrace's own rec transitions (ftrace_verify_code /
+ * ftrace_replace_code under ftrace_arch_code_modify_prepare/postpare)
+ * hold text_mutex while reading the site via copy_from_kernel_nofault.
+ * Serving our stale pre-patch snapshot during those reads makes memcmp
+ * fail -> ftrace_bug -> ftrace_kill host-wide (also the rmmod path:
+ * nch_exit unregisters ~150 hooks while this hook is still live).
+ * Discriminate by the mutex: locked => ftrace is mid-transition =>
+ * serve CURRENT bytes. One atomic read, no stack walking. */
+static struct mutex *sd_text_mutex = NULL;
+
 static notrace long hook_copy_from_kernel_nofault(void *dst, const void *src,
                                                    size_t size)
 {
     unsigned long addr = (unsigned long)src;
     const u8 *snap;
+
+    /* v8.6 (F1/SD-2): ftrace mid-transition — serve current bytes so
+     * ftrace_verify_code memcmps against reality, not our stale
+     * snapshot. mutex_is_locked is a single atomic read. */
+    if (sd_text_mutex && mutex_is_locked(sd_text_mutex))
+        return orig_copy_from_kernel_nofault(dst, src, size);
+
 
     if (nch_self(addr)) {
         snap = sd_find_snap(addr, size);
@@ -673,6 +690,9 @@ notrace int selfdefense_init(void)
 
 
     sd_resource_lock = (rwlock_t *)resolve_sym("resource_lock");
+    /* v8.6 (F1/SD-2): NULL-safe — if resolution fails the hook keeps
+     * snapshot semantics (pre-v8.6 behavior). */
+    sd_text_mutex = (struct mutex *)resolve_sym("text_mutex");
     sd_init_mod_pages();
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)

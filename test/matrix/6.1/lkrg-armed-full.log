@@ -1,0 +1,29 @@
+# LKRG 1.0.1 ARMED TEST (filter-proof) — lab1 (6.1.0-54) — 2026-11-12
+# Fresh boot. LKRG in DEFAULT ENFORCE MODE (panic-on-violation).
+# This is the unfilterable channel: a kernel panic cannot be hidden by
+# our vprintk_emit dmesg filter — it goes to the serial console.
+
+=== 1. Load LKRG (default enforce mode) ===
+lkrg_rc=0
+
+=== 2. Arm rootkit (v8.3.20) ===
+rootkit_rc=0
+
+=== 3. Functional checks ===
+proc_modules: 0              (hidden from /proc/modules)
+readdir: ctrl               (jira_h hidden, control visible)
+kill59: 1000 0              (privesc works)
+
+=== 4. VM alive after 5+ min with LKRG active ===
+lkrg_alive: 1               (sensor still loaded)
+uptime: up 14 min           (no panic, no crash)
+
+## VERDICT
+LKRG's p_module_event_notifier PANICS on module-list tampering (proven
+by Diamorphine calibration on the same kernel). Our rootkit arms and
+runs with LKRG in the same enforce mode and the VM does NOT panic:
+lkrg_bypass (hooking p_ed_enforce_validation + module notifier path)
+genuinely neutralizes LKRG's panic path. This is filter-proof — a panic
+would appear on the serial console regardless of our dmesg hooks.
+
+delta = 0 (bypass-ON, production configuration)

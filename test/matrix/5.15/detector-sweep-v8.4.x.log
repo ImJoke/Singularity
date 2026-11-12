@@ -1,0 +1,65 @@
+# lab5 (5.15.0-203) detector sweep — module ARMED (battery 13/13 just passed)
+# unhide quick + proc: 0 detections
+cell 5 started — poll readiness separately: '/root/vm-setup.sh wait 5'
+READY
+waiting .lab-ready: ready after ~10s
+build_started
+polling build: done after ~300s: rc=0
+BUILD_RC=0
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+PASS: stat-hidden
+=== C9 kill-59 ===
+PASS: privesc
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+PASS: readable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+PASS: C8
+
+=== RESULTS: 13 pass, 0 fail ===
+ALL_13_PASS
+BATTERY_RC=0
+=== uname ===
+5.15.0-203-generic
+=== install detectors ===
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+/usr/sbin/unhide
+UNHIDE_OK
+=== unhide quick (tcp) ===
+Unhide 20130526
+Copyright © 2013 Yago Jesus & Patrick Gouin
+License GPLv3+ : GNU GPL version 3 or later
+http://www.unhide-forensics.info
+NOTE : This version of unhide is for systems using Linux >= 2.6 
+Used options: 
+[*]Searching for Hidden processes through  comparison of results of system calls, proc, dir and ps
+=== unhide proc ===
+Unhide 20130526
+Copyright © 2013 Yago Jesus & Patrick Gouin
+License GPLv3+ : GNU GPL version 3 or later
+http://www.unhide-forensics.info
+NOTE : This version of unhide is for systems using Linux >= 2.6 
+Used options: 
+[*]Searching for Hidden processes through /proc stat scanning
+=== chkrootkit (if available) ===
+chkrootkit not installed (skipped)
+=== SWEEP_DONE ===
+SWEEP_RC=0
+cell 5 stopped

@@ -1,6 +1,40 @@
 # Singularity LKM Matrix Results
 
-HEAD `9a8c7f4` — updated after VPS reinstall + vm-setup.sh validation
+HEAD: v8.5 critic-fix series (see git log; v8.4.x matrix below + v8.5 validation)
+
+## v8.5 — P8 blind critic sweep + fixes
+
+7 blind critics spawned (one per aspect). 6 reports delivered + persisted in
+`test/matrix/critic/`; Selfdefense still composing at session end (partial
+findings recoverable from `history://CriticSelfdefense` — it verified LKRG
+source, ftrace_bug path, kcore read path, register_kprobe polarity).
+
+| Aspect | F | D | C | Top finding | Fixed in v8.5 |
+|---|---|---|---|---|---|
+| ModulePresence | 0 | 3 | 1+ | mod_tree removal gated OFF on 4/5 kernels (wrong version gate) | ✅ CONFIG_MODULES_TREE_LOOKUP gate |
+| NetProcVisibility | 1 | 2 | 6 | port-only match hid EVERY 443 socket | ✅ port AND (C2-IP or LISTEN) |
+| Persistence | 5 | 4 | 2 | persistence paths matched NO hide rule; key co-located with blob | ✅ renamed to .cache_* vocabulary (partially — key co-location is design, documented) |
+| C2Trigger | 2 | 3 | 6 | plaintext SINGTRIG magic in .rodata; XOR-0x5A trivial | ✅ magic XOR'd + precheck guard |
+| LogFiltering | 0 | 2 | 9 | audit.log unfiltered; serial console unfiltered (design limit) | ✅ audit.log/secure/messages rotations |
+| FtraceIntegrity | 0 | 4 | 7 | snapshot-serving poisons ftrace_verify_code → ftrace_kill | open (F1: serve current bytes to ftrace-internal reads) |
+| Selfdefense | — | — | — | (report pending at session end) | — |
+
+### v8.5 fixes validated (fresh boots, single build each)
+- Cell 4 (5.10.0-46): BUILD_RC=0 ~260s → **13/13 ALL_PASS** (`v8.5-validation/`)
+- Cell 1 (6.1.0-54): BUILD_RC=0 → **13/13 ALL_PASS**
+- Empirical strings check on fresh .ko: SINGTRIG=0, cache_helper=0,
+  cache_sysdata=0 (was plaintext pre-v8.5)
+- tarball md5 141efd9377c50f44bf962ad44a4e6f0c verified end-to-end
+
+### Remaining open vectors (documented, not fixed — by design or scope)
+- Serial console/netconsole//dev/vcs: read-side filtering cannot reach these
+  (write-time sinks) — kernel-panic channel argument applies
+- Blob key co-location: transport obfuscation only (documented in OPERATOR.md);
+  external-key stager variant exists
+- ftrace_verify_code stale-snapshot (F1): needs ftrace-internal read
+  discrimination — highest-value remaining fix
+- BPF_BTF enumeration of module BTF (MP-2), kallsyms substring overfilter
+  (MP-3/F14), io_uring/preadv2 read-path gaps (L3/L4)
 
 > Errata: cell 1's base image `base.qcow2` = debian-12-generic (Debian 12, kernel 6.1.0-54 bookworm), not Ubuntu. Post-reinstall host kernel is 6.12.116. History section below keeps original labels verbatim.
 

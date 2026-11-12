@@ -87,8 +87,14 @@ notrace static bool mod_tree_remove_self(void)
 /* called from module_hide_current() after the list_del steps */
 notrace void module_hide_mod_tree(void)
 {
-#if LINUX_VERSION_CODE < 393728
-    return;   /* mod->mem[]/mtn do not exist before 6.4 */
+    /* v8.5 (critic MP-1): the old gate was LINUX_VERSION_CODE < 6.4 —
+     * wrong. The latch-tree node exists pre-6.4 as core_layout.mtn
+     * under CONFIG_MODULES_TREE_LOOKUP (the #else branch below is the
+     * pre-6.4 erase path and was dead code). Gate on the config, not
+     * the version: 6.1/5.15/5.10/5.4 cells were trivially flagged by
+     * Volatility/drgn hidden_modules diffs. */
+#ifndef CONFIG_MODULES_TREE_LOOKUP
+    return;
 #else
     mod_tree_remove_self();
 #endif

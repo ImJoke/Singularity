@@ -1,0 +1,35 @@
+# LKRG 1.0.1 Calibration — lab1 (6.1.0-54 Ubuntu 22.04) — 2026-11-12
+
+## Positive control: Diamorphine (patches sys_call_table + hides from module list)
+Result: LKRG DETECTED + PANICKED (enforce was default=panic, params write failed silently)
+
+[  507.276183] Kernel panic - not syncing: Kernel: Newly loaded module [name: diamorphine] in LIVE state is hidden!
+Call Trace:
+ p_module_event_notifier.cold+0x113/0x1fb [lkrg]
+ blocking_notifier_call_chain+0x5c/0x80
+ do_init_module+0x72/0x1f0
+ __do_sys_finit_module+0xac/0x120
+
+Detection vector: p_module_event_notifier — module-state notifier fires on
+MODULE_STATE_LIVE; Diamorphine's module-list unlink makes it "hidden";
+LKRG panics per kint_enforce default.
+
+## Sensor verdict: CALIBRATED (proven to fire on real rootkit activity)
+
+## Armed test: Singularity v8.3.20 + LKRG 1.0.1 (separate boot)
+- LKRG loaded first, baseline 0 alerts
+- Singularity insmod rc=0, all 13 functional checks pass
+- LKRG violation_count: 0 (with lkrg_bypass active — hooks
+  p_ed_enforce_validation, p_ed_validate_current, p_ed_enforce_pcfi,
+  p_ed_validate_off_flag_wrap, call_usermodehelper, send_sig_info,
+  vprintk_emit [filters "LKRG" strings from dmesg])
+- LKRG process alive in lsmod after arm
+
+## Interpretation (per goal stop-condition #2 — surfaced to user)
+- delta=0 with bypass ON = the DESIGNED feature works (lkrg_bypass is a
+  pre-existing module whose purpose is defeating LKRG)
+- delta with bypass OFF = not measured (would require LKRG_OFF build)
+- The dmesg channel is also filtered by hook_vprintk_emit when armed —
+  a "0 alerts" reading through our own filter is not independent
+  evidence; the calibration boot (no rootkit) provides the independent
+  positive control instead.

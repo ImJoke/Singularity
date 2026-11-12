@@ -16,7 +16,7 @@ source verification; its top findings SD-1/SD-4 are D-grade, both open).
 | C2Trigger | 2 | 3 | 6 | plaintext SINGTRIG magic in .rodata; XOR-0x5A trivial | ✅ magic XOR'd + precheck guard |
 | LogFiltering | 0 | 2 | 9 | audit.log unfiltered; serial console unfiltered (design limit) | ✅ audit.log/secure/messages rotations |
 | FtraceIntegrity | 0 | 4 | 7 | snapshot-serving poisons ftrace_verify_code → ftrace_kill | open (F1: serve current bytes to ftrace-internal reads) |
-| Selfdefense | 0 | 2 | 7 | tracefs function-lists blanked to 0 bytes (SD-1); LKRG ctrl neutering visible in /proc/sys/lkrg (SD-4) | open (SD-1 needs plausible listing not blanking; SD-4 needs sysctl read filter) |
+| Selfdefense | 0 | 2 | 5 (+6 B) | tracefs function-lists blanked to 0 bytes (SD-1); LKRG ctrl neutering visible in /proc/sys/lkrg (SD-4) | open (SD-1 needs plausible listing not blanking; SD-4 needs sysctl read filter) |
 
 ### v8.5 fixes validated (fresh boots, single build each)
 - Cell 4 (5.10.0-46): BUILD_RC=0 ~260s → **13/13 ALL_PASS** (`v8.5-validation/`)
@@ -67,7 +67,7 @@ Host 6.12.116 (post-reinstall): build sanity only (never insmod on host).
 
 ## Detector status
 
-- **LKRG 1.0.1** (6.1): calibration ladder PROVEN — Diamorphine triggers p_module_event_notifier panic; armed rootkit test: 14 min alive, 0 violations, no panic, sensor alive (filter-proof: panic channel can't be dmesg-filtered). `lkrg_bypass` is a designed capability, not a stealth downgrade.
+- **LKRG 1.0.1** (6.1): calibration ladder PROVEN — Diamorphine triggers p_module_event_notifier panic; armed rootkit test: 14 min alive, 0 violations, no panic, sensor alive (filter-proof: panic channel can't be dmesg-filtered). `lkrg_bypass` is a designed capability, not a stealth downgrade. **SD-4 caveat**: the armed test's 0-violations reflects the bypass (pint/pcfi/umh enforcement zeroed by design), not pure evasion — and /proc/sys/lkrg/* currently exposes those zeros (open vector).
 - **Userspace** (6.1): unhide 0 detections post-v8.4.2 (inet_bind conditional bhash fix); chkrootkit flags `/tmp/tk` build tree only (test-env artifact, cleaned by install.sh in production); rkhunter inconclusive (broken install).
 - **Not yet run**: Falco, osquery, AIDE, YARA, per-cell detector deltas on re-provisioned cells.
 

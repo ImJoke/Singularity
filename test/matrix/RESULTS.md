@@ -8,11 +8,11 @@ HEAD `9a8c7f4` — updated after VPS reinstall + vm-setup.sh validation
 
 | # | Kernel | Base | v8.4.x 13/13 | Log | Detector delta | Note |
 |---|---|---|---|---|---|---|
-| 1 | 6.1.0-54 | Debian 12 (base) | ✅ **13/13** | `6.1/battery-v8.4.x-reinstall.log` | LKRG 0-viol (armed, alive); unhide 0; chkrootkit build-tree only | re-run post-reinstall w/ raw log; LKRG calibrated (Diamorphine panics) |
-| 2 | 6.8.0-147 | Ubuntu 24.04 | ✅ **13/13** | `6.8/battery-v8.4.x-reinstall.log` | pending | re-certified post-reinstall |
-| 5 | 5.15.0-203 | Ubuntu 22.04 | ✅ **13/13** | `5.15/battery-v8.4.x-reinstall.log` | pending | re-certified post-reinstall |
-| 3 | 5.4.0-216 | Ubuntu 20.04 | ✅ **13/13** | `5.4/battery-v8.4.x.log` | pending | re-certified post-reinstall |
-| 4 | 5.10.0-46 | Debian 11 | ✅ **13/13** | `5.10/battery-v8.4.x.log` | pending | UNBLOCKED: archive.debian.org headers + 5.10 ftrace thunk fix |
+| 1 | 6.1.0-54 | Debian 12 (base) | ✅ **13/13** | `6.1/battery-v8.4.x-reinstall.log` | unhide 0 (`detector-sweep-v8.4.x.log`); LKRG 0-viol armed; chkrootkit build-tree only | re-run post-reinstall w/ raw log; LKRG calibrated |
+| 2 | 6.8.0-147 | Ubuntu 24.04 | ✅ **13/13** | `6.8/battery-v8.4.x-reinstall.log` | unhide 0 (`detector-sweep-v8.4.x.log`) | re-certified post-reinstall |
+| 5 | 5.15.0-203 | Ubuntu 22.04 | ✅ **13/13** | `5.15/battery-v8.4.x-reinstall.log` | unhide 0 (`detector-sweep-v8.4.x.log`) | re-certified post-reinstall |
+| 3 | 5.4.0-216 | Ubuntu 20.04 | ✅ **13/13** | `5.4/battery-v8.4.x.log` | unhide 0 (`detector-sweep-v8.4.x.log`) | re-certified post-reinstall |
+| 4 | 5.10.0-46 | Debian 11 | ✅ **13/13** | `5.10/battery-v8.4.x.log` | unhide 0 (`detector-sweep.log`) | UNBLOCKED: archive headers + 5.10 ftrace thunk fix |
 | 6 | 5.13.x | Proxmox PVE | ⏸ not started | — | — | ISO not auto-downloadable |
 | 7 | 4.4-ph1 | Photon OS | ⏸ not started | — | — | needs kprobe backend (`docs/KPROBE_BACKEND.md`) |
 | 8 | 3.10.0-el7 | RHEL/CentOS 7 | ⏸ not started | — | — | needs kprobe backend |

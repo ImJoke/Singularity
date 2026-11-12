@@ -219,7 +219,7 @@ do_build() { # $1=N $2=tarball-on-vps
     echo -n "polling build: "
     for i in $(seq 1 30); do
         sleep 20
-        rc=$(vmrun "$n" "cat /tmp/build.rc 2>/dev/null")
+        rc=$(vmrun "$n" "cat /tmp/build.rc 2>/dev/null" 2>/dev/null | grep -E "^rc=")
         [ -n "$rc" ] && { echo "done after ~$((i*20))s: $rc"; return 0; }
     done
     echo "TIMEOUT"; vmrun "$n" "tail -5 /tmp/build.log"; return 1

@@ -138,3 +138,18 @@ battery logs for 4 cells.
 3. Falco + osquery + AIDE + YARA (not yet run)
 4. P8: final blind critic sweep
 5. Bypass-ON vs OFF scoring decision (user)
+
+## vm-setup.sh LIVE-VALIDATED — 2026-11-12 (commits bf2082b..4baa391)
+
+First fully-automated run, cell 5 (5.15.0-203 Ubuntu 22.04), from scratch:
+- images: 5/5 downloaded (2.6GB) — URL fix found by this run
+  (/releases/…/release/ = 404; /current/ + /latest/ = correct)
+- cell 5: overlay+seed+run.sh created
+- boot 5: QEMU started, returned immediately
+- wait 5: SSH up ~10s
+- build 5: .lab-ready gate fired at ~40s, build rc=0
+- battery 5: **13/13 ALL PASS** (test/matrix/5.15/battery-v8.4.x.log)
+
+The script is a PROVEN reinstall workflow. Remaining cells (1,2,3,4) can
+now be re-provisioned + re-certified the same way. Detector stack
+(LKRG/Falco/unhide/etc) not yet run on the re-provisioned cells.

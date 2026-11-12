@@ -102,6 +102,7 @@ debian-11.qcow2|https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-
 do_images() {
     mkdir -p "$IMGDIR"
     echo "$IMAGES" | while IFS='|' read -r name url; do
+        [ -n "$name" ] || continue
         [ -s "$IMGDIR/$name" ] && { echo "have $name"; continue; }
         echo "downloading $name ..."
         wget -q -O "$IMGDIR/$name.tmp" "$url" && mv "$IMGDIR/$name.tmp" "$IMGDIR/$name" \

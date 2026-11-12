@@ -92,11 +92,11 @@ waitssh() { # $1=N ; waits until SSH answers
 
 # ---------------------------------------------------------------- images
 IMAGES="
-base.qcow2|https://cloud.debian.org/images/cloud/bookworm/release/latest/debian-12-generic-amd64.qcow2
-ubuntu-22.04.qcow2|https://cloud-images.ubuntu.com/releases/jammy/release/jammy-server-cloudimg-amd64.img
-ubuntu-24.04.qcow2|https://cloud-images.ubuntu.com/releases/noble/release/noble-server-cloudimg-amd64.img
-ubuntu-20.04.qcow2|https://cloud-images.ubuntu.com/releases/focal/release/focal-server-cloudimg-amd64.img
-debian-11.qcow2|https://cloud.debian.org/images/cloud/bullseye/release/latest/debian-11-generic-amd64.qcow2
+base.qcow2|https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2
+ubuntu-22.04.qcow2|https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img
+ubuntu-24.04.qcow2|https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+ubuntu-20.04.qcow2|https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img
+debian-11.qcow2|https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2
 "
 
 do_images() {

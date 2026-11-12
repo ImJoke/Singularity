@@ -3,11 +3,10 @@
 HEAD: v8.5 critic-fix series (see git log; v8.4.x matrix below + v8.5 validation)
 
 ## v8.5 — P8 blind critic sweep + fixes
+7 blind critics spawned (one per aspect). **7/7 reports delivered** and
+persisted in `test/matrix/critic/` (Selfdefense took 6h50m — deep kernel+LKRG
+source verification; its top findings SD-1/SD-4 are D-grade, both open).
 
-7 blind critics spawned (one per aspect). 6 reports delivered + persisted in
-`test/matrix/critic/`; Selfdefense still composing at session end (partial
-findings recoverable from `history://CriticSelfdefense` — it verified LKRG
-source, ftrace_bug path, kcore read path, register_kprobe polarity).
 
 | Aspect | F | D | C | Top finding | Fixed in v8.5 |
 |---|---|---|---|---|---|
@@ -17,7 +16,7 @@ source, ftrace_bug path, kcore read path, register_kprobe polarity).
 | C2Trigger | 2 | 3 | 6 | plaintext SINGTRIG magic in .rodata; XOR-0x5A trivial | ✅ magic XOR'd + precheck guard |
 | LogFiltering | 0 | 2 | 9 | audit.log unfiltered; serial console unfiltered (design limit) | ✅ audit.log/secure/messages rotations |
 | FtraceIntegrity | 0 | 4 | 7 | snapshot-serving poisons ftrace_verify_code → ftrace_kill | open (F1: serve current bytes to ftrace-internal reads) |
-| Selfdefense | — | — | — | (report pending at session end) | — |
+| Selfdefense | 0 | 2 | 7 | tracefs function-lists blanked to 0 bytes (SD-1); LKRG ctrl neutering visible in /proc/sys/lkrg (SD-4) | open (SD-1 needs plausible listing not blanking; SD-4 needs sysctl read filter) |
 
 ### v8.5 fixes validated (fresh boots, single build each)
 - Cell 4 (5.10.0-46): BUILD_RC=0 ~260s → **13/13 ALL_PASS** (`v8.5-validation/`)
@@ -36,6 +35,16 @@ source, ftrace_bug path, kcore read path, register_kprobe polarity).
   path-based read predicate
 - ftrace_verify_code stale-snapshot (F1): needs ftrace-internal read
   discrimination — highest-value remaining fix
+- SD-1: available_filter_functions etc. blanked to 0 bytes — impossible on a
+  clean kernel; serve a filtered plausible listing instead
+- SD-2: stale snapshots poison ftrace_verify_code on later rec transitions
+  (rmmod/rollback/defender ftrace use) → ftrace_bug + ftrace_kill host-wide
+  (same root as F1 — serve current bytes to ftrace-internal reads)
+- SD-4: lkrg_bypass zeroes pint/pcfi/umh enforce; /proc/sys/lkrg/* reads show
+  0s — LKRG's own config panel is the tripwire
+- SD-5: kcore KCORE_VMALLOC vread path bypasses snapshot hook — module image
+  leaks; SD-3: kint unrelaxed (stext hash) — LKRG safety hangs on its
+  ftrace_modify_all_code kretprobe
 - BPF_BTF enumeration of module BTF (MP-2), kallsyms substring overfilter
   (MP-3/F14), io_uring/preadv2 read-path gaps (L3/L4)
 

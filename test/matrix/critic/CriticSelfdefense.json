@@ -1,0 +1,98 @@
+{
+  "aspect": "SELFDEFENSE + LKRG INTERACTION",
+  "target": "modules/selfdefense.c + modules/lkrg_bypass.c @ HEAD 8169237",
+  "verified_kernel_refs": "kernel/trace/ftrace.c + arch/x86/kernel/ftrace.c (v6.1, v5.10, v5.4), kernel/kprobes.c v6.1, fs/proc/kcore.c v6.1, mm/vmalloc.c v6.1, drivers/char/mem.c v6.1, kernel/kallsyms.c (v6.1/v6.8/v5.15/v5.10/v5.4), lkrg-org/lkrg main (p_integrity_timer.c, p_exploit_detection.c/.h, p_comm_channel.c, p_lkrg_main.c, p_kmod_notifier.c, p_resolve_ksym.c, p_struct_wrap.h, p_ftrace_modify_all_code.c, p_verify_kprobes.c, p_call_usermodehelper*.c)",
+  "findings": [
+    {
+      "id": "SD-1",
+      "grade": "D",
+      "title": "tracefs function-list files blanked to 0 bytes unconditionally — trivial one-command oracle",
+      "evidence": "clear_taint_dmesg.c:46-49 should_blank_tracefs() returns true always; hook_read returns 0 for enabled_functions/touched_functions/available_filter_functions/available_filter_functions_addrs (clear_taint_dmesg.c:1187-1196, ia32 twin ~1355). A real kernel shows ~50-60k lines in available_filter_functions regardless of ftrace_enabled; empty + faked ftrace_enabled=1 is impossible legitimately. `wc -l` on any of the 4 files = 0 -> instant rootkit verdict. Battery C12 only checks the 'trace' file is non-empty, so 5/5 green does not cover this."
+    },
+    {
+      "id": "SD-2",
+      "grade": "C",
+      "title": "Snapshot serving poisons ftrace_verify_code: any later ftrace rec update on a snapshotted function -> ftrace_bug() -> WARN splat + ftrace_kill()",
+      "evidence": "ftrace_helper.c:62-65 snapshots the pre-patch prologue; selfdefense.c:208-214 serves it for ALL matching kernel addresses. ftrace's own verify path reads via copy_from_kernel_nofault: arch/x86/kernel/ftrace.c:87 (v6.1; v5.10 identical at :77) and probe_kernel_read at v5.4:334/418. At install, expected-old=NOP matches snapshot -> OK. At any LATER rec transition (MAKE_NOP/MODIFY_CALL) expected-old=CALL but snapshot serves the original NOP -> memcmp fails -> ftrace_bug -> FTRACE_WARN_ON_ONCE (verified: ftrace_bug tail calls FTRACE_WARN_ON_ONCE(1), and ftrace_kill at ftrace.c:8045 sets ftrace_disabled=1). Triggers: (a) rmmod — nch_exit (main.c:342-413) removes every other module's hooks while the copy_from_kernel_nofault hook is still live (selfdefense_exit runs near the end); (b) failed-insmod rollback (main.c:271-339, stage>=3); (c) any defender ftrace operation flipping a hooked rec (e.g., function tracer on __x64_sys_read -> REGS flag mismatch -> MODIFY). The 'ftrace failed to modify <fn>' + WARN text is NOT in line_contains_sensitive_info (clear_taint_dmesg.c:935-1030) -> leaks to dmesg, plus taint and system-wide ftrace death. Latent in tests only because the battery never rmmods."
+    },
+    {
+      "id": "SD-3",
+      "grade": "C",
+      "title": "LKRG kint (stext/rodata/ex_table/CPU metadata) is NOT relaxed; safety hangs entirely on LKRG's ftrace_modify_all_code kretprobe rehash",
+      "evidence": "lkrg_bypass.c:195-201 zeroes only pint/pcfi/umh validate+enforce; p_kint_validate/p_kint_enforce untouched (ctrl_ok, lkrg_bypass.c:65-79, doesn't even validate them). LKRG hashes _stext via p_lkrg_fast_hash on REAL memory directly (lkrg p_integrity_timer.c:280), bypassing the snapshot defense. The ~123 fentry patches are invisible to LKRG only because LKRG's own kretprobe on ftrace_modify_all_code recomputes p_db.kernel_stext.p_hash after each batch (lkrg p_ftrace_modify_all_code.c:80-140). On any kernel where that probe cannot install (it is a `static` symbol on several pre-6.x trees), the next 15s tick emits 'DETECT: Kernel: _stext hash changed unexpectedly' at P_LOG_ALERT — an unconditional printk that should_filter_log does NOT match (lkrg_bypass.c:282-299 matches only 'pid <hidden>' or UMH strings during bypass), and on <5.10 there is no vprintk_emit hook at all (lkrg_bypass.c:308). LKRG was only exercised on the 6.1 cell."
+    },
+    {
+      "id": "SD-4",
+      "grade": "D",
+      "title": "LKRG control neutering is plainly visible in /proc/sys/lkrg/",
+      "evidence": "lkrg_bypass.c:195-201 WRITE_ONCE zeroes pint/pcfi/umh validate+enforce in LKRG's RO ctrl page; restored only at lkrg_bypass_exit (206-219). LKRG defaults are pint=1, pcfi=2, umh=1 (lkrg p_lkrg_main.c:58-79) and expose every control as /proc/sys/lkrg/* sysctl (lkrg p_comm_channel.c:149-235). should_filter_file (clear_taint_dmesg.c:850-880) has no entry for these filenames -> any root read of /proc/sys/lkrg/pint_validation shows 0 vs kint_validate=3: LKRG's own config panel is the tripwire. The '0 violations for 14 min' armed result is largely explained by enforcement being zeroed, not by evasion."
+    },
+    {
+      "id": "SD-5",
+      "grade": "C",
+      "title": "/proc/kcore KCORE_VMALLOC path (vread -> kmap+memcpy) bypasses the snapshot hook entirely; module image leaks and the kcore 'filter' corrupts binary reads",
+      "evidence": "kcore.c:510 (v6.1): KCORE_VMALLOC -> vread() -> aligned_vread() -> kmap_atomic+memcpy (mm/vmalloc.c:3463-3490) — no copy_from_kernel_nofault anywhere in that path, so hook_copy_from_kernel_nofault never sees it. Module range is registered as KCORE_VMALLOC (kcore.c:668-694, verified kclist_add(&kcore_modules, MODULES_VADDR, ..., KCORE_VMALLOC)). The only countermeasure is the read-hook filename filter for 'kcore' (clear_taint_dmesg.c:870), which is LINE-based over binary data: any chunk not containing enumerated marker strings passes through verbatim. The module's own .rodata contains hook-name string literals ('kallsyms_lookup', 'walk_system_ram_res', 'find_module', '__module_address', 'p_ed_enforce_validation', 'vprintk_emit', 'call_usermodehelper_exec_async' — from the HOOK() tables, selfdefense.c:642-664, lkrg_bypass.c:447-463) and none of those substrings appear in line_contains_sensitive_info (only 'kallsyms_lookup_name', 'copy_mc_to_kernel', 'net_core_helper', 'nch_' etc., clear_taint_dmesg.c:935-1030) -> real module chunks flow to the reader. Dropping arbitrary binary 'lines' also yields short/corrupt kcore reads — itself an anomaly — and io_uring/splice reads of kcore bypass the sys_read hooks altogether. (Core-kernel text via kcore DOES go through copy_from_kernel_nofault at kcore.c:549, so fentry patches are correctly hidden there — the leak is the module image.)"
+    },
+    {
+      "id": "SD-6",
+      "grade": "C",
+      "title": "nch_self() min..max span swallows neighboring modules on MOD_MEM kernels (6.4+/6.8)",
+      "evidence": "selfdefense.c:44-64: with NCH_HAVE_MOD_MEM each section is a SEPARATE execmem allocation; the code takes a single min..max envelope. On 6.8 another module's sections can fall inside that span -> hook_module_address (selfdefense.c:244-250) returns NULL and hook_kallsyms_lookup (263-287) fabricates 'kernel_helper' for a LEGITIMATE foreign module's addresses; sd_module_phys_range (303-345) uses the same envelope so walk_system_ram_res splitting (353-377) punches holes around foreign pages too. Result: symbolication gaps / kallsyms fabrications for unrelated modules — a detectable anomaly on any busy 6.8 host. (Pre-6.4 kernels use one core_layout allocation — contiguous, safe.)"
+    },
+    {
+      "id": "SD-7",
+      "grade": "C",
+      "title": "Fake 'kernel_helper' kallsyms name is a confirmable fabrication oracle",
+      "evidence": "selfdefense.c:276-284: kallsyms_lookup() on any in-module address returns namebuf='kernel_helper', *symbolsize=PAGE_SIZE, *modname=NULL. 'kernel_helper' does not exist in /proc/kallsyms and PAGE_SIZE function sizes are implausible — an EDR that obtains a suspect address (e.g., via the kcore leak, SD-5, or a stack trace) and cross-checks kallsyms_lookup() against /proc/kallsyms gets a guaranteed mismatch -> confirmed rootkit. Secondary tell: sprint_symbol uses kallsyms_lookup_buildid directly (kernel/kallsyms.c:435, v6.1), which is NOT hooked, so oops/WARN symbolication of module addresses prints raw 0xffffffffc... addresses instead of a name."
+    },
+    {
+      "id": "SD-8",
+      "grade": "B",
+      "title": "register_kprobe bootstrap hook is functionally inert (dead dance branch) while the copy_mc kprobe leaves a kprobes/list artifact",
+      "evidence": "selfdefense.c:142-149: the thunk redirects ONLY non-self callers; hook_register_kprobe's symbol_name dance (121-127) executes only when the caller IS self — unreachable via the thunk -> the hook is a pure passthrough for every external register_kprobe (LKRG's ~30 kretprobes install unmodified; no hiding, no blocking — the 'self-defense against kprobes' is vaporware). Meanwhile sd_copy_mc_kp (selfdefense.c:570-640) registers a real kprobe on copy_mc_to_kernel that shows in /sys/kernel/debug/kprobes/list as an unowned 'k copy_mc_to_kernel+0x0 [FTRACE]' line (kernel/kprobes.c report_probe). Reads are scrubbed only because filename=='list' matches should_filter_file AND the line contains 'copy_mc_to_kernel' ('c' case, clear_taint_dmesg.c:952) — io_uring/splice reads of that file bypass the sys_read filters."
+    },
+    {
+      "id": "SD-9",
+      "grade": "B",
+      "title": "IPMODIFY occupancy of ~123 hot functions makes BPF fentry/direct and post-handler kprobes fail with -EBUSY — a loud EDR attach oracle",
+      "evidence": "ftrace_helper.c:68-70 sets FTRACE_OPS_FL_IPMODIFY on every hook; recs get FTRACE_FL_IPMODIFY. register_ftrace_direct (BPF trampolines — Tetragon, Falco-bpf, bpftrace fentry/fexit) and kprobe_ipmodify_ops (any kprobe with post_handler) conflict with an existing IPMODIFY rec: kernel/trace/ftrace.c:1937-1958 -> ops_func(SHARE_IPMODIFY_SELF) -> no ops_func -> -EBUSY. An EDR failing to attach fentry on __x64_sys_read/openat/write (all hooked) logs hard errors at install time. Note kretprobes are safe (rp->kp.post_handler=NULL, kernel/kprobes.c:2213), which is why LKRG's probes install cleanly."
+    },
+    {
+      "id": "SD-10",
+      "grade": "B",
+      "title": "LKRG 'Lost module name[net_core_helper]' WATCH messages are not filtered at emission; only luck scrubs them at read",
+      "evidence": "When the module hides post-load, LKRG's DB still contains it; the periodic check prints P_LOG_WATCH 'Lost module ... name[net_core_helper] ... hash[...]' plus 'Module was found in DB but not in OS (system is stable)' (lkrg p_integrity_timer.c:560-640; find_module is called -> our hook_find_module selfdefense.c:298 returns NULL -> 'stable' branch, no p_hack_check). hook_vprintk_emit (lkrg_bypass.c:312-336) drops only messages with 'pid <hidden>' or UMH/BLOCK strings during bypass — these contain neither -> they reach the log buffer on every cell >=5.10; on <5.10 there is no emission filter at all. They are then scrubbed from read-syscall paths only because the line contains 'net_core_helper' ('n' case, clear_taint_dmesg.c:1008-1010) — journald ingestion via /dev/kmsg reads is covered, but any non-read ingestion (audit, netconsole, serial console) leaks the module name verbatim."
+    },
+    {
+      "id": "SD-11",
+      "grade": "B",
+      "title": "Snapshot freshness TOCTOU: one-time 64-byte prologue snapshots vs live kernel patching create a read-primitive divergence oracle",
+      "evidence": "selfdefense.c:96 memcpy's the prologue once at sd_protect_addr time; no refresh path exists. Any later legitimate in-place patch inside the first 64 bytes of a snapshotted function (static_call sites, jump_label nops/jmps, alternatives) makes copy_from_kernel_nofault reads serve stale bytes while kcore/vread/direct-memcpy reads (SD-5) serve the patched bytes. A defender diffing probe_kernel_read vs /proc/kcore for the same address sees divergence — a textbook rootkit proof. Also compounds SD-2: the snapshot can never track rec state."
+    },
+    {
+      "id": "SD-12",
+      "grade": "B",
+      "title": "sd_poison_iomem renames the entire 'System RAM' resource containing the module to 'Reserved'",
+      "evidence": "selfdefense.c:420-443: finds the System RAM iomem_resource whose range covers the module's first physical page and rewrites r->name to 'Reserved' for the WHOLE resource. /proc/iomem then shows a large 'Reserved' region where the memory map says RAM — any baseline/e820/dmidecode comparison flags it. The walk filters (selfdefense.c:372-411) additionally split walk_system_ram_res/walk_iomem_res_desc ranges around the module span, punching a visible hole in LiME-style RAM maps (and, per SD-6, around foreign pages on MOD_MEM kernels)."
+    },
+    {
+      "id": "SD-13",
+      "grade": "B",
+      "title": "<5.8 and <5.10 cells lose whole defense layers: no snapshot hook on 5.4, no LKRG log filter below 5.10",
+      "evidence": "selfdefense.c:678-689: on <5.8 the probe_kernel_read hook is skipped entirely (documented 240-abort workaround) -> zero snapshot defense on the 5.4 cell: any integrity scanner using probe_kernel_read sees real patched prologues. lkrg_bypass.c:308: vprintk_emit hook is >=5.10 only -> on 5.4 and any <5.10 target, every LKRG message (including kint DETECT per SD-3 and module-name WATCH per SD-10) reaches the buffer unfiltered at emission. The 5/5 green matrix does not include LKRG or text-integrity checks on those cells."
+    }
+  ],
+  "solid_aspects": [
+    "copy_from_kernel_nofault snapshot serving genuinely defeats LKRG-style probe_kernel_read/copy_from_kernel_nofault text-integrity checks and kcore's KCORE_TEXT reads (kcore.c:549 verified uses copy_from_kernel_nofault) — hooked prologues read as originals through those primitives.",
+    "register_kprobe passthrough means LKRG's ~30 kretprobes install unmodified — no functional interference; kretprobe post_handler=NULL avoids the IPMODIFY conflict (SD-9) for LKRG specifically.",
+    "lkrg_relax_controls' p_ro resolution + hide_lkrg=1 memory-scan fallback (lkrg_bypass.c:128-148) is coherent for both visible and hidden LKRG; ambiguous scans (>1 candidate) fail safe.",
+    "nch_init/nch_exit unwind mirrors init guards (main.c:132-339, 342-413) — the stale-ops class of bug from the 5.4 incident is structurally addressed."
+  ],
+  "highest_priority": [
+    "SD-1 (D, one command, any user)",
+    "SD-4 (D, one command, root/LKRG operator)",
+    "SD-2 (C, self-inflicted loud splat on rmmod/rollback/defender ftrace use)",
+    "SD-3 (C, kint unrelaxed + unfiltered ALERT channel)",
+    "SD-5 (C, module image leak via kcore vread)"
+  ]
+}

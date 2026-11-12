@@ -1,0 +1,94 @@
+{
+  "aspect": "MODULE PRESENCE",
+  "verdict": "Steady-state list/sysfs hiding is solid (A), but 4 of 5 matrix kernels ship WITHOUT mod_tree removal due to a wrong version gate (D), module BTF is fully enumerable via bpftool/BPF syscall (C-D), the kallsyms read-filter deletes real kernel symbols that fingerprint the exact hooked set (D), and /proc/kcore leaks the module image largely intact (C).",
+  "findings": [
+    {
+      "grade": "D",
+      "id": "MP-1",
+      "title": "mod_tree removal is gated OFF below 6.4 — 4 of 5 matrix cells (6.1/5.15/5.10/5.4) are trivially flagged by Volatility/drgn hidden_modules diff",
+      "evidence": "modules/mod_tree_hide.c:90-91: `#if LINUX_VERSION_CODE < 393728 return; /* mod->mem[]/mtn do not exist before 6.4 */`. This comment is factually wrong: the latch-tree node exists pre-6.4 as `core_layout.mtn` under CONFIG_MODULES_TREE_LOOKUP (verified in 5.4/5.15 include/linux/module.h struct module_layout; kernel/module.c 5.4:94). The pre-6.4 erase branch even EXISTS in the same file (mod_tree_hide.c:71-82, uses `mod->core_layout.mtn.node.node[i]`) but is dead code because the only caller (module_hide_mod_tree) early-returns. hide_module.c:87-89 calls it unconditionally, so it no-ops on <6.4. Result: on 6.1/5.15/5.10/5.4 the module stays linked in mod_tree while off the modules list — exactly the state Volatility linux.hidden_modules and drgn diff detect (the file's own header, mod_tree_hide.c:5-7, admits this). Live in-kernel lookups are covered by the __module_address ftrace hook (selfdefense.c:244-250) and module_address_lookup hook (mem_hide.c:31-40), but offline dumps (LiME/AVML/crash) walk the tree directly. Even with module pages zeroed by the copy_mc kprobe (selfdefense.c:573-616), the rb_root in kernel static data points into the zeroed image — the tree/list diff still fires. Only the 6.8 cell (>=6.4, NCH_HAVE_MOD_MEM path, mod_tree_hide.c:47-69) actually removes the entry. Fix does not kill functionality: the correct gate is CONFIG_MODULES_TREE_LOOKUP, not kernel version — the <6.4 branch is already written."
+    },
+    {
+      "grade": "D",
+      "id": "MP-2",
+      "title": "Module BTF: /sys/kernel/btf/net_core_helper file is created at MODULE_STATE_COMING and never removed; bpftool/BPF_BTF_GET_NEXT_ID enumerates it — hook_bpf is a pure passthrough",
+      "evidence": "Kernel 6.1 kernel/bpf/btf.c:7094-7163 (btf_module_notify): on MODULE_STATE_COMING it does sysfs_create_bin_file(btf_kobj, attr) with attr->name = mod->name — a DIFFERENT kobject tree (/sys/kernel/btf/) from the module kobject that hide_module.c:17-33 deletes. No code in the repo touches btf_kobj or mod->btf_data (grep: zero hits in modules/). The file persists forever (GOING cleanup never runs; the module can never be unloaded anyway, see MP-10). Directory listings and open/stat of the file are masked because 'net_core_helper' is hidden pattern pat2 (hidden_patterns.c:16 decodes to 'net_core_helper'), but two enumeration paths bypass all syscall-level hiding: (1) BPF_BTF_GET_NEXT_ID / BPF_BTF_GET_FD_BY_ID / BPF_OBJ_GET_INFO via __x64_sys_bpf — and bpf_hook.c:913-916 hook_bpf is an unconditional passthrough (`return orig_bpf(regs)`), so `bpftool btf list` prints the module BTF with name 'net_core_helper'; (2) io_uring IORING_OP_OPENAT bypasses __x64_sys_openat (io_uring does its own path lookup), so should_hide_path (hiding_stat.c:20) never sees it. Conditional on the .ko shipping a .BTF section (CONFIG_DEBUG_INFO_BTF in the build env + pahole; Ubuntu 24.04/22.04 build kernels have it, no .ko in repo to verify). If .BTF is present: D (standard tooling, one command). If absent: A. The Makefile (Makefile:189-191) strips debug info but strip --strip-debug preserves .BTF. Fix without killing functionality: clear mod->btf_data_size/btf_data at hide time (kernel itself nulls btf_data in do_init_module but keeps btf_data_size; zeroing size before the notifier is impossible post-load — the correct fix is removing the sysfs bin file via sysfs_remove_bin_file(btf_kobj, attr) resolved from the btf_modules list, or filtering BPF_BTF_* commands in hook_bpf instead of passthrough)."
+    },
+    {
+      "grade": "D",
+      "id": "MP-3",
+      "title": "The kallsyms read-filter deletes REAL kernel symbol lines (tcp4_seq_show, udp4/6_seq_show, tpacket_rcv, nf_hook_*, *.constprop.*) — a /proc/kallsyms vs System.map diff reveals the exact hooked-function set",
+      "evidence": "clear_taint_dmesg.c:850-888 should_filter_file includes \"kallsyms\" (:855), so every /proc/kallsyms read passes through filter_buffer_content (:1044-1112) → line_contains_sensitive_info (:918-1042). That function drops any line containing: \"tcp4_seq_show\" (:981), \"tcp6_seq_show\" (:982), \"udp4_seq_show\" (:1003), \"udp6_seq_show\" (:1004), \"tpacket_rcv\" (:983) — the precise functions hiding_tcp.c:599-603 hooks; \"hook\" (:963) — which also removes legit symbols like nf_hook_slow; \"constprop\" (:954) — removes all GCC constprop clones; \"nch_\" (:1020). /boot/System.map-$(uname -r) is NOT filtered (not in should_filter_file), so `comm -13 <(awk '{print $3}' /proc/kallsyms|sort) <(awk '{print $3}' /boot/System.map-*|sort)` returns the hooked set — this is the textbook hidden-module heuristic that caught Diamorphine. Applies to all 5 cells (same filter code, no version gate). Fix preserving function: filter by address-range (nch_self) and by the module's own symbol names only, not by generic kernel symbol substrings — the address-range branch already exists at :928-940 and is the only part that should apply to kallsyms reads."
+    },
+    {
+      "grade": "C",
+      "id": "MP-4",
+      "title": "/proc/kcore leaks the module image largely intact: the 'kcore' filter is an ASCII line-filter, but kcore reads of the module range go through vread(), which is not hooked",
+      "evidence": "clear_taint_dmesg.c:870 puts \"kcore\" in should_filter_file, so kcore reads are filtered by filter_buffer_content (:1044-1112) — a text line filter (strchr '\\n', keyword scan). Binary module content only matches keywords by chance: chunks containing the module's rodata strings (\"net_core_helper\" :1017, \"tramp: 0x\" :984, \"ftrace_helper\" :1036, \"copy_mc_to_kernel\" :956) are dropped, but the .text code bytes — the actual hook functions — contain no keyword ASCII and survive. The kernel-side read path for the module vmalloc range is vread() (fs/proc/kcore.c:510, KCORE_VMALLOC; add_modules_range registers MODULES_VADDR..MODULES_END), which none of the repo's hooks intercept (the copy_mc kprobe only covers LiME-style physical acquisition; kcore uses vread for vmalloc, copy_from_kernel_nofault only for KCORE_TEXT/RAM). Net: an EDR/forensic tool dumping /proc/kcore (AVML, drgn live, crash) gets a slightly mangled but largely complete module image — YARA/signature-scannable, and struct module inside it (the .gnu.linkonce.this_module section lives in the core image) has the poisoned list pointers (see MP-6). Short-read side effect: filtered chunks make reads return fewer bytes than requested, corrupting the ELF stream — acquisition tools that validate notice tampering but can't attribute. Grade C: standard forensic path, image recoverable."
+    },
+    {
+      "grade": "C",
+      "id": "MP-5",
+      "title": "Load-time telemetry is unpreventable in part and the 200ms deferred hide widens it: trace_module_load fires pre-init, KOBJ_ADD+auto-KOBJ_REMOVE uevent pair lands on netlink",
+      "evidence": "(a) Kernel trace_module_load fires at kernel/module/main.c:2876 BEFORE do_init_module (line 2878) — before any hook exists; BPF tracepoint consumers (Tetragon/Tracee module policies) get the event with full name. The repo's own mitigation (mem_hide.c:5-11) only filters tracefs READ paths; bpf_hook.c's perf_event_output/perf_trace_run_bpf_submit hooks filter by current task PID (bpf_hook.c:693-735) — insmod is not a hidden task, so ringbuf consumers pass through. (b) do_init_module sends kobject_uevent(KOBJ_ADD) at main.c:2485 (post-init, pre-hide since hide is deferred); when the deferred hide runs kobject_del (hide_module.c:22), lib/kobject.c:590-594 __kobject_del auto-sends KOBJ_REMOVE because state_add_uevent_sent=1 and remove wasn't sent. Any udev/netlink monitor (udevadm monitor) sees ADD module/net_core_helper followed by REMOVE ~200ms later with no rmmod — the classic hidden-module signature. (c) MODULE_HIDE_DELAY_MS=200 (hide_module.c:6, deferred at hide_module.c:94-98, scheduled from main.c:268) leaves /proc/modules and /sys/module populated for 200ms — any EDR polling >5Hz or snapshotting at load sees appear-then-vanish. The 200ms delay is not functionally required (nothing in the hide path needs to wait); a synchronous hide at the end of nch_init shrinks (a)'s window to zero for the list/sysfs parts and eliminates (c). Grade C: requires load-time monitoring, but that is exactly what EDRs do."
+    },
+    {
+      "grade": "C",
+      "id": "MP-6",
+      "title": "Poisoned list pointers and the surviving kobject name string are offline scanner signatures",
+      "evidence": "(a) hide_module.c:40-41 writes magic constants 0x37373731/0x22373717 into mod->list.prev/next. These constants are in the public source; a memory scanner (Volatility module scan, custom drgn, YARA on dumps) walking the MODULES_VADDR region for struct module signatures flags 'module with non-canonical list pointers' instantly — same detection class that caught older rootkits. list_del_init already unlinks safely; the poison adds nothing functional (saved_list_pos in hider_state preserves the re-insert anchor, hide_module.h:11). (b) kobject_del does NOT free kobj->name — the name string is freed only in kobject_cleanup at final kobject_put (lib/kobject.c kobject_cleanup), which never runs (module never unloaded). So the kstrdup'd \"net_core_helper\" string sits in kmalloc slab indefinitely: survives LiME physical dumps (slab pages are not module pages — not zeroed by the copy_mc kprobe, selfdefense.c:595-598 only redirects sd_mod_phys_pages) and kcore dumps. `strings dump.img | grep net_core_helper` hits. Grade C: offline/forensic, but zero-cost to close (clear the poison after unlink; rename the kobj before del)."
+    },
+    {
+      "grade": "C",
+      "id": "MP-7",
+      "title": "hook_kallsyms_lookup answers a phantom symbol 'kernel_helper' with symbolsize=PAGE_SIZE — correlatable against every symbol table",
+      "evidence": "selfdefense.c:263-287: for any nch_self(addr) query the hook returns namebuf=\"kernel_helper\" (:283), *symbolsize=PAGE_SIZE (:277), and an offset derived from snap entries (:270-279). Every stack trace (%pS), oops unwind, perf report, /proc/timer_list, lockdep dump that passes through a rootkit trampoline prints 'kernel_helper+0xNN' — a symbol that exists in NEITHER /proc/kallsyms (module off-list, MP-3 filter), System.map, nor BTF. An EDR correlating live stack symbols against the symbol tables flags the phantom; symbolsize==PAGE_SIZE for every hit is a further constant tell. The neutral-name approach itself is needed (returning NULL breaks tracefs t_show, per the v6.11 comment :252-257), so the fix is cosmetic realism: pick the nearest REAL kernel symbol name from core kallsyms and plausible size, rather than a constant invented name/size. Grade C: detectable by stack-symbol correlation, which sophisticated EDRs (Tetragon stack policies, LKRG-adjacent validators) do."
+    },
+    {
+      "grade": "B",
+      "id": "MP-8",
+      "title": "kallsyms_on_each_symbol wrapper drops the 4th callback argument on <=6.1 kernels (ABI mismatch)",
+      "evidence": "selfdefense.c:217 declares ksym_cb_t as (void*, const char*, unsigned long) — 3 args. On 6.8 the kernel prototype matches (verified kernel/kallsyms.c 6.8: `int (*fn)(void *, const char *, unsigned long)`). On 5.4/5.10/5.15/6.1 the prototype is `int (*fn)(void *, const char *, struct module *, unsigned long)` (verified in all four). The hook (selfdefense.c:236-240) wraps the caller's fn in sd_ksym_cb which forwards only 3 args (:233) — the consumer's 4th parameter (struct module *m) is read from a stale RCX. In-tree the core-kallsyms walk always passes m=NULL and livepatch's vmlinux path ignores m when objname==NULL (kernel/livepatch/core.c:155-185), so no crash today — but any consumer that inspects m (out-of-tree tools, future livepatch paths) gets garbage. Latent correctness landmine + version-conditional ABI; detection value low but the wrapper should carry the 4th arg under a version guard. Grade B."
+    },
+    {
+      "grade": "B",
+      "id": "MP-9",
+      "title": "Deferred-hide race: if the delayed work beats do_init_module's rcu_assign_pointer, __remove_symbols_from_kallsyms writes into freed init memory and core_kallsyms stays intact",
+      "evidence": "module_hide_current_deferred (hide_module.c:94-98) schedules +200ms from nch_init (main.c:268), which runs INSIDE do_one_initcall — i.e. before do_init_module's tail: rcu_assign_pointer(mod->kallsyms, &mod->core_kallsyms) (kernel/module/main.c:2500) and the queued init free. Normally 200ms suffices, but async_synchronize_full (main.c:2492) or heavy load can delay the tail past the timer; then mod->kallsyms still points at the INIT-section copy, hide_module.c:62-64 zeroes freed/reused memory (UAF write) and core_kallsyms.symtab/strtab survive — leaving a complete symbol table (all hook function names+addresses) readable by anyone who obtains the struct module pointer offline (kcore dump, MP-4). /proc/kallsyms stays clean either way (list-based iteration never reaches us), so this is not a live-detection vector — it is a stability + offline-leak race. Fix: make the deferred work wait for module state MODULE_STATE_LIVE, or hide synchronously (MP-5). Grade B."
+    },
+    {
+      "grade": "B",
+      "id": "MP-10",
+      "title": "Blanked tracefs files are themselves a tamper tell; module can never be unloaded by name (functional anomaly, weak signal)",
+      "evidence": "(a) should_blank_tracefs() returns true unconditionally (clear_taint_dmesg.c:46-49) and hook_read:1187-1195 returns 0 (EOF) for enabled_functions/touched_functions/available_filter_functions(_addrs) on every read — a live system with ftrace enabled and BPF/kprobe users MUST have non-empty enabled_functions; an empty one is a documented rootkit indicator. (Overlap with ftrace-integrity critic; listed because the emptiness is what reveals that hook ops exist.) (b) hook_find_module (selfdefense.c:291-301) returns NULL for KBUILD_MODNAME while hidden, so delete_module(\"net_core_helper\") always gets -ENOENT — combined with the absence of any unhide path in hide_module.c (only hide exists; hider_state.saved_list_pos at hide_module.h:11 is write-only), `rmmod net_core_helper` reports 'not loaded' forever. To an operator this looks consistent, but an EDR that saw the load event (MP-5) and then cannot remove the module has a strong indicator. Grade B."
+    },
+    {
+      "grade": "A",
+      "id": "MP-A",
+      "title": "Vectors verified clean (invisible in steady state)",
+      "evidence": "/proc/modules+lsmod+modinfo: list unlink (hide_module.c:35-43) — m_show walks the list, never reaches us. /sys/module/<name>: kobject_del (hide_module.c:22) removes the kernfs dir; getdents of /sys/module clean. Module kallsyms live: mod->kallsyms num_symtab/symtab/strtab/typetab zeroed (hide_module.c:62-66) AND list-based iteration unreachable; module_kallsyms_on_each_symbol/module_kallsyms_lookup_name iterate the list — off it. kallsyms_on_each_symbol: module symbols never live in core kallsyms; nch_init/nch_exit name-prefix filter (selfdefense.c:230-232) covers the freed init/exit corner. __module_address (selfdefense.c:244-250) + module_address_lookup (mem_hide.c:31-40) both return NULL for nch_self range — covers kprobes list symbol resolution, ORC unwinder lookup, sprint_symbol, /proc/timer_list. livepatch lists: klp walks the modules list; off it; we are not a patch module. Module refcounts: percpu mod->refcnt, not enumerable without a struct module pointer. Per-CPU module data: no DEFINE_PER_CPU in module code (grep: docs only); mod->percpu empty. /proc/vmallocinfo: root-only (0400) and start-address lines in nch_self range are suppressed (clear_taint_dmesg.c:928-940) — covers all mem[] sub-allocations since sd_init_self_range spans every section (selfdefense.c:44-60). notes_attrs not cleared (hide_module.c:47 clears sect_attrs only) but has no read path after kobject_del. find_module/delete_module consistency: ENOENT matches an absent module. LiME on 6.8: pages zeroed via copy_mc kprobe + mod_tree removed = clean; on <6.4 the mod_tree gap (MP-1) dominates. copy_from_kernel_nofault snapshot-serving (selfdefense.c:188-215) defeats in-kernel prologue hashing of hooked functions."
+    }
+  ],
+  "top_fixes_ranked": [
+    {
+      "fix": "MP-1: change the mod_tree gate from LINUX_VERSION_CODE to CONFIG_MODULES_TREE_LOOKUP — the pre-6.4 erase branch already exists at mod_tree_hide.c:71-82 and is dead code today",
+      "impact": "Closes the marquee Volatility/drgn detection on 4 of 5 supported kernels"
+    },
+    {
+      "fix": "MP-3: restrict the kallsyms/vmallocinfo line filter to the nch_self address-range branch (clear_taint_dmesg.c:928-940); stop substring-dropping real kernel symbols (tcp4_seq_show, hook, constprop, nch_)",
+      "impact": "Removes the System.map-diff fingerprint of the exact hooked set"
+    },
+    {
+      "fix": "MP-2: filter BPF_BTF_GET_NEXT_ID/GET_FD_BY_ID/GET_INFO in hook_bpf (currently passthrough, bpf_hook.c:913-916) and/or sysfs_remove_bin_file the module BTF attr at hide time",
+      "impact": "Closes bpftool btf list naming the module"
+    },
+    {
+      "fix": "MP-5/MP-9: hide synchronously at the end of nch_init instead of +200ms deferred (or wait for MODULE_STATE_LIVE in the work fn)",
+      "impact": "Eliminates the 200ms /proc/modules window, the ADD/REMOVE uevent pair, and the kallsyms UAF race"
+    },
+    {
+      "fix": "MP-6: drop the poison constants after list_del_init (keep hider_state.saved_list_pos), and rename/free mod->mkobj.kobj.name before kobject_del",
+      "impact": "Removes two offline YARA-able signatures from every memory dump"
+    }
+  ]
+}

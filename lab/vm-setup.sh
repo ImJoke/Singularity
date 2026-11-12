@@ -13,7 +13,7 @@
 #   bash vm-setup.sh status      # show all cells + ports
 #
 # Cells:
-#   1  Ubuntu 22.04  kernel 6.1   port 2400
+#   1  Debian 12    kernel 6.1   port 2400
 #   2  Ubuntu 24.04  kernel 6.8   port 2401
 #   3  Ubuntu 20.04  kernel 5.4   port 2402
 #   4  Debian 11     kernel 5.10  port 2403  (headers may 404 — see NOTES)
@@ -43,7 +43,7 @@ MEM=2048
 SMP=2
 
 # cell# : port : base image : distro
-CELLS="1:2400:ubuntu-22.04.qcow2:ubuntu
+CELLS="1:2400:base.qcow2:debian
        2:2401:ubuntu-24.04.qcow2:ubuntu
        3:2402:ubuntu-20.04.qcow2:ubuntu
        4:2403:debian-11.qcow2:debian

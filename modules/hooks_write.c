@@ -6,6 +6,10 @@
 
 char saved_ftrace_value[64] = "1\n";
 EXPORT_SYMBOL(saved_ftrace_value);
+/* v8.5 (critic F4): tracing_on and ftrace_enabled shared ONE saved
+ * buffer — write one, read the other got the wrong value. Split them. */
+char saved_tracing_on_value[64] = "1\n";
+EXPORT_SYMBOL(saved_tracing_on_value);
 
 bool ftrace_write_intercepted = false;
 EXPORT_SYMBOL(ftrace_write_intercepted);
@@ -552,9 +556,17 @@ static notrace asmlinkage ssize_t hooked_write_ftrace(const struct pt_regs *regs
         goto out;
     }
 
-    i = snprintf(saved_ftrace_value, sizeof(saved_ftrace_value), "%ld\n", parsed_value);
-    if (i >= sizeof(saved_ftrace_value))
-        saved_ftrace_value[sizeof(saved_ftrace_value) - 1] = '\0';
+    /* v8.5 (critic F4): pick the per-file buffer so a tracing_on write
+     * does not corrupt the ftrace_enabled readback. */
+    if (is_real_tracing_on(file)) {
+        i = snprintf(saved_tracing_on_value, sizeof(saved_tracing_on_value), "%ld\n", parsed_value);
+        if (i >= sizeof(saved_tracing_on_value))
+            saved_tracing_on_value[sizeof(saved_tracing_on_value) - 1] = '\0';
+    } else {
+        i = snprintf(saved_ftrace_value, sizeof(saved_ftrace_value), "%ld\n", parsed_value);
+        if (i >= sizeof(saved_ftrace_value))
+            saved_ftrace_value[sizeof(saved_ftrace_value) - 1] = '\0';
+    }
 
     ftrace_write_intercepted = true;
     file->f_pos += count;

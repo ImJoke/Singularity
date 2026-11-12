@@ -1,0 +1,13 @@
+# lab2 (6.8.0-147 Ubuntu 24.04) — 13-check battery, v8.4.x tree (785dc49)
+# FULLY-AUTOMATED via lab/vm-setup.sh: wait→build→battery one pipeline
+waiting ssh: up after ~50s
+waiting .lab-ready: ready after ~200s
+build: done after ~400s: rc=0
+C1 decode      PASS    C2 insmod      PASS
+C3 /proc/modules PASS   C4 /sys/module PASS
+C5 kallsyms     PASS    C6 readdir     PASS
+C7 stat         PASS    C9 kill-59     PASS
+C10 oops        PASS    C11 taint      PASS
+C12 tracing     PASS    C13 port       PASS
+C8 ICMP->PTY    PASS (SHELL_ROOT_OK)
+=== RESULTS: 13 pass, 0 fail === ALL_13_PASS

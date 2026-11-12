@@ -216,8 +216,18 @@ do_build() { # $1=N $2=tarball-on-vps
         sed -i "s/^C2_PORT ?= .*/C2_PORT ?= 8443/" /tmp/tk/config.mk
         sed -i "s|-DPORT=\$(C2_PORT) -DHIDDEN_PORT=\$(C2_PORT)|-DPORT=19999 -DHIDDEN_PORT=19999|" /tmp/tk/Makefile
         # exact headers for the running kernel; output kept for diagnosis
-        sudo -n apt-get install -yq linux-headers-$(uname -r) make > /tmp/apt.log 2>&1 \
-            || { echo "APT_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
+        # Debian 11 (bullseye) is EOL: security pool 404s for old kernels.
+        # Fallback: point sources at archive.debian.org and retry once.
+        if ! sudo -n apt-get install -yq linux-headers-$(uname -r) make > /tmp/apt.log 2>&1; then
+            echo "apt install failed — trying archive.debian.org fallback" >> /tmp/apt.log
+            echo "deb http://archive.debian.org/debian-security bullseye-security main" \
+                | sudo -n tee /etc/apt/sources.list.d/archive.list > /dev/null
+            sudo -n apt-get -o Acquire::Check-Valid-Until=false update >> /tmp/apt.log 2>&1
+            sudo -n apt-get install -yq --no-install-recommends \
+                -o Acquire::Check-Valid-Until=false \
+                linux-headers-$(uname -r) make >> /tmp/apt.log 2>&1 \
+                || { echo "APT_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
+        fi
         command -v make >/dev/null || { echo "FATAL: make missing after apt install"; exit 1; }
         rm -f /tmp/build.rc
         setsid bash -c "cd /tmp/tk && make release RELEASE_ALLOW_DEFAULT=1 > /tmp/build.log 2>&1; echo rc=\$? > /tmp/build.rc" </dev/null >/dev/null 2>&1 &

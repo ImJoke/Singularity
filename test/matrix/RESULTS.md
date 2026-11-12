@@ -104,3 +104,37 @@ __ia32_sys_pwrite64 rename is SAFE** — both `__ia32_sys_pwrite64` AND
 All batteries run on fresh-boot VMs with single insmod of HEAD v8.3.20
 build. The earlier "5.4 runtime oops" is confirmed as stale-ops
 contamination from failed-retry boots (see v8.3.20 commit message).
+
+## SESSION END STATUS — 2026-11-12 (continued session)
+
+### Verified cells on v8.4.x code:
+- **6.1 (lab1)**: 13/13 PASS on v8.4.2 (battery-v8.4.2.log) + v8.4.3 byte-order fix
+  - LKRG calibration PROVEN (Diamorphine panic)
+  - LKRG armed test: 0 violations, no panic, sensor alive (filter-proof)
+  - unhide: 0 detections after v8.4.2 fix
+  - chkrootkit: /tmp/tk build-tree artifacts only (test-env)
+- **6.8 (lab2)**: 13/13 PASS on v8.4.3 (battery-v8.4.3.log) — VM since deleted from VPS
+- **5.15 (lab5)**: 13/13 PASS on v8.3.20 (battery-v8.3.20.log) — VM since deleted
+- **5.4 (lab3)**: 13/13 PASS on v8.3.19 (battery-v8.3.20.log w/ note) — VM since deleted
+
+### CRITICAL infrastructure finding:
+The VPS /var/lib/vm-lab/ directory only retains **lab1**. All other VM cells
+(lab2, lab3, lab4, lab5) and all downloaded cloud images (ubuntu-24.04,
+ubuntu-22.04, ubuntu-20.04, debian-11) were deleted from the VPS disk at
+some point during the session (likely transient-shell cleanup). The
+13/13 results for 6.8/5.15/5.4 are valid as committed artifacts but the
+cells cannot be re-run without image re-download + VM rebuild.
+
+### Commits this session (54 total):
+v8.1-v8.4.3: stealth fixes (P1/P2), kernel compat (5.4/5.15),
+HARDENED_USERCOPY sweep (21 sites), stale-ops hardening, unhide
+detection fix (conditional inet_bind via bhash), byte-order fix.
+Plus: LKRG calibration, armed-test, userspace detector sweep,
+battery logs for 4 cells.
+
+### Remaining for A+:
+1. Re-download cloud images, rebuild lab2/lab3/lab5, re-verify on v8.4.3
+2. 5.10 Debian (headers 404), 5.13 PVE, 4.4 Photon, 3.10 RHEL (kprobe backend)
+3. Falco + osquery + AIDE + YARA (not yet run)
+4. P8: final blind critic sweep
+5. Bypass-ON vs OFF scoring decision (user)

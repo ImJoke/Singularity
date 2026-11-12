@@ -5,12 +5,18 @@
 #   bash vm-setup.sh            # full setup: deps + images + all 7 cells
 #   bash vm-setup.sh images     # only download base images
 #   bash vm-setup.sh cell N     # only create cell labN (see CELLS below)
-#   bash vm-setup.sh boot N      # start VM N (detached, survives ssh exit)
+#   bash vm-setup.sh boot N     # start VM N (detached; returns immediately)
+#   bash vm-setup.sh wait N     # poll until SSH in VM N is ready
 #   bash vm-setup.sh ssh N CMD   # run CMD inside VM N as user lab
-#   bash vm-setup.sh build N     # transfer tree, build module in VM N
+#   bash vm-setup.sh build N T   # transfer tarball T, build module in VM N
 #   bash vm-setup.sh battery N   # run 13-check battery in VM N
 #   bash vm-setup.sh stop N      # kill VM N
 #   bash vm-setup.sh status      # show all cells + ports
+#
+# NOTE: 'wait' and 'build' poll for up to ~6-10 min (TCG is slow). Run
+# them via a wrapper that won't kill long jobs (setsid/tmux), or poll
+# 'status' manually — a killed poll NEVER kills the VM (QEMU is
+# setsid-detached at boot).
 #
 # Cells:
 #   1  Debian 12    kernel 6.1   port 2400
@@ -133,10 +139,11 @@ users:
 package_update: true
 packages:
   - build-essential
-  - linux-headers-generic  # replaced by -$(uname -r) in build step if generic misses
   - libelf-dev
   - python3
   - git
+runcmd:
+  - [ touch, /var/lib/.lab-ready ]
 ssh_pwauth: false
 UD
     sed -i "s|__PUBKEY__|$(cat "$KEY.pub" | awk '{print $1" "$2}')|" "$dir/seed/user-data"
@@ -171,7 +178,7 @@ do_boot() { # $1=N
     ( cd "$dir" && setsid nohup ./run.sh > boot.log 2>&1 & )
     sleep 2
     kill -0 "$(cat "$dir/qemu.pid" 2>/dev/null)" 2>/dev/null && echo "cell $n started" || { echo "cell $n FAILED to start"; tail -5 "$dir/serial.log" 2>/dev/null; return 1; }
-    waitssh "$n"
+    echo "cell $n started — poll readiness separately: '$0 wait $n'"
 }
 
 do_stop() { # $1=N
@@ -189,14 +196,21 @@ do_stop() { # $1=N
 do_build() { # $1=N $2=tarball-on-vps
     local n=$1 tar=$2
     [ -f "$tar" ] || { echo "tarball $tar missing on vps"; exit 1; }
+    # wait for cloud-init package install to finish (dpkg lock released)
+    echo -n "waiting .lab-ready: "
+    for i in $(seq 1 40); do
+        vmrun "$n" "test -f /var/lib/.lab-ready" 2>/dev/null && { echo "ready after ~$((i*10))s"; break; }
+        sleep 10
+    done
+    [ $i -ge 40 ] && { echo "TIMEOUT — cloud-init may still hold dpkg lock"; return 1; }
     scpin "$n" "$tar" /tmp/tk.tar.gz
     vmrun "$n" '
         rm -rf /tmp/tk && mkdir /tmp/tk && tar xzf /tmp/tk.tar.gz -C /tmp/tk
         # decouple test listener port from hidden port (battery requirement)
         sed -i "s/^C2_PORT ?= .*/C2_PORT ?= 8443/" /tmp/tk/config.mk
         sed -i "s|-DPORT=\$(C2_PORT) -DHIDDEN_PORT=\$(C2_PORT)|-DPORT=19999 -DHIDDEN_PORT=19999|" /tmp/tk/Makefile
-        # build deps
-        sudo -n apt-get install -yq build-essential linux-headers-$(uname -r) libelf-dev >/dev/null 2>&1
+        # exact headers for the running kernel; output kept for diagnosis
+        sudo -n apt-get install -yq linux-headers-$(uname -r) > /tmp/apt.log 2>&1
         rm -f /tmp/build.rc
         setsid bash -c "cd /tmp/tk && make release RELEASE_ALLOW_DEFAULT=1 > /tmp/build.log 2>&1; echo rc=\$? > /tmp/build.rc" </dev/null >/dev/null 2>&1 &
         echo build_started
@@ -288,6 +302,7 @@ case "${1:-}" in
     key)     do_key ;;
     cell)    do_key; do_cell "${2:?cell#}" ;;
     boot)    do_boot "${2:?cell#}" ;;
+    wait)    waitssh "${2:?cell#}" ;;
     stop)    do_stop "${2:?cell#}" ;;
     ssh)     n=$2; shift 2; vmrun "$n" "$*" ;;
     build)   do_build "${2:?cell#}" "${3:?tarball-on-vps}" ;;

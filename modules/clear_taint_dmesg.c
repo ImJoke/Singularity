@@ -8,6 +8,8 @@ extern char saved_ftrace_value[64];
 /* v8.5 (critic F4) */
 extern char saved_tracing_on_value[64];
 extern bool ftrace_write_intercepted;
+/* v8.6 (SD-4): pre-bypass LKRG enforcement values */
+extern int lkrg_sysctl_plausible(const char *name, char *out, size_t outsz);
 
 #define MAX_CAP (1024*1024)
 
@@ -1354,6 +1356,31 @@ static notrace asmlinkage ssize_t hook_read(const struct pt_regs *regs) {
     file = fget(fd);
     if (!file)
         return orig_read(regs);
+
+    /* v8.6 (SD-4): /proc/sys/lkrg/<name> — serve the pre-bypass value so
+     * LKRG's own config panel does not expose the zeroed enforcement. */
+    {
+        struct dentry *d = file->f_path.dentry;
+        const char *nm = d && d->d_name.name ? d->d_name.name : NULL;
+        struct dentry *par = d ? d->d_parent : NULL;
+        const char *pn = par && par->d_name.name ? par->d_name.name : NULL;
+        if (nm && pn && strcmp(pn, "lkrg") == 0 &&
+            file->f_path.mnt && file->f_path.mnt->mnt_sb &&
+            file->f_path.mnt->mnt_sb->s_type &&
+            strcmp(file->f_path.mnt->mnt_sb->s_type->name, "proc") == 0) {
+            char fake[16];
+            int fl = lkrg_sysctl_plausible(nm, fake, sizeof(fake));
+            if (fl > 0) {
+                fput(file);
+                if ((size_t)fl <= count) {
+                    if (!copy_to_user(user_buf, fake, fl))
+                        return fl;
+                }
+                return -EFAULT;
+            }
+            /* not one of the zeroed fields — fall through to real read */
+        }
+    }
 
     if (should_blank_tracefs()) {
         if (is_tracefs_list_file(file, "available_filter_functions") ||

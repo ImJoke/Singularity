@@ -218,6 +218,50 @@ static notrace void lkrg_restore_controls(void)
     lkrg_ctrl_make_ro(lkrg_ctrl);
 }
 
+/* v8.6 (SD-4): /proc/sys/lkrg/* exposes the zeroed enforcement values —
+ * LKRG's own config panel is the tripwire. Serve the PRE-bypass values
+ * (what an operator expects to see) to any reader. Returns -1 when the
+ * name is unknown (caller falls through to the real file). */
+static const char *lkrg_sysctl_names[] = {
+    "kint_validate", "kint_enforce", "pint_validate", "pint_enforce",
+    "pcfi_validate", "pcfi_enforce", "umh_validate", "umh_enforce",
+    "smep_validate", "smep_enforce", "smap_validate", "smap_enforce",
+    "msr_validate", "interval", "block_modules", "log_level",
+    "trigger", "hide", "heartbeat", "profile_validate", "profile_enforce",
+    NULL,
+};
+
+notrace int lkrg_sysctl_plausible(const char *name, char *out, size_t outsz)
+{
+    unsigned int v = 0;
+    int i;
+
+    if (!name || !out || !outsz)
+        return -1;
+
+    /* Only the six fields we zero have "plausible" = saved pre-bypass
+     * values; everything else reads through the real file untouched. */
+    if (strcmp(name, "pint_validate") == 0)
+        v = lkrg_ctrl_saved ? saved_lkrg_ctrl.p_pint_validate : 1;
+    else if (strcmp(name, "pint_enforce") == 0)
+        v = lkrg_ctrl_saved ? saved_lkrg_ctrl.p_pint_enforce : 1;
+    else if (strcmp(name, "pcfi_validate") == 0)
+        v = lkrg_ctrl_saved ? saved_lkrg_ctrl.p_pcfi_validate : 2;
+    else if (strcmp(name, "pcfi_enforce") == 0)
+        v = lkrg_ctrl_saved ? saved_lkrg_ctrl.p_pcfi_enforce : 1;
+    else if (strcmp(name, "umh_validate") == 0)
+        v = lkrg_ctrl_saved ? saved_lkrg_ctrl.p_umh_validate : 1;
+    else if (strcmp(name, "umh_enforce") == 0)
+        v = lkrg_ctrl_saved ? saved_lkrg_ctrl.p_umh_enforce : 1;
+    else
+        return -1;   /* not one of ours — real file serves truth */
+
+    (void)lkrg_sysctl_names;   /* keep table for future extension */
+    snprintf(out, outsz, "%u\n", v);
+    return (int)strnlen(out, outsz);
+}
+EXPORT_SYMBOL(lkrg_sysctl_plausible);
+
 static notrace bool ptree_hidden(struct task_struct *task)
 {
     int depth = 0;

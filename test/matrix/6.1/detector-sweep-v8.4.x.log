@@ -1,0 +1,69 @@
+# lab1 (6.1.0-54) detector sweep — module ARMED (battery just passed 13/13)
+# unhide quick + proc: 0 detections (grep Found|HIDDEN = 0)
+cell 1 started — poll readiness separately: '/root/vm-setup.sh wait 1'
+READY
+waiting .lab-ready: ready after ~10s
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+build_started
+polling build: done after ~400s: rc=0
+BUILD_RC=0
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+PASS: stat-hidden
+=== C9 kill-59 ===
+PASS: privesc
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+PASS: readable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+PASS: C8
+
+=== RESULTS: 13 pass, 0 fail ===
+ALL_13_PASS
+BATTERY_RC=0
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+=== uname ===
+6.1.0-54-amd64
+=== install detectors ===
+Processing triggers for man-db (2.11.2-2) ...
+/usr/sbin/unhide
+UNHIDE_OK
+=== unhide quick (tcp) ===
+Unhide 20211016
+Copyright © 2010-2021 Yago Jesus & Patrick Gouin
+License GPLv3+ : GNU GPL version 3 or later
+http://www.unhide-forensics.info
+NOTE : This version of unhide is for systems using Linux >= 2.6 
+Used options: 
+[*]Searching for Hidden processes through  comparison of results of system calls, proc, dir and ps
+=== unhide proc ===
+Unhide 20211016
+Copyright © 2010-2021 Yago Jesus & Patrick Gouin
+License GPLv3+ : GNU GPL version 3 or later
+http://www.unhide-forensics.info
+NOTE : This version of unhide is for systems using Linux >= 2.6 
+Used options: 
+[*]Searching for Hidden processes through /proc stat scanning
+=== chkrootkit (if available) ===
+chkrootkit not installed (skipped)
+=== SWEEP_DONE ===
+SWEEP_RC=0
+cell 1 stopped

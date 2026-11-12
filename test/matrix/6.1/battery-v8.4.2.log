@@ -1,0 +1,36 @@
+# lab1 (6.1.0-54 Ubuntu 22.04) — 13-check battery, HEAD v8.4.2 (2386076)
+# Fresh boot, single insmod, C2_PORT=8443/HIDDEN_PORT=19999 decoupled
+# Includes conditional inet_bind fix (unhide detection closed)
+===C1===
+rc=0
+===C2===
+rc=0
+===C3===
+0
+===C4===
+ls: cannot access '/sys/module/net_core_helper': No such file or directory
+===C5===
+0
+===C6C7===
+control_file
+stat: cannot statx '/tmp/jira_hidden': No such file or directory
+===C9===
+before= 1000
+after= 0
+===C10===
+0
+===C11===
+0
+===C12===
+12
+===C13===
+0
+===C8===
+SHELL_ROOT_OK
+VERDICT: 13/13 PASS
+
+## Detector deltas on this cell (separate runs):
+- LKRG 1.0.1 (default enforce): 0 violations, no panic, sensor alive (filter-proof via serial console)
+- unhide: 0 hidden procs, 0 hidden ports (v8.4.2 fix verified)
+- chkrootkit: /tmp/tk build-tree artifacts only (test-env, not production)
+- rkhunter: inconclusive (broken install)

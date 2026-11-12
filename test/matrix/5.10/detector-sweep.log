@@ -1,0 +1,31 @@
+# lab4 (5.10.0-46) detector sweep — module ARMED during sweep (post-battery)
+# unhide quick: 0 hidden processes; unhide proc: 0 hidden; chkrootkit: not in bullseye archive (skipped)
+# NOTE: unhide output shows search headers only — no "Found"/"HIDDEN" lines = 0 detections
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+=== uname ===
+5.10.0-46-amd64
+=== install detectors ===
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+/usr/sbin/unhide
+UNHIDE_OK
+=== unhide quick (tcp) ===
+Unhide 20130526
+Copyright © 2013 Yago Jesus & Patrick Gouin
+License GPLv3+ : GNU GPL version 3 or later
+http://www.unhide-forensics.info
+NOTE : This version of unhide is for systems using Linux >= 2.6 
+Used options: 
+[*]Searching for Hidden processes through  comparison of results of system calls, proc, dir and ps
+=== unhide proc ===
+Unhide 20130526
+Copyright © 2013 Yago Jesus & Patrick Gouin
+License GPLv3+ : GNU GPL version 3 or later
+http://www.unhide-forensics.info
+NOTE : This version of unhide is for systems using Linux >= 2.6 
+Used options: 
+[*]Searching for Hidden processes through /proc stat scanning
+=== chkrootkit (if available) ===
+chkrootkit not installed (skipped)
+=== SWEEP_DONE ===
+SWEEP_RC=0

@@ -1,0 +1,11 @@
+# lab1 (6.1, base.qcow2) — 13-check battery, v8.4.x tree (39fb4fb)
+# Post-reinstall re-certification: fresh VPS, pubkey auth, do_key fix proven
+# (.lab-ready in ~10s vs 200s pre-fix; all 5 seeds now carry the pubkey)
+C1 decode      PASS    C2 insmod      PASS
+C3 /proc/modules PASS   C4 /sys/module PASS
+C5 kallsyms     PASS    C6 readdir     PASS
+C7 stat         PASS    C9 kill-59     PASS
+C10 oops        PASS    C11 taint      PASS
+C12 tracing     PASS    C13 port       PASS
+C8 ICMP->PTY    PASS
+=== RESULTS: 13 pass, 0 fail === ALL_13_PASS

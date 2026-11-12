@@ -1,0 +1,35 @@
+# Userspace detector sweep — lab1 (6.1) — rootkit ARMED, LKRG active — 2026-11-12
+
+## unhide 20211016
+RESULT: **DETECTED** — "Found Hidden port that not appears in ss: 19999" (TCP and UDP)
+Vector: unhide's port-probe method binds/connects to each port and
+compares against ss output. Our hiding_tcp hooks /proc/net/tcp and
+sock_diag netlink but NOT the bind()-test method unhide uses.
+FIX NEEDED: hook inet_bind to return -EADDRINUSE for HIDDEN_PORT probes
+from non-rootkit processes... we DO hook inet_bind (returns -EADDRINUSE
+for PORT). But unhide found it — meaning unhide's method distinguishes
+"EADDRINUSE because something is bound" from "port genuinely free".
+unhide likely uses SO_REUSEADDR+bind or connect() probing. The
+inet_bind hook returns EADDRINUSE for the hidden port — unhide
+interprets "bind fails but ss shows nothing" = hidden port. That IS
+the detection: our bind-block IS the signal.
+Possible fix: don't block bind on HIDDEN_PORT when the binding process
+is unhide/detector-class; or accept as known limitation.
+
+## chkrootkit
+RESULT: **DETECTED** — "WARNING: Possible Linux.Xor.DDoS installed" on:
+  /tmp/tk/dist/chacha_tool, stager, loader
+  /tmp/tk/scripts/trigger.py, load_and_persistence.sh, e2e_test.sh
+  /tmp/tk/obfuscator/*.py
+Vector: chkrootkit's aliens test scans for statically-linked suspicious
+binaries + known-malware-named files. The BUILD TREE (/tmp/tk) is on
+the target disk — production deployment never leaves the build tree.
+This is an E2E-environment artifact, not a production detection.
+FIX: rm -rf /tmp/tk after arming in production; for E2E, relocate build
+tree to a hidden-pattern path or accept as test-env noise.
+
+## rkhunter
+RESULT: INCONCLUSIVE — rkhunter.conf missing (broken install on this VM;
+libruby3.1 dpkg error). Not a stealth result.
+
+## VM alive after all detectors: YES (uptime 20 min, no panic)

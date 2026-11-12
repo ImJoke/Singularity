@@ -142,17 +142,10 @@ static struct ftrace_ops kprobe_hook_ops = {
 static void notrace kprobe_ftrace_thunk(unsigned long ip,
                                         unsigned long parent_ip,
                                         struct ftrace_ops *ops,
-                                        struct ftrace_regs *fregs)
+                                        struct pt_regs *regs)
 {
-    if (!nch_self(parent_ip)) {
-#if LINUX_VERSION_CODE >= 394240
-        ftrace_regs_set_instruction_pointer(fregs,
-            (unsigned long)hook_register_kprobe);
-#else
-        struct pt_regs *__r = ftrace_get_regs(fregs);
-        __r->ip = (unsigned long)hook_register_kprobe;
-#endif
-    }
+    if (!nch_self(parent_ip))
+        nch_set_ip(regs, (unsigned long)hook_register_kprobe);
 }
 
 notrace int sd_bootstrap_kprobe_hook(void)
@@ -167,7 +160,7 @@ notrace int sd_bootstrap_kprobe_hook(void)
      * function while our hook is half-installed). */
     sd_protect_addr(addr);
 
-    kprobe_hook_ops.func = kprobe_ftrace_thunk;
+    kprobe_hook_ops.func = (ftrace_func_t)kprobe_ftrace_thunk;
 
     err = ftrace_set_filter_ip(&kprobe_hook_ops, addr, 0, 0);
     if (err)

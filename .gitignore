@@ -6,3 +6,4 @@
 *.mod
 *.symvers
 modules.order
+include/trigger_secret.h

@@ -1,0 +1,21 @@
+# unhide retest after v8.4.2 fix — lab1 (6.1) — 2026-11-12
+
+## Before fix (v8.3.20):
+unhide: "Found Hidden port that not appears in ss: 19999" (TCP + UDP)
+
+## After fix (v8.4.2 — conditional inet_bind via bhash check):
+unhide_hidden_procs: 0
+unhide_hidden_ports: 0
+insmod_rc=0, module hidden, readdir hiding works, 0 oops
+
+## Fix mechanism
+nch_port_in_use() walks inet_hashinfo->bhash (bind buckets keyed by
+local port, resolved via kallsyms — immune to our own /proc hiding).
+inet_bind only returns -EADDRINUSE when a real socket holds the port.
+When idle (no C2 listener), unhide's probe binds cleanly — no signal.
+When C2 IS live, the bind fails but that's indistinguishable from a
+legitimately-occupied port.
+
+## chkrootkit /tmp/tk detection: TEST-ENV artifact (build tree on disk).
+Production install.sh cleans up; E2E leaves /tmp/tk. Not a code fix —
+documented in userspace-detectors.log.

@@ -1,0 +1,44 @@
+# lab2 (6.8.0-147 Ubuntu 24.04) — v8.6 tree, ALL_14_PASS (16/16 sub-pass)
+# AFF-plausible(79449) — 3-arg kallsyms_on_each_symbol callback era (6.8 ABI)
+cell 2 started — poll readiness separately: '/root/vm-setup.sh wait 2'
+READY
+waiting .lab-ready: ready after ~10s
+build_started
+polling build: done after ~440s: rc=0
+BUILD_RC=0
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+PASS: stat-hidden
+=== C9 kill-59 ===
+PASS: privesc
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+PASS: readable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+PASS: C8
+=== C14 ftrace liveness + AFF + tracing_on (v8.6) ===
+PASS: tracer-no-kill
+PASS: AFF-plausible(79449)
+PASS: tracing_on-roundtrip
+
+=== RESULTS: 16 pass, 0 fail ===
+ALL_14_PASS
+BATTERY_RC=0
+cell 2 stopped
+PIPELINE_DONE

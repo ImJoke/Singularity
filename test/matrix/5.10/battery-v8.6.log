@@ -1,0 +1,47 @@
+# lab4 (5.10.0-46 Debian 11) — v8.6 tree, 14-check battery (16 sub-pass)
+# ALL_14_PASS: C1-C13 classic + C14 tracer-no-kill + AFF-plausible(87339) + tracing_on-roundtrip
+# Fixes proven live: F1 text_mutex, SD-1 kallsyms_on_each_symbol version-gated cache,
+# F4 tracing_on f_pos semantics, kmsg bounded retries (lockup), SD-7 real symbol names
+cell 4 started — poll readiness separately: '/root/vm-setup.sh wait 4'
+READY
+waiting .lab-ready: ready after ~10s
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+build_started
+polling build: done after ~280s: rc=0
+BUILD_RC=0
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+PASS: stat-hidden
+=== C9 kill-59 ===
+PASS: privesc
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+PASS: readable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+PASS: C8
+=== C14 ftrace liveness + AFF + tracing_on (v8.6) ===
+PASS: tracer-no-kill
+PASS: AFF-plausible(87339)
+PASS: tracing_on-roundtrip
+
+=== RESULTS: 16 pass, 0 fail ===
+ALL_14_PASS
+BATTERY_RC=0
+PIPELINE_DONE

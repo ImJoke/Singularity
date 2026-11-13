@@ -1,0 +1,69 @@
+{
+  "aspect": "SELFDEFENSE + LKRG INTERACTION",
+  "status": "FINAL — re-confirming the already-submitted terminal report (background job bg_219 result on kallsyms show_value gating in v6.8 kernel/kallsyms.c:788/866/921 was reviewed and changes no grade; it is independent of the SD-1 content/format oracle).",
+  "findings": [
+    {
+      "id": "SD-1",
+      "grade": "D",
+      "title": "AFF plausible cache verifiably wrong: _addrs variant lacks address column, hooked core functions missing, data/init/weak symbols present, no module symbols, pread64 direct-copy EFAULTs on vmalloc'd cache (5.4)",
+      "evidence": "clear_taint_dmesg.c:87-129 aff_collect appends bare names; _addrs served from same cache (1539-1540, 1731-1732, 1861-1862, 2108-2109, 2172-2173, 2254-2255, 2337-2338, 2420-2421) but real file prints '%lx ' per line (kernel/trace/ftrace.c v6.8 t_show FTRACE_ITER_ADDRS ~:3845); sd_is_hooked_symbol exact-match (clear_taint_dmesg.c:1184 via selfdefense.c:114-130, names from ftrace_helper.c:65) removes all ~161 hooked functions incl. __x64_sys_read/write/openat/do_syslog; kallsyms_on_each_symbol is vmlinux-only (kernel/kallsyms.c v6.8 ~:288-310) so cache holds data/bss/init/weak symbols a real dyn_ftrace listing never has and zero 'name [module]' lines; pread64 copies straight from aff_cache (1866-1878) without the kmalloc bounce that read() uses for kvmalloc-vmalloc (191-213) — two-syscall probe disagrees on 5.4."
+    },
+    {
+      "id": "SD-2",
+      "grade": "B",
+      "title": "text_mutex gate sound vs all ftrace verify paths; unrelated text_mutex holders (kprobes arm/disarm, jump_label, alternatives) open deterministic serve-REAL windows",
+      "evidence": "Verified: arch/x86/kernel/ftrace.c v6.8:40-63 brackets every ftrace_run_update_code caller (kernel/trace/ftrace.c:2913-2920 at 2934/3002/3112/8199) and ftrace_module_enable (6848); ftrace_verify_code reads at x86:91 inside bracket; addr_from_call (x86:509-527) touches never-snapshotted addresses. Residual: kernel/kprobes.c v6.8 holds text_mutex at 609/861 and arch/x86/kernel/alternative.c text_poke family — during those windows hook serves real patched bytes to any nofault reader (selfdefense.c:240-241); root EDR loops register_kprobe while hashing hooked prologues to sample deterministically."
+    },
+    {
+      "id": "SD-4",
+      "grade": "C",
+      "title": "LKRG sysctl fake consistent for non-zeroed fields but wired into x64 read() only; pread64/ia32/readv leak real zeros; write-then-read mismatch; behavioral canary catches it",
+      "evidence": "lkrg_bypass.c:234-262 fakes only the six zeroed fields, -1 for the rest (kint/smep/smap/msr/interval/heartbeat/trigger read real). Dispatch exists solely in hook_read x64 (clear_taint_dmesg.c:1501-1524, single 'pn'/'lkrg' site at 1508); hook_read_ia32 (1677+), pread64 (1845+), readv/preadv/preadv2 and ia32 twins have no lkrg block — pread on /proc/sys/lkrg/pint_validation returns '0'. Operator write lands in real ctrl page but read() returns saved value (245-255). All-zero early-return path (lkrg_bypass.c:182-185) leaves lkrg_ctrl_saved false → hardcoded defaults (pint=1, pcfi=2) may mismatch host config. Diamorphine canary (test/matrix/6.1/lkrg-armed-v8.6.log:17-20) proves sensor fires on clean host — panel showing enforce=1 while canary passes is a functional oracle."
+    },
+    {
+      "id": "SD-6",
+      "grade": "C",
+      "title": "min..max MOD_MEM span still swallows interleaved foreign modules on 6.4+/6.8; SD-7 real-name fix makes in-span fabrications provably wrong-address",
+      "evidence": "kernel/module/main.c v6.8:2230-2258 allocates each mod_mem_type separately (x86 module_alloc packs MODULES_VADDR..MODULES_END arena, arch/x86/kernel/module.c:68-86,44-57) — sections non-contiguous, foreign modules interleave. selfdefense.c:47-60 single envelope → hook_module_address (294-300) NULLs legit foreign modules; hook_kallsyms_lookup (313-358) now returns a REAL kernel symbol name (nearest snap, 348-351) at a mismatched address — kallsyms_lookup_name(returned_name) != queried addr, cross-checkable fabrication (worse than old 'kernel_helper' which collided with nothing). sd_module_phys_range (374-416) + walk filters (424-448, 457-482) punch a physical hole between two unrelated scattered vmalloc pages — multi-GB bogus gap in walk_system_ram_res/walk_iomem_res_desc."
+    },
+    {
+      "id": "SD-11",
+      "grade": "B",
+      "title": "One-time 64-byte snapshot TOCTOU: legitimate later in-place patching (static_call/jump_label/alternatives) in a hooked prologue → nofault serves stale, kcore/direct serve current; gate flips during patch",
+      "evidence": "selfdefense.c:101 one-time memcpy, no refresh path (callers only main.c:25-119 and ftrace_helper.c:65). Post-patch: nofault serves stale bytes while kcore vread (accepted SD-5) serves patched — double-read divergence at same address. During the patch text_mutex is held so the gate (240-241) serves real bytes, after completion flips back to stale — before/during/after sampling observes the flip. Requires address-level two-primitive diff, hence B."
+    },
+    {
+      "id": "SD-12",
+      "grade": "C",
+      "title": "sd_poison_iomem renames the ENTIRE containing 'System RAM' resource to 'Reserved' — unprivileged /proc/iomem baseline diff flags it",
+      "evidence": "selfdefense.c:491-514 rewrites r->name for the whole resource covering the module's first physical page; restored only at selfdefense_exit (516-523). /proc/iomem names are not value-gated (world-readable) — unprivileged grep vs baseline, or a 2GB box showing no large System RAM block, flags it; e820/firmware-memmap cross-check confirms; kdump/makedumpfile/crash keyed on 'System RAM' misclassify — operational artifact. Compounds SD-6's physical hole."
+    },
+    {
+      "id": "SD-14",
+      "grade": "B",
+      "title": "sd_protect_addr_named publishes nsnaps++ before filling the entry — lock-free sd_is_hooked_symbol can scan a torn slot",
+      "evidence": "selfdefense.c:95 `s = &snaps[nsnaps++];` increments before addr/name/bytes writes (96-101); sd_is_hooked_symbol (114-130) reads READ_ONCE(nsnaps) and strcmp-scans lock-free (v8.6 perf change, comment 121-124). Racing reader sees torn name (BSS zero tail enables prefix matches → false-positive kallsyms/AFF line drops) and sd_find_snap (133-142) can serve half-initialized bytes. Window ~ns per hook, appends stop after init — single content gap vs System.map during load. Fix is fill-then-publish."
+    },
+    {
+      "id": "SD-15",
+      "grade": "B",
+      "title": "UMH bypass leaks permanently-hidden pids: every bypassed call_usermodehelper exec adds current->pid to hidden/child lists, never removed",
+      "evidence": "lkrg_bypass.c:406-409 and 424-426 add_hidden_pid/add_child_pid on the short-lived UMH kernel thread; disable_umh_bypass (562-566) only decrements; no unhide API used anywhere in the file. Pid recycles to an innocent process that is then hidden from getdents/proc — accumulating pid-visibility inconsistency (process-count vs listing mismatch) per bypassed UMH exec, exactly what EDR process-visibility heuristics flag."
+    }
+  ],
+  "solid_aspects": [
+    "text_mutex discrimination complete against ftrace's OWN verify path on >=5.8 (all ftrace_run_update_code callers + ftrace_module_enable bracketed; ftrace_verify_code reads inside bracket; non-bracketed nofault readers touch never-snapshotted addresses) — ftrace_bug/ftrace_kill self-DoS class genuinely closed.",
+    "sd_is_hooked_symbol exact-match + per-hook named snapshots ends substring false-positive deletions — /proc/kallsyms matches System.map except deliberately-removed hooked names (that removal is SD-1's oracle, but legit-symbol corruption is gone).",
+    "LKRG sysctl fake correctly scoped to the six zeroed fields with saved pre-bypass values; all other /proc/sys/lkrg/* read through the real file — panel internally consistent with the actual modification set (holes are path-coverage, not value inconsistency).",
+    "Full MOD_MEM section coverage in sd_init_self_range/sd_module_phys_range/sd_init_mod_pages (selfdefense.c:45-65, 383-399, 536-552) — no TEXT-only fallthrough on 6.4+.",
+    "Snapshot-before-patch ordering correct (ftrace_helper.c:59-65 before register_ftrace_function; bootstrap snapshot selfdefense.c:194 precedes its own patch) — no install-time stale-read window.",
+    "enabled_functions/touched_functions remaining blank (clear_taint_dmesg.c:1547-1550) is plausible — legitimately 0-byte on an idle clean kernel with no active tracer; not an oracle (corrects prior critic claim for these two files)."
+  ],
+  "highest_priority": [
+    "SD-1 (D): give _addrs an address column, stop dropping hooked core functions from the cache, add the vmalloc bounce to pread64 — all one-command checks",
+    "SD-6 (C): per-section ranges instead of min..max envelope — SD-7 real-name fix made in-span fabrications provably wrong-address",
+    "SD-4 (C): extend lkrg fake-read dispatch to pread64/readv/ia32 (same pattern as AFF cache); reconcile write path",
+    "SD-12 (C): split the containing System RAM resource instead of renaming the whole block",
+    "SD-14 (B): fill snap entry before publishing nsnaps (one-line ordering fix)"
+  ]
+}

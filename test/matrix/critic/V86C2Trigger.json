@@ -1,0 +1,142 @@
+{
+  "aspect": "C2/ICMP TRIGGER — v8.6 post-fix re-sweep",
+  "verdict": "v8.6 wire-side fixes are real but partial: seq is windowed (no longer a constant) yet the band is static and the sender's time-derived ladder is predictable; the echo-reply leak, conntrack-count oracle, TC/XDP+non-mmap AF_PACKET gap, 5.4 inotify window, and hidden-PID accumulation are all UNTOUCHED by v8.6 and remain the strongest on-wire/on-host detection lanes. Offline, the single-byte-XOR obfuscation (magic+secret) still yields full retroactive trigger decryption in seconds.",
+  "findings": [
+    {
+      "id": "T2R",
+      "topic": "Windowed seq still fingerprintable after one capture",
+      "grade": "C",
+      "finding": "icmp.c:245-246 accepts seq in [ICMP_MAGIC_SEQ, MAGIC_SEQ+256); trigger.py:117 sends base+(int(time.time())%256). The band is STATIC FOREVER per build — after one capture (or .ko analysis; precheck Makefile:104-112 only blocks the DEFAULT 1337, any custom base ships silently) the NIDS rule 'seq in [base,base+256) && 40-72B high-entropy payload from one source' is permanent. Worse, seq is time-derived, not random: consecutive packets ~1s apart differ by exactly +1 (mod 256), leaking the sender's wall clock and giving a verifiable ladder real ping (seq<100, from 0) never produces. A base-agnostic rule (seq>1024, small band, entropy payload) catches it without knowing the base. Improved from D but not B.",
+      "cites": [
+        "singularity/modules/icmp.c:245-246",
+        "singularity/scripts/trigger.py:117",
+        "singularity/Makefile:104-112"
+      ]
+    },
+    {
+      "id": "T7R",
+      "topic": "Echo-reply leak — target confirms trigger receipt",
+      "grade": "C",
+      "finding": "UNADDRESSED in v8.6. Every path of hook_icmp_rcv falls through to `return orig_icmp_rcv(skb)` (icmp.c:294-295), so the kernel still generates a normal echo REPLY carrying the magic-band seq and the full nonce+ct payload back to the C2 host. No reply suppression/mangle anywhere (grep ECHOREPLY/icmp_reply: no matches). A NIDS sees a request+reply pair: the target actively acknowledges the trigger, doubling wire exposure of the seq-band signature. Needs the T2R rule first, then deterministic — grade C.",
+      "cites": [
+        "singularity/modules/icmp.c:294-295",
+        "singularity/modules/icmp.c:298-302 (hooks table — no reply path)"
+      ]
+    },
+    {
+      "id": "T8R",
+      "topic": "Timing/identifier entropy — improved, residuals remain",
+      "grade": "B",
+      "finding": "v8.6 fixes verified: id now uniform random (trigger.py:116 random.randint(1,0xffff), was time-derived) and inter-packet interval jittered 0.8-1.4x (trigger.py:125). Residuals: (a) burst count still fixed 3 by default (trigger.py:175) — '3 echo requests within ~3-5s from one external source, each high-entropy' is still a shape; (b) the T2R time-ladder (+1/sec) survives the jitter; (c) payload is 40-72B of pure uniform random (trigger.py:73-74) vs real ping's structured 8B-ts+counter+0x08 fill — entropy clustering still isolates the class. Jointly a flow signature; individually weak — B.",
+      "cites": [
+        "singularity/scripts/trigger.py:116,125,175,73-74"
+      ]
+    },
+    {
+      "id": "T10R",
+      "topic": "Conntrack count oracle — unchanged, plus ICMP-entry bump",
+      "grade": "C",
+      "finding": "UNADDRESSED. grep nf_conntrack_count across modules/: no matches. ctnetlink dump scrubbed (hiding_tcp.c:604) and /proc/net/nf_conntrack table filtered, but /proc/sys/net/netfilter/nf_conntrack_count is a global counter that is never reconciled: during any live C2 session `count` exceeds `conntrack -L | wc -l` — direct tamper oracle. NEW detail: each ICMP echo request also creates a conntrack entry (src=C2 IP, ~30s TTL), so even a FAILED/ignored trigger bumps the count by one with zero visible table entry — a 'trigger fired' oracle independent of shell success. The trigger's src IS the C2 IP (icmp.c:236-239), so the scrub hides the entry but not the count.",
+      "cites": [
+        "singularity/modules/hiding_tcp.c:598-608",
+        "singularity/modules/icmp.c:236-239",
+        "(absence: no nf_conntrack_count hook in modules/)"
+      ]
+    },
+    {
+      "id": "T9R",
+      "topic": "TC/XDP eBPF gap + non-mmap AF_PACKET gap + counter reconciliation",
+      "grade": "C",
+      "finding": "UNADDRESSED, three lanes: (a) tpacket_rcv hook (hiding_tcp.c:603) only covers TPACKET/mmap taps — plain packet_rcv (non-mmap AF_PACKET, e.g. python socket(AF_INET,SOCK_RAW,IPPROTO_ICMP) — exactly what trigger.py itself uses) is NOT in the hooks table (hiding_tcp.c:598-608) and sees trigger + C2 flow; (b) TC/XDP eBPF: all bpf suppression hooks gate on is_child_of_hidden_process(current) (bpf_hook.c:885-891,912-918) — false in softirq, so an EDR's TC-ingress program and its ringbuf events pass; XDP runs at driver/netdev level (often hardware-offloaded) before any hooked kernel path — structurally unreachable by this rootkit; (c) no /proc/net/dev or dev_get_stats hook exists (grep: no matches) — interface byte/packet counters include the hidden traffic while AF_PACKET taps show none: the classic discrepancy oracle.",
+      "cites": [
+        "singularity/modules/hiding_tcp.c:598-608",
+        "singularity/modules/bpf_hook.c:885-891,912-918",
+        "(absence: no net-dev stats hook)"
+      ]
+    },
+    {
+      "id": "T11R",
+      "topic": "tmpfs loader window on 5.4 cell — inotify/fanotify fire",
+      "grade": "D",
+      "finding": "UNADDRESSED (documented accepted limitation, but 5.4 is a supported cell so it stays a real detection). icmp.c:174-193 writes /dev/shm/.cache_ld (ELF, 0755), execs via UMH_NO_WAIT, unlinks after msleep(500+rand(2000)) — a 0.5-2.5s window. hiding_notify is COMPILED OUT below 5.9 (hiding_notify.c:2-4; hiding_notify.h:10-13 admits events fire on 3.10/4.4/5.4). On 5.4, `inotifywait -m /dev/shm` sees IN_CREATE+IN_MODIFY+IN_CLOSE_WRITE+IN_DELETE for an ELF named .cache_ld — 'execution from tmpfs' is a standard EDR/Sigma baseline. Also: the icmp.c:189-190 comment claims 'the child unlinks itself once its image is mapped' — FALSE, grep unlink in loader/loader.c: no matches; only the kernel-side unlink exists (icmp.c:193). Behavior OK, comment misleading.",
+      "cites": [
+        "singularity/modules/icmp.c:174-193",
+        "singularity/modules/hiding_notify.c:2-4",
+        "singularity/include/hiding_notify.h:10-13",
+        "singularity/loader/loader.c (no unlink)"
+      ]
+    },
+    {
+      "id": "T15R",
+      "topic": "Hidden-PID accumulation → PID-reuse false hiding + silent cap drop",
+      "grade": "C",
+      "finding": "UNADDRESSED, worse than previously graded. add_hidden_pid appends with no eviction and SILENTLY DROPS new entries once hidden_count==MAX_HIDDEN_PIDS=128 (hidden_pids.c:192-195, hidden_pids.h:4) — after 128 entries (2 per become_root use, kworker pid+tgid per trigger, lkrg_bypass.c:407-408/425 per UMH exec, reset_tainted.c:43) hiding silently stops working for new PIDs. The sched_fork tracepoint (trace.c:10-17) adds child pids for EVERY fork of a hidden process — a revshell bash running commands fills child_pids (cap 16384, hidden_pids.h:5) with dead PIDs. is_child_pid (hidden_pids.c:140-158) and is_hidden_pid (:205-223) match pid ONLY — start_times are recorded (:134,:194) but never validated — so a recycled PID silently hides an unrelated innocent process from getdents/audit/eBPF: unhide-style probe territory (spawn PIDs, watch which vanish) plus false-hiding collateral. No removal API exists (grep remove/del/clear: no matches).",
+      "cites": [
+        "singularity/modules/hidden_pids.c:140-158,192-195,205-223",
+        "singularity/include/hidden_pids.h:4-5",
+        "singularity/modules/trace.c:10-17",
+        "singularity/modules/icmp.c:204-205"
+      ]
+    },
+    {
+      "id": "T12R",
+      "topic": "Loader blob plaintext in .ko + bracket-comm masquerade",
+      "grade": "C",
+      "finding": "loader_blob.h:1 embeds the loader ELF verbatim (0x7f 0x45 0x4c 0x46, no encryption); verified strings in dist/loader: '[kworker/0:1]', '127.0.0.1' (C2 IP), '/bin/bash', '--noprofile' — all present in the .ko's .rodata via the blob, plus YOUR_SRV_IP baked as a plaintext string (Makefile:83-84). This undermines the v8.5 XOR work on magic/secret: `strings` on the .ko still yields the C2 IP and kworker masquerade name. On-host, no capture needed: the exec'd loader is a USERSPACE process with comm '[kworker/0:1]' (icmp.c:20, PROC_NAME) — real kworkers have no mm/exe and empty /proc/<pid>/maps; a userspace process with a bracketed kworker comm that HAS an exe is the textbook masquerade tell (Elastic/Sigma masquerade rules) — a 1-line procfs sweep finds it for the whole session.",
+      "cites": [
+        "singularity/include/loader_blob.h:1",
+        "singularity/Makefile:83-84",
+        "singularity/modules/icmp.c:20",
+        "singularity/dist/loader (strings verified)"
+      ]
+    },
+    {
+      "id": "T3R",
+      "topic": "v8.5/8.6 magic+secret obfuscation: strings-proof only, brute-force trivial",
+      "grade": "D",
+      "finding": "The anti-fold fix is real (icmp.c:266-270: static volatile const magic_enc[] forces runtime XOR decode — GCC can no longer fold to plaintext .rodata), and `strings` no longer hits 'SINGTRIG'. But the obfuscation is single-byte XOR with key 0x5A hardcoded as an immediate at icmp.c:270 and reused for the secret (Makefile:73,76,88; decoded icmp.c:309). A 255-iteration brute (or reading the key straight from the Makefile) recovers magic+secret in seconds → retroactive decryption of ALL captured trigger traffic, forgery, and a decrypting NIDS rule. Offline .ko analysis lane; the wire stays opaque (T1 grade A holds), but the EDR threat model includes the artifact.",
+      "cites": [
+        "singularity/modules/icmp.c:266-270,309",
+        "singularity/Makefile:73-89"
+      ]
+    },
+    {
+      "id": "T13R",
+      "topic": "Fake TLS record on C2 connection",
+      "grade": "C",
+      "finding": "UNADDRESSED. loader.c:149-160 sends 16 03 01 00 18 + 24 random bytes then switches to raw PTY. A valid ClientHello's first handshake byte is 0x01 — random bytes don't parse, so Zeek/Suricata TLS analyzers log a malformed/failed handshake; subsequent shell bytes parse as arbitrary TLS record types ('garbage after ClientHello'); no real ClientHello → no JA3/JA4 → 'port-443 flow with no TLS fingerprint' is itself an EDR signal. Any TLS-inspecting NIDS flags the C2 flow.",
+      "cites": [
+        "singularity/loader/loader.c:144-160"
+      ]
+    },
+    {
+      "id": "T14R",
+      "topic": "Single-fire guard — mostly sound, residual duplicate-spawn",
+      "grade": "B",
+      "finding": "trigger_inflight is held through the full spawn including the 0.5-2.5s msleep+unlink (released only at icmp.c:213), kmalloc-failure path resets (icmp.c:286-288), no /proc exposure. With default burst (3 @ ~1s jittered) it collapses correctly. Residual: interval is user-selectable up to 10s (trigger.py:207-209) — a second trigger >2.5s after the first spawns a duplicate C2 session and O_TRUNCs .cache_ld under the first exec (icmp.c:174). Reliability more than detection. (Related: the icmp.c:189-190 'child unlinks itself' comment is false — see T11R.)",
+      "cites": [
+        "singularity/modules/icmp.c:213,286-288",
+        "singularity/scripts/trigger.py:207-209"
+      ]
+    },
+    {
+      "id": "T16R",
+      "topic": "Source-IP gate + cleartext C2 IP in .ko",
+      "grade": "B",
+      "finding": "Trigger gated on saddr == YOUR_SRV_IP (icmp.c:236-239) — sound anti-spoofing, and the ±30s anti-replay window (icmp.c:279) is correct. But YOUR_SRV_IP is baked as a plaintext string (Makefile:83-84) and is simultaneously the reverse-shell destination and the conntrack/tpacket hide key (hiding_tcp.c:27,36) — one .ko compromise (or T12R strings hit) reveals the single infrastructure IP for every function; an EDR can then watch that source for any protocol. Anti-replay on its own: A.",
+      "cites": [
+        "singularity/modules/icmp.c:236-239,279",
+        "singularity/Makefile:83-84",
+        "singularity/modules/hiding_tcp.c:27,36"
+      ]
+    }
+  ],
+  "top_compromise_chain": "On-wire (no artifact needed): T2R seq-band rule (one capture to pin) → T7R reply pair confirms target is live implant → T9R TC/XDP or non-mmap raw socket observes the trigger despite AF_PACKET-mmap suppression, and /proc/net/dev counters vs tap discrepancy proves tampering. On-host: T15R unhide-style PID probe or bracket-comm sweep (T12R) needs zero captures. Offline: T3R 10-second XOR brute of magic+secret → retroactive decryption of every trigger ever sent plus forgery; T12R loader blob strings give the C2 IP directly. The v8.6 fixes closed the constant-seq and id/time tells (D→C, C→B) but left every structural lane (reply passthrough, count oracles, XDP, 5.4 notify gap, PID accumulation) untouched.",
+  "grades_summary": {
+    "A": 0,
+    "B": 3,
+    "C": 7,
+    "D": 2,
+    "F": 0
+  }
+}

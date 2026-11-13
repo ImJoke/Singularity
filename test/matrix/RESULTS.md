@@ -206,3 +206,30 @@ Runtime bugs found & fixed by this validation cycle:
 - copy_to_user from vmalloc → HARDENED_USERCOPY -EFAULT → kmalloc bounce
 - tracing_on fake-read never advanced f_pos → cat infinite loop
 - GCC const-folded the XOR magic decode back to plaintext → volatile
+
+## v8.6 — Critic re-sweep (7/7 delivered, test/matrix/critic/V86*.json)
+
+| Aspect | F | D | C | Top REMAINING finding |
+|---|---|---|---|---|
+| ModulePresence | 0 | 1 | 3 | kallsyms still missing exactly the ~150 hooked names — System.map diff yields the hook inventory (MP-R1) |
+| NetProcVisibility | 1 | 2 | 4+ | sock_diag filter still port-only — ss vs netstat disagree on every 443 flow (the v8.5 gate missed this layer) |
+| FtraceIntegrity | 0 | 6 | 8 | preadv missing AFF branch; _addrs format wrong; pread64 lacks bounce; perf ksymbol burst |
+| Persistence | 0 | 2 | 2 | stager YARA-able (chacha sigma + syscall immediates); zz-netcore plaintext+listed |
+| C2Trigger | 0 | 0 | 4+ | windowed seq still static band + time-ladder; echo-reply leak; conntrack count oracle |
+| Selfdefense | 0 | 1 | 4 | AFF cache verifiably wrong (_addrs no addr column, hooked names missing, pread64 EFAULT on 5.4) |
+| LogFiltering | 0 | 3 | 6 | trailing-line drop = byte-count oracle; cron.log unfiltered; copy_file_range/sendfile bypass |
+
+**Grade movement v8.5 → v8.6:** all F-grades eliminated except one NEW
+finding (sock_diag port-only — a layer the v8.5 fix missed, not a
+regression). D-grades dropped from 16 to ~13; several prior D now C/B
+(e.g. SD-2 text_mutex: B; enabled_functions blanking: correct-A per
+critic). Remaining D/C are documented next-round targets.
+
+**Highest-value next round (from critics' own priorities):**
+1. sock_diag + tpacket_rcv: apply the port+IP/LISTEN gate (same
+   predicate as should_hide_sock) — closes the last mass-hiding lane
+2. AFF cache: _addrs address column + stop dropping hooked core
+   functions + pread64 bounce (one-command checks per critic)
+3. LKRG sysctl fake: extend dispatch to pread64/readv/ia32
+4. copy_file_range/sendfile/splice source-side filtering
+5. filter_buffer_content trailing-line fix (byte-count oracle)

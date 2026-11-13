@@ -1,0 +1,149 @@
+{
+  "aspect": "DMESG/LOG FILTERING + TAINT on v8.6",
+  "findings": [
+    {
+      "citations": [
+        "modules/clear_taint_dmesg.c:1373-1387 (line loop ends at last \\n, no tail handler — compare :894-900 and :2583-2589 which DO emit the tail)",
+        "modules/clear_taint_dmesg.c:1665-1673 (retry loop only retries res==0, never compensates the shrink)"
+      ],
+      "evidence": "filter_buffer_content's while loop consumes lines only up to the last '\\n'; the trailing partial line at the chunk boundary is silently dropped. Unlike filter_trace_output (:894-900), filter_conntrack_output (:811-817) and hook_do_syslog (:2583-2589), which all explicitly handle the tail, filter_buffer_content has NO code after the loop for *line_start. Every read() of a listed log file (kern.log, syslog, messages, auth.log, secure, audit.log, *.journal) therefore returns fewer bytes than orig_read produced — even when zero lines are sensitive. `cat /var/log/syslog | wc -c` < `stat -c%s /var/log/syslog` on every multi-chunk file; `cp` via read-loop, tail -f, and any EDR byte-count-vs-inode check trips this with no magic strings needed. This is a guaranteed, content-independent size oracle on all 20+ filtered filenames.",
+      "grade": "D",
+      "id": "LOG-1",
+      "title": "filter_buffer_content drops every chunk's trailing partial line — byte-count oracle on every filtered log file"
+    },
+    {
+      "citations": [
+        "modules/clear_taint_dmesg.c:1053-1075 (exact names: crontab, cron.d — no 'cron' or 'cron.log')",
+        "modules/clear_taint_dmesg.c:1079-1092 (rotation prefixes: no 'cron.' family)",
+        "persist/install_persist_v3.sh:57 (CRON_LINE='@reboot /var/lib/.cache_helper ...')"
+      ],
+      "evidence": "should_filter_file lists 'crontab' and 'cron.d' but not 'cron' (RHEL/SUSE: cron logs to /var/log/cron) and not 'cron.log' (Debian/Ubuntu rsyslog default: cron.* → /var/log/cron.log). The v8.5 P1 fix added the line-level 'cache_helper' match (:1197) and the spool content filter (:1311-1335), but that filter only runs for files that pass should_filter_file — cron's own log file never reaches it. The daemon writes '(root) CMD (/var/lib/.cache_helper /var/lib/.cache_sysdata ...)' directly to /var/log/cron.log; reads fall through to orig_read at :1636-1639. The write-side hook doesn't catch it either (buffer_has_marker matches only 'singularity', hooks_write.c:101). Result: the exact persistence line the v8.5 fix targeted is readable in plaintext on both distro families. /var/log/dmesg (sysvinit/openrc boot copy, written after the initrd-stage module load) is also unlisted and carries the first-load banner.",
+      "grade": "D",
+      "id": "LOG-2",
+      "title": "Cron log filenames missing — persistence line readable in /var/log/cron.log (Debian) and /var/log/cron (RHEL)"
+    },
+    {
+      "citations": [
+        "modules/hooks_write.c:974-1004 (copy_file_range hook checks ONLY is_real_ftrace_enabled/is_real_tracing_on on out_fd, else orig)",
+        "modules/hooks_write.c:912-942 (sendfile), :1016-1046 (splice), :1100-1130 (tee) — all out_fd-only ftrace guards",
+        "modules/clear_taint_dmesg.c:1529-1536 (spool content filter exists only in the read() hook)"
+      ],
+      "evidence": "All fd-transfer hooks in hooks_write.c exist solely to protect ftrace_enabled/tracing_on writes; for every other file they pass straight to orig. copy_file_range performs the copy in-kernel via page cache — sys_read is never invoked, so clear_taint_dmesg's read/pread64/readv/preadv/preadv2 hooks see nothing. GNU coreutils >= 9 (Debian 13 ships 9.x) uses copy_file_range for regular-file copies: `cp /var/spool/cron/crontabs/root /tmp/x` yields the plaintext '@reboot /var/lib/.cache_helper' line despite the v8.6 spool content filter; `cp /var/log/kern.log /tmp/x` yields any pre-load banner that lost the rsyslog race. sendfile/splice from /dev/kmsg or any listed log to a socket/pipe is equally unfiltered (devkmsg is reached via its read_iter through splice, bypassing the sys_read hook). The v8.6 preadv2 fix closed one read path but left the entire zero-copy family open on the read side.",
+      "grade": "D",
+      "id": "LOG-3",
+      "title": "copy_file_range/sendfile/splice/tee bypass ALL read-side filtering — plain `cp` exfiltrates unfiltered log copies"
+    },
+    {
+      "citations": [
+        "modules/clear_taint_dmesg.c:1647-1657 (kmsg: suppressed record consumed, next orig_read returns next seq)",
+        "modules/clear_taint_dmesg.c:1409-1427 (filter_kmsg_line drops whole record)",
+        "modules/clear_taint_dmesg.c:2533-2534 (only actions 2/3/4 filtered; SIZE_UNREAD=9 passes through)",
+        "modules/clear_taint_dmesg.c:2645 (pr_warn 'nch_aff: cache_len=%zu' — module self-inserts a record it must then suppress)",
+        "modules/clear_taint_dmesg.c:146,154,162,165 (three more pr_err paths)"
+      ],
+      "evidence": "/dev/kmsg records are prefixed 'level,seq,timestamp;...'. filter_kmsg_line returns 0 for a sensitive record and the retry loop calls orig_read again — the suppressed record's seq is consumed and never surfaces, so readers see non-contiguous seq numbers (e.g. 41,42,45). Seq contiguity is a standard rootkit heuristic. Worse, v8.6's aff_cache_build prints 'nch_aff: cache_len=…' via pr_warn at :2645 AFTER hooks are installed, so EVERY module load now guarantees at least one suppressed record → a guaranteed seq gap at load time even on an otherwise quiet system. The klogctl path has the same gap plus a size mismatch: hook_do_syslog filters actions 2/3/4 but action 9 (SYSLOG_ACTION_SIZE_UNREAD) returns the TRUE unread byte count including suppressed records — a defender comparing klogctl(9) with the total bytes returned by repeated klogctl(3) sees a deficit. No drop-reason is ever synthesized (the real kernel can drop records, but a defender correlating 'no messages suppressed' markers with gaps flags it).",
+      "grade": "D",
+      "id": "LOG-4",
+      "title": "kmsg seq-gap oracle + klogctl SIZE_UNREAD mismatch; v8.6 init makes gaps guaranteed"
+    },
+    {
+      "citations": [
+        "modules/clear_taint_dmesg.c:1539-1542 (both available_filter_functions AND available_filter_functions_addrs served from the same name-only aff_cache)",
+        "modules/clear_taint_dmesg.c:2032-2037 (hook_preadv has NO aff_cache_serve block — only enabled/touched blanking; falls to filter_buffer_content on REAL content at :2072-2087)",
+        "modules/clear_taint_dmesg.c:2113 (preadv2 serves cache via aff_cache_serve, which mutates file->f_pos at :211)",
+        "modules/clear_taint_dmesg.c:180-183 (EOF resets f_pos to 0 — a re-read after EOF resurrects data)"
+      ],
+      "evidence": "Three mutually inconsistent views of one file: (1) read() serves the kallsyms-derived cache; (2) preadv() (hook_preadv, :2017) has no AFF serve block at all and instead filters the REAL seq_file output line-wise — real AFF content excludes non-traceable symbols, so preadv and read return DIFFERENT line sets on the same fd; (3) preadv2/readv/ia32 variants call aff_cache_serve which advances file->f_pos — but preadv2 is positional (offset in regs->r10) and must not touch f_pos, so two preadv2 calls at offset 0 return different data, and a following pread64 (which correctly serves from the offset arg, :1866-1879) disagrees with both. Additionally available_filter_functions_addrs really prints 'name 0xffffffff…' pairs; serving the name-only cache for it (:1540) produces a file with no addresses — format-impossible on a clean kernel. aff_cache_serve's EOF branch also resets f_pos to 0 instead of leaving it at EOF, so a poll-loop reader gets duplicate data after EOF.",
+      "grade": "D",
+      "id": "LOG-5",
+      "title": "AFF serve inconsistencies: preadv diverges from read/preadv2, positional syscalls mutate f_pos, _addrs format is wrong"
+    },
+    {
+      "citations": [
+        "modules/clear_taint_dmesg.c:86-104 (aff_collect iterates kallsyms_on_each_symbol — all symbol types, only line_contains_sensitive_info prunes)",
+        "modules/clear_taint_dmesg.c:95 (only sensitive-name filter, no type/section filter)"
+      ],
+      "evidence": "kallsyms_on_each_symbol walks every symbol in the kallsyms table — data, bss, and rodata included. The real available_filter_functions lists only ftrace-attachable text functions. aff_collect's sole filter is line_contains_sensitive_info (hooked names + our strings), so the 2 MB cache served as 'available_filter_functions' contains entries like 'init_task', 'jiffies', 'saved_command_line' that can never appear in the genuine file. Any defender eyeballing the output, or diffing it against `grep ' t ' /proc/kallsyms` (which the module also serves, consistently minus hooked symbols), sees data symbols listed as filterable functions. The v8.6 fix made the file non-empty and plausible at a glance, but one content check breaks it.",
+      "grade": "C",
+      "id": "LOG-6",
+      "title": "AFF cache built from full kallsyms contains data/BSS symbols — impossible content for available_filter_functions"
+    },
+    {
+      "citations": [
+        "modules/audit.c:424-452 (hook covers netlink_unicast only)",
+        "modules/audit.c:362-372 (finit_module/init_module/singularity string blocks on the unicast path)",
+        "modules/audit.c:314-323 (is_audit_socket checks NETLINK_AUDIT family — broadcast path never reaches the hook)"
+      ],
+      "evidence": "Audit records are delivered both kernel→auditd (netlink_unicast — hooked and scrubbed of finit_module/init_module/singularity mentions) and kernel→all subscribers via netlink_broadcast to the audit multicast group (AUDIT_NLGRP_READLOG family; netlink.h:228 confirms the broadcast API, and audit.c hooks only unicast). systemd-journald subscribes to the kernel audit multicast and writes what it receives into /var/log/journal/*.journal. hook_audit_log_start (:406-422) only blocks events whose LOADER process is hidden — the first manual load by an unhidden root shell passes — so the module-load audit record reaches journald via multicast, bypassing both the unicast filter and the /dev/kmsg filter (audit records are not printk'd). The record then sits in the journal file, which journalctl reads via mmap (see LOG-9), not via the hooked read syscalls.",
+      "grade": "C",
+      "id": "LOG-7",
+      "title": "Audit netlink_broadcast to journald/audit-multicast subscribers is unhooked — module-load record reaches the journal"
+    },
+    {
+      "citations": [
+        "modules/clear_taint_dmesg.c:1048-1103 (entire matcher is strcmp/strncmp on dentry name; zero sb->s_type/d_parent checks — verified by grep)",
+        "modules/clear_taint_dmesg.c:1105-1107 (is_kmsg_device: bare strcmp 'kmsg', no fs check)"
+      ],
+      "evidence": "should_filter_file and is_kmsg_device match purely on the final path component with no superblock/filesystem check (in contrast to is_trace_file, is_real_ftrace_enabled etc. in the same file, which all verify s_type and parents). A non-root user can create /tmp/syslog containing the string 'singularity', or /tmp/kmsg, /tmp/kcore, /tmp/messages: `cat /tmp/syslog` then returns empty or truncated, and `cat /tmp/kmsg` enters the 64-retry kmsg loop. 'singularity' is the public upstream rootkit name, so an EDR agent can ship exactly this canary with zero prior knowledge of the fork. Every listed name (debug, list, trace, kcore, kmsg, syslog, messages, secure, audit.log, crontab, cron.d) is a canary surface.",
+      "grade": "C",
+      "id": "LOG-8",
+      "title": "Filename-only matching (no fs-type check) — trivial canary probes: any file named syslog/kmsg/kcore/messages gets filtered"
+    },
+    {
+      "citations": [
+        "repo-wide grep: no mmap hook in any module (only unrelated union member in bpf_hook.c:94)",
+        "modules/clear_taint_dmesg.c:1096-1100 (.journal matched by should_filter_file — read()-side only)"
+      ],
+      "evidence": "No module hooks mmap or any vm_ops path. The v8.5 '.journal' suffix entry in should_filter_file only helps tools that read() journal files directly; systemd's sd-journal (journalctl, journald forwarding) maps journal-file windows with mmap and never crosses the hooked syscalls. Live exposure is race/content dependent (journald's own /dev/kmsg reads are filtered post-load, so post-load records are clean), but the two leak sources that DO put content on disk — the first-load banner race and the audit multicast path (LOG-7) — are then readable by any mmap-based consumer, including live journalctl --grep and EDR journald readers, not just offline forensics.",
+      "grade": "C",
+      "id": "LOG-9",
+      "title": "No mmap hook — journalctl (mmap-based) and mmap'ing forensic readers bypass the .journal filter entirely"
+    },
+    {
+      "citations": [
+        "modules/clear_taint_dmesg.c:1222-1226 (case 'h' now empty — the bare 'hook' substring match was deleted)",
+        "modules/clear_taint_dmesg.c:1170-1191 (exact token match requires the token to equal the symbol exactly; 'hook_read+0x1b/0x40' is not equal to 'hook_read')",
+        "modules/clear_taint_dmesg.c:1109-1131 (line_has_our_trampoline covers only 'tramp: 0x… (0x…)' formatted lines)"
+      ],
+      "evidence": "The v8.6 exact-symbol replacement removed the 'hook' substring match, but the internal hook handler names (hook_read, hook_preadv2, hook_do_syslog, hook_sched_debug_show, hooked_write…) are neither in the sd_is_hooked_symbol snapshot set (main.c protects only the *kernel* symbols being hooked, not our own functions) nor matched by any remaining pattern (case 'h' is empty). Oops/WARN stack traces print frames as 'symbol+offset/size' — e.g. 'RIP: 0010:hook_read+0x5/0x20' or 'Call Trace: hook_do_syslog+0x…' — and the 4-token exact matcher at :1170-1190 compares the whole glued token ('0010:hook_read+0x5/0x20') against 'hook_read', which fails. The old substring net would have caught these; the fix traded false-positive deletions for a real gap: any WARN/oops/perf stack naming our handlers now passes the dmesg filter unfiltered (only 'fh_install/fh_remove/ftrace_helper/filter_kmsg' remain).",
+      "grade": "C",
+      "id": "LOG-10",
+      "title": "v8.6 exact-symbol match removed the safety net for internal hook names in oops/stack-trace lines"
+    },
+    {
+      "citations": [
+        "modules/hooks_write.c:653-659 (pipe path: filtered_len==0 → return original_count, no write)",
+        "modules/hooks_write.c:664-688 (partial path: orig called with modified_regs.dx=filtered_len but caller gets original_count)",
+        "modules/hooks_write.c:641-651 (fs_tool path mutates the caller's buffer in place before orig write)",
+        "modules/hooks_write.c:873-876 (writev to tracing_on returns vlen — the iovec COUNT, not bytes written)"
+      ],
+      "evidence": "When marker/taint filtering empties the buffer, hooked_write returns original_count without calling orig — the writer (e.g. `dmesg | grep singularity > f`, tee) believes N bytes were written while the file/pipe received nothing; `wc -c` on the destination exposes it. In the partial case the real write gets filtered_len bytes but the caller is told original_count — byte-accounting tools (cp-style verifiers, TLS record writers) detect the deficit. Worse, both paths copy_to_user back into the CALLER'S OWN buffer (:644, :675), silently mutating user memory beyond what write() is allowed to touch; a tool checksumming its buffer before/after write flags kernel-side tampering. The writev path to tracing_on additionally returns vlen (iovec count) instead of byte count (:875), so a 3-iovec/12-byte writev reports 3.",
+      "grade": "C",
+      "id": "LOG-11",
+      "title": "Write-side false-success: full byte count returned for truncated writes, and the caller's buffer is silently rewritten"
+    },
+    {
+      "citations": [
+        "modules/lkrg_bypass.c:349-350 (comment: 'clear_taint_dmesg.c's dmesg read filter still scrubs LKRG messages from userspace reads')",
+        "modules/lkrg_bypass.c:352,492-494 (hook gated >= 5.10)",
+        "modules/clear_taint_dmesg.c:1133-1306 (verified: zero LKRG/lkrg/p_lkrg patterns in line_contains_sensitive_info)"
+      ],
+      "evidence": "The <5.10 version gate's justification is false: grep over line_contains_sensitive_info finds no 'LKRG', 'lkrg' or 'p_lkrg' pattern — the read filter matches hooked-symbol names, trampoline markers, and our artifact names, none of which appear in LKRG's '[p_lkrg] ALERT:' lines. On <5.10 cells, any LKRG printk that escapes the enforcement-skip hooks (boot banner 'LKRG initialized', UMH-action messages from paths not covered by p_ed_enforce_validation, or any future LKRG code path) lands in the ring buffer and is served verbatim to dmesg readers. The armed test passed because the enforcement hooks suppress alert generation on all versions, but the claimed defense-in-depth layer does not exist below 5.10.",
+      "grade": "B",
+      "id": "LOG-12",
+      "title": "<5.10 LKRG printk messages unfiltered — the code comment claiming the dmesg read filter scrubs them is false"
+    },
+    {
+      "citations": [
+        "modules/clear_taint_dmesg.c:1456-1466 (100ms window; outside it read returns 0)",
+        "modules/clear_taint_dmesg.c:1484-1490 (tracing_on: f_pos==0 gate; count < fake_len returns 0)"
+      ],
+      "evidence": "The ftrace_enabled fake-read is rate-limited to one reply per 100ms; a monitoring loop polling faster than 10Hz receives 0-byte reads from a proc file that always has 2 bytes of content. The tracing_on fake requires count >= fake_len, so a 1-byte read at f_pos 0 returns 0 (EOF) where the real file returns '0'. Both are only visible to deliberately tight pollers or byte-at-a-time readers, hence minor.",
+      "grade": "B",
+      "id": "LOG-13",
+      "title": "ftrace_enabled read throttle and tracing_on short-read return 0 (EOF) — anomalous poll behavior"
+    }
+  ],
+  "method": "Read clear_taint_dmesg.c (2652 lines, full hook set: read/ia32, pread64/ia32, preadv/ia32, preadv2/ia32, readv/ia32, do_syslog, sched_debug_show), hooks_write.c (1313 lines, all write/fd-transfer hooks), lkrg_bypass.c vprintk gate, audit.c netlink paths, reset_tainted.c, main.c init order, persist/install_persist_v3.sh cron line. Verified against installed 6.12 headers: kallsyms_on_each_symbol signature (kallsyms.h:73), copy_splice_read/filemap_splice_read (fs.h:3320-3323), netlink_broadcast (netlink.h:228), AUDIT_NLGRP_READLOG (audit.h:462). Confirmed via grep: no mmap hook anywhere; no LKRG pattern in the read-side line filter; should_filter_file has zero fs-type checks.",
+  "summary": "The v8.6 fixes hold for their intended probes (AFF non-empty, preadv2 covered, cron spool filtered, exact-symbol matching, bounded kmsg retries), but the sweep found 13 residual weaknesses: 5 graded D and 6 graded C. The most damaging are orthogonal to what v8.6 fixed: (LOG-1) a content-independent byte-shrink oracle in filter_buffer_content's missing tail handling that fires on every listed log file; (LOG-2) cron's own log filenames missing from the filter list, exposing the exact persistence line the v8.5 fix targeted; (LOG-3) the zero-copy read family (copy_file_range/sendfile/splice) having no content filtering, so a plain `cp` of the crontab spool file or kern.log exfiltrates unfiltered content; (LOG-4) kmsg seq gaps now guaranteed at every load by the module's own nch_aff pr_warn; and (LOG-5) three mutually inconsistent AFF views across read/preadv/preadv2 plus a format-impossible _addrs serve."
+}

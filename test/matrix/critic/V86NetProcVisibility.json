@@ -1,0 +1,105 @@
+{
+  "aspect": "NETWORK/PROC VISIBILITY (v8.6 post-fix re-sweep)",
+  "verdict": "The v8.5 port+IP/LISTEN gate landed in exactly ONE of the four network-hiding layers (should_hide_sock). The sock_diag filter and the AF_PACKET tap still hide by PORT ALONE, so the F-grade mass-hiding survives on the path `ss` actually uses — ss and netstat now deterministically disagree on every non-C2 443 flow. The unhide-tcp ephemeral-port bind oracle also remains: the v8.4 bhash fix only gates port 443, which the outbound C2 never uses. /proc armor is broad but pid-probe coverage still has clean brute-force holes (kcmp/tgkill/process_vm_readv), and the ia32 getpriority hook is registered against the wrong ABI registers — a 32-bit scanner sees straight through it.",
+  "findings": [
+    {
+      "grade": "F",
+      "title": "sock_diag filter still hides by PORT ALONE — `ss` mass-hides every 443 socket; the v8.5 fix never touched this layer",
+      "cite": "modules/hiding_tcp.c:262-263 (should_hide_inet_diag: `if (is_hidden_port(sport) || is_hidden_port(dport)) return true;` — no IP/LISTEN gate) vs :65-85 (should_hide_sock, the only gated predicate); applied via filter_sock_diag_messages :312-320 to every AF_INET/AF_INET6 SOCK_DIAG_BY_FAMILY reply",
+      "detail": "ss/iproute2 enumerates sockets via NETLINK_SOCK_DIAG inet_diag (not /proc/net/tcp); the dump passes through hook_recvmsg (modules/audit.c:591) → filter_sock_diag_messages → should_hide_inet_diag, which returns true for ANY socket whose sport OR dport == 443, regardless of peer. On v8.6 the two views of the same host are: /proc/net/tcp (netstat/lsof) = v8.5-gated, shows all third-party 443 flows; sock_diag (ss, and most EDR collectors) = pre-v8.5 behavior, hides them all. One outbound HTTPS curl → `ss -t state established '( dport = :443 )'` shows nothing while netstat shows the flow. Also covers UDP/443 (QUIC) diag dumps. Two kernel enumeration paths disagreeing on exactly the hidden port is a rootkit signature by itself; this is the same bug the v8.5 sweep believed fixed."
+    },
+    {
+      "grade": "D",
+      "title": "tpacket_rcv still drops by PORT ALONE — every 443/QUIC packet vanishes from ALL AF_PACKET taps while /proc/net/dev keeps counting",
+      "cite": "modules/hiding_tcp.c:202-203 (IPv4 TCP), :213-214 (IPv4 UDP), :233-234 (IPv6 TCP), :243-244 (IPv6 UDP) — `is_hidden_port(ntohs(tcph->dest)) || is_hidden_port(ntohs(tcph->source))` → NET_RX_DROP, no IP gate; no hook for /proc/net/dev, rtnetlink ifstats, ethtool, tc, or XDP anywhere in modules/ (grep: zero matches for dev_seq_show|net/dev)",
+      "detail": "The v8.5 gate was applied only to should_hide_sock; hooked_tpacket_rcv still drops any packet with 443 in either port field. On a host with ANY 443 or HTTP/3 traffic, `tcpdump -i any port 443` captures zero packets while /proc/net/dev byte/packet counters and ethtool -S keep incrementing — a one-command tap-vs-counter divergence. Cross-sensor EDRs (AF_PACKET probe + eBPF flow probe) disagree with each other directly, since the eBPF layer (bpf_hook.c:308-332) IS gated."
+    },
+    {
+      "grade": "D",
+      "title": "unhide-tcp ephemeral-port oracle REMAINS — the v8.4 bhash fix gates port 443, which the deployed outbound C2 never holds",
+      "cite": "modules/hiding_tcp.c:496-506 (nch_port_in_use walks bhash for tb->port == PORT only), :538-551 (EADDRINUSE injected only when binding 443 AND port_in_use(443)); loader/loader.c:128-142 (C2 is an OUTBOUND connect() to C2_IP:443 — bhash entry holds an EPHEMERAL local port); kernel 6.12 net/inet_hashtables.h:77-90,168 verified (struct inet_bind_bucket.port, bhash_size)",
+      "detail": "For the live C2 socket (local port = ephemeral, e.g. 41234), unhide-tcp's brute-bind hits the kernel's own EADDRINUSE (real established socket holds the port; the bind hook passes everything non-443 straight through), while both /proc/net/tcp (dport 443 + C2-IP match) and sock_diag hide that line. 'bind fails but no table entry' is exactly what unhide-tcp prints — the oracle is intact and the v8.4 fix is dead code for the real topology (it only matters when something actually LISTENS on 443, where the kernel already returns EADDRINUSE anyway). Bonus fingerprint: the bind hook runs the full bhash_size spin_lock_bh walk (up to 65536 buckets) only when binding port 443, so a latency-sweeping port scanner sees exactly one port with anomalous bind() cost."
+    },
+    {
+      "grade": "C",
+      "title": "pid-probe syscalls: kcmp/tgkill/process_vm_readv/sched_getattr/ioprio_get unhooked, ia32 kill() unhooked, and the ia32 getpriority hook reads the WRONG ABI registers",
+      "cite": "modules/become_root.c:292-303 (hooked: kill/getsid/getpgid/getpgrp/sched_getaffinity/getparam/getscheduler/rr_get_interval/sysinfo/pidfd_open only); no tkill/tgkill/rt_sigqueueinfo/process_vm_readv/ptrace/kcmp/sched_getattr/ioprio_get in modules/*.c (grep: zero); modules/hiding_stat.c:455-466 (hooked_sys_getpriority reads regs->di/regs->si — x64 ABI) registered at :671-672 for BOTH __x64_sys_getpriority AND __ia32_sys_getpriority; kernel 6.12 kernel/kcmp.c SYSCALL_DEFINE5(kcmp): find_task_by_vpid → err_no_task(-ESRCH) only when absent, ptrace_may_access failure → -EPERM when present",
+      "detail": "Three concrete oracles: (1) unprivileged kcmp(hidden_pid, own_pid, KCMP_FILES) returns EPERM for a live hidden PID but ESRCH for an absent one — verified in 6.12 source that the ESRCH happens before the capability check, so no privilege is needed; tgkill/rt_sigqueueinfo(pid,0)/process_vm_readv give the same EPERM-vs-ESRH split. (2) A 32-bit process calling kill(pid,0) goes through the unhooked __ia32_sys_kill and gets the REAL syscall answer — 0 (success) for a hidden PID — a direct existence oracle that bypasses the x64 ESRCH armor entirely. (3) The ia32 getpriority hook is registered but reads x64 arg offsets (di/si instead of bx/cx), so its hidden-PID check never matches and 32-bit getpriority(PRIO_PROCESS, hidden_pid) returns the real priority (0) instead of -ESRCH — the hook is a silent no-op for every 32-bit caller."
+    },
+    {
+      "grade": "C",
+      "title": "Orphan socket inodes: the hidden-process socket-inode registry is never applied to inet diag or /proc/net — non-443 sockets of hidden PIDs have no visible owner",
+      "cite": "modules/audit.c:82-112 (scan_task_sockets registers every S_ISSOCK inode of hidden tasks) but is_inode_hidden is consumed only at modules/hiding_tcp.c:321-327 (AF_UNIX diag branch) and audit-message blocking (audit.c:351-353); AF_INET/6 diag branch :312-320 uses only should_hide_inet_diag (port/IP), and hooked_tcp4/6_seq_show (:100-130) use only should_hide_sock",
+      "detail": "A hidden process's DNS-over-TCP/53 socket, non-443 curl, or SSH shows in /proc/net/tcp with an inode whose /proc/PID directory is filtered from getdents (hiding_directory.c:42-43) and blocked at open (open.c:47-69). `ss -p` prints the socket with an empty process column; an EDR walking /proc/[0-9]*/fd finds no owner for a live inode — the textbook hidden-process confirmation. Same for unnamed socketpair() AF_UNIX sockets of the hidden tree (no sun_path → unix_sock_is_hidden at hiding_tcp.c:563-585 doesn't match, inode not in the unix_diag filter path ss uses when it reads /proc/net/unix)."
+    },
+    {
+      "grade": "C",
+      "title": "/proc/loadavg vs sysinfo reconciliation delta stands",
+      "cite": "modules/become_root.c:220-227 (hook_sysinfo subtracts hidden_live_count from kinfo->procs); no hook for loadavg_proc_show anywhere (grep: zero matches); kernel 6.12 fs/proc/loadavg.c:24-33 verified — seq_printf(\"... %u/%d %d\", nr_running(), nr_threads, ...) reads raw counters",
+      "detail": "sysinfo().procs is decremented by the live hidden count, but /proc/loadavg's running/total field still reports raw nr_threads. Any agent reading both (collectd, node_exporter, Datadog process checks) sees a persistent delta equal to the hidden live task count — a numeric oracle requiring no special tooling. /proc/pressure and /proc/stat are unaffected, which keeps this at C rather than D."
+    },
+    {
+      "grade": "C",
+      "title": "conntrack: netlink view over-blocks, /proc view under-blocks — same table, two filters, deterministic disagreement",
+      "cite": "modules/hiding_tcp.c:387-411 (filter_conntrack_messages drops ANY ctnetlink message containing the raw byte pair 01 BB anywhere — an address like x.1.187.x, a 443-byte counter, any unrelated flow) vs modules/clear_taint_dmesg.c:754-764,799-817 (/proc/net/nf_conntrack read filter drops only lines containing the C2 IP string)",
+      "detail": "`conntrack -L` loses unrelated entries whose serialization happens to contain 01 BB, while /proc/net/nf_conntrack keeps every line that doesn't mention the C2 IP. An EDR comparing the two views of one conntrack table gets a reproducible set difference; worse, a flow whose bytes match the port pattern disappears from the netlink view but stays in the proc view, inverting the expected direction and making the anomaly stand out."
+    },
+    {
+      "grade": "C",
+      "title": "recvmmsg / ia32 recvmsg / ia32 recvfrom netlink dumps bypass sock_diag filtering entirely",
+      "cite": "modules/audit.c:588-593 (only __x64_sys_recvmsg and __x64_sys_recvfrom hooked); no recvmmsg hook in modules/*.c (grep: zero)",
+      "detail": "The dump post-filter is installed only on the 64-bit entry points. A 32-bit collector, or any Go/Rust EDR agent using recvmmsg for batched netlink reads (common in high-volume agents), receives the UNFILTERED dump and sees the hidden C2 socket plus every hidden unix-socket inode in full. The x64 single-iov path itself is solid, so this is purely an entry-point coverage gap — but it is the path modern agents increasingly use."
+    },
+    {
+      "grade": "D",
+      "title": "readdir-vs-stat divergence on persistence artifacts (chkrootkit method) — unchanged",
+      "cite": "modules/hiding_directory.c:31 (getdents hides every '.cache_' basename), modules/hiding_stat.c:48-49 (should_hide_path EXEMPTS '/var/lib/.cache_' so stat succeeds), :44-51 (initrd.img-/initramfs exemptions)",
+      "detail": "/var/lib/.cache_* files are invisible in directory listings but `stat /var/lib/.cache_sys` returns full metadata. The classic enumerate-then-stat reconciliation flags them deterministically; the exemption is a deliberate v6.18 tradeoff for shell tooling, but it remains a first-class detection surface on /var/lib and /boot."
+    },
+    {
+      "grade": "B",
+      "title": "LISTEN gate is IP-agnostic: ANY 443 listener on the host vanishes, not just the C2's",
+      "cite": "modules/hiding_tcp.c:73-75, 79-81 (peer_is_any = TCP_LISTEN && ANY-addr, no owner check), bpf_hook.c:317-318, 325 (same shape)",
+      "detail": "If the compromised host itself serves HTTPS (nginx, API server), its listener disappears from ss -tlnp AND /proc/net/tcp while still accepting connections — instantly flagged by any uptime monitor. Fine for the pure-client lab topology, D-grade on any web-serving host; the gate cannot distinguish 'our listener' from 'their listener'."
+    },
+    {
+      "grade": "B",
+      "title": "IP-only branch hides every socket touching the C2 IP — with the default C2_IP=127.0.0.1 that is EVERY loopback socket, and bpf_iter disagrees",
+      "cite": "modules/hiding_tcp.c:87-95 (AF_INET: saddr or daddr == C2 IP → hidden, no port condition), :265-276 (inet_diag same); Makefile:8 (`C2_IP ?= 127.0.0.1`); bpf_hook.c:312-319 (v4 branch has NO IP-only clause — requires port match too)",
+      "detail": "With the default/loopback C2 IP (the v6.19 comment itself notes 'C2_IP is frequently 127.0.0.1'), every loopback TCP/UDP socket on the host — systemd-resolved, docker, postgres, the EDR's own local sockets — vanishes from /proc/net/* and ss, while a bpf_iter socket dump (bpftool/Tetragon) shows them: two kernel paths disagreeing across the whole loopback range. With a real remote C2 IP the branch is narrow and consistent; the exposure is config-dependent."
+    },
+    {
+      "grade": "B",
+      "title": "Pipe-filtered write() lies about its return value and rewrites the caller's buffer in place",
+      "cite": "modules/hooks_write.c:653-673 (filter_marker_lines/filter_taint_lines shrink the buffer), :675 (copy_to_user back INTO the caller's user_buf), :682-686 (orig invoked with modified_regs.dx = filtered_len), :688 (returns original_count to the caller on success)",
+      "detail": "When dmesg/audit output piped through a filter loses lines, the writer is told it wrote N bytes while the pipe received M<N, and the writer's own memory is silently rewritten with the filtered content. Any length-accounting or checksumming pipeline (journalctl --verify-style flows, EDR log forwarders that re-read their buffer) sees the discrepancy; a tool that snapshots its buffer before write() and compares after gets a modified buffer — a memory-integrity tripwire."
+    },
+    {
+      "grade": "B",
+      "title": "Synthesized NLMSG_DONE carries seq=0/pid=0; recvmsg filter rewrites only iov[0] — unchanged",
+      "cite": "modules/hiding_tcp.c:341-349, 425-433 (fabricated done_msg->nlmsg_seq = 0, nlmsg_pid = 0); modules/audit.c:503-525 (single iovec copied and rewritten)",
+      "detail": "When every message in a recv buffer was filtered, the filter fabricates NLMSG_DONE with zeroed sequence and pid — libmnl-based clients that verify nlmsg_seq against their request see a mismatch on exactly the buffers that contained hidden entries. Separately, a dump delivered across multiple iovecs keeps hidden entries in iov[1..n] unfiltered. Both are low-volume but deterministic protocol violations correlated with the hidden port."
+    },
+    {
+      "grade": "B",
+      "title": "dirfd-relative /proc walks bypass both the stat and open layers — unchanged",
+      "cite": "modules/hiding_stat.c:73 (should_hide_path requires literal '/proc/' string prefix), modules/open.c:47 (is_hidden_proc_path same strncmp)",
+      "detail": "A scanner holding a dirfd to /proc and calling statx(procfd, \"1234\"), openat(procfd, \"1234/cmdline\") or faccessat passes a relative name that never matches the prefix — full read access to hidden PIDs' procfs entries. TOCTOU-conscious EDRs use dirfd-relative walks precisely because path-string filters don't catch them."
+    }
+  ],
+  "solid": [
+    "should_hide_sock v8.5 gate itself (hiding_tcp.c:65-95) is correct and now matches bpf_hook's v4/v6 predicates for the gated branches; third-party 443 flows stay visible in /proc/net/tcp",
+    "unix_seq_show pattern+peer hiding (hiding_tcp.c:563-596) and the AF_UNIX diag inode filter (:321-327)",
+    "st_nlink reconciliation for /proc and pattern dirs (hiding_stat.c:102-256) — statx/stat/compat_stat all covered including arch-gated stat64",
+    "nf_conntrack proc read filter incl. ia32 and pread64 paths (clear_taint_dmesg.c:1577-1978)",
+    "x64 pid-probe breadth: kill/getsid/getpgid/getpgrp/sched_getaffinity/getparam/getscheduler/rr_get_interval/pidfd_open/getpriority/taskstats all return ESRCH consistently; sysinfo procs adjusted by live count",
+    "audit netlink blocking (pid=, socket:[ino=, /proc/PID paths, finit_module pattern) and ctnetlink_dump_table post-filter install correctly with partial-install tolerance"
+  ],
+  "top_recommended_verification": [
+    "Armed cell + one outbound HTTPS curl: diff `ss -t state established` against `netstat -t` — expect the curl flow present in netstat but missing from ss (finding 1, grade F)",
+    "Same cell: `tcpdump -i any port 443` during the curl vs /proc/net/dev byte delta — expect zero captured packets with nonzero counter growth (finding 2)",
+    "Run unhide-tcp (or a 20-line bind-probe over ephemeral ports) against the live C2 session — expect it to report the C2's ephemeral local port (finding 3)",
+    "Compile a 32-bit probe binary: kill(hpid,0) → expect 0, getpriority(PRIO_PROCESS,hpid) → expect 0, kcmp(hpid,own,KCMP_FILES) → expect EPERM (finding 4)",
+    "Compare /proc/loadavg field 4 against a sysinfo()-based process count — expect a delta equal to the hidden live count (finding 6)"
+  ]
+}

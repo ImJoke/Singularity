@@ -303,8 +303,21 @@ sudo -n -E TRIGGER_SECRET="singtrig-dev-secret-32-bytes-ok!" ICMP_MAGIC_SEQ=1337
 sleep 20; sudo -n kill $LP 2>/dev/null
 grep -q SHELL_ROOT_OK /tmp/result.txt && ok C8 || bad "C8: $(cat /tmp/result.txt 2>/dev/null)"
 rm -f /tmp/listen.py /tmp/result.txt
+echo "=== C14 ftrace liveness + AFF + tracing_on (v8.6) ==="
+TDIR=/sys/kernel/tracing; [ -d "$TDIR" ] || TDIR=/sys/kernel/debug/tracing
+ob=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
+echo function | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1; sleep 1
+echo nop | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
+oa=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
+[ "$oa" = "$ob" ] && ok "tracer-no-kill" || bad "oops-delta $ob->$oa"
+al=$(sudo -n cat "$TDIR/available_filter_functions" 2>/dev/null | wc -l)
+[ "$al" -gt 1000 ] && ok "AFF-plausible($al)" || bad "AFF:$al"
+echo 0 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
+ton=$(sudo -n cat "$TDIR/tracing_on" 2>/dev/null)
+echo 1 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
+[ "$ton" = "0" ] && ok "tracing_on-roundtrip" || bad "ton:$ton"
 echo; echo "=== RESULTS: $P pass, $F fail ==="
-[ $F -eq 0 ] && echo ALL_13_PASS || echo FAILED
+[ $F -eq 0 ] && echo ALL_14_PASS || echo FAILED
 '
 }
 

@@ -74,7 +74,7 @@ static loff_t aff_pos = 0;   /* shared logical position across reads */
 static notrace void aff_cache_free(void)
 {
     if (aff_cache) {
-        kfree(aff_cache);
+        kvfree(aff_cache);
         aff_cache = NULL;
     }
     aff_cache_len = 0;
@@ -147,9 +147,12 @@ static notrace int aff_cache_build(void)
         return -ENOENT;
     }
 
-    aff_cache = kmalloc(cap, GFP_KERNEL);
-    if (!aff_cache)
+    aff_cache = kvmalloc(cap, GFP_KERNEL);   /* kvmalloc: 2MB kmalloc is
+     * order-9 — fails outright on the low-memory 5.4 cell */
+    if (!aff_cache) {
+        pr_warn("nch_aff: kvmalloc(%zu) failed\n", cap);
         return -ENOMEM;
+    }
     ctx.len = 0; ctx.cap = cap;
 
     iter(aff_collect, &ctx);

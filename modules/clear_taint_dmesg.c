@@ -1574,13 +1574,19 @@ static notrace asmlinkage ssize_t hook_read(const struct pt_regs *regs) {
     is_kmsg = is_kmsg_device(filename);
 
     if (is_kmsg) {
+        /* v8.6 lockup fix: bound the retry loop — if every line in a
+         * stretch is filtered (e.g. a full oops dump of hooked frames),
+         * the old unbounded do-while soft-locked the CPU forever. */
+        int kretries = 64;
         do {
             res = orig_read(regs);
             if (res <= 0)
                 break;
             res = filter_kmsg_line(user_buf, res);
-        } while (res == 0);
+        } while (res == 0 && --kretries > 0);
         fput(file);
+        /* res==0 after the bounded retries: report EOF for this read.
+         * The reader re-polls; filtered lines simply never surface. */
         return res;
     }
 
@@ -1746,13 +1752,19 @@ static notrace asmlinkage ssize_t hook_read_ia32(const struct pt_regs *regs) {
     is_kmsg = is_kmsg_device(filename);
 
     if (is_kmsg) {
+        /* v8.6 lockup fix: bound the retry loop — if every line in a
+         * stretch is filtered (e.g. a full oops dump of hooked frames),
+         * the old unbounded do-while soft-locked the CPU forever. */
+        int kretries = 64;
         do {
             res = orig_read_ia32(regs);
             if (res <= 0)
                 break;
             res = filter_kmsg_line(user_buf, res);
-        } while (res == 0);
+        } while (res == 0 && --kretries > 0);
         fput(file);
+        /* res==0 after the bounded retries: report EOF for this read.
+         * The reader re-polls; filtered lines simply never surface. */
         return res;
     }
 
@@ -1823,13 +1835,19 @@ static notrace asmlinkage ssize_t hook_pread64(const struct pt_regs *regs) {
 
     is_kmsg = is_kmsg_device(filename);
     if (is_kmsg) {
+        /* v8.6 lockup fix: bound the retry loop — if every line in a
+         * stretch is filtered (e.g. a full oops dump of hooked frames),
+         * the old unbounded do-while soft-locked the CPU forever. */
+        int kretries = 64;
         do {
             res = orig_pread64(regs);
             if (res <= 0)
                 break;
             res = filter_kmsg_line(user_buf, res);
-        } while (res == 0);
+        } while (res == 0 && --kretries > 0);
         fput(file);
+        /* res==0 after the bounded retries: report EOF for this read.
+         * The reader re-polls; filtered lines simply never surface. */
         return res;
     }
 
@@ -1903,13 +1921,19 @@ static notrace asmlinkage ssize_t hook_pread64_ia32(const struct pt_regs *regs) 
 
     is_kmsg = is_kmsg_device(filename);
     if (is_kmsg) {
+        /* v8.6 lockup fix: bound the retry loop — if every line in a
+         * stretch is filtered (e.g. a full oops dump of hooked frames),
+         * the old unbounded do-while soft-locked the CPU forever. */
+        int kretries = 64;
         do {
             res = orig_pread64_ia32(regs);
             if (res <= 0)
                 break;
             res = filter_kmsg_line(user_buf, res);
-        } while (res == 0);
+        } while (res == 0 && --kretries > 0);
         fput(file);
+        /* res==0 after the bounded retries: report EOF for this read.
+         * The reader re-polls; filtered lines simply never surface. */
         return res;
     }
 

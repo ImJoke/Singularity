@@ -14,6 +14,45 @@ static void module_hide_deferred_work(struct work_struct *work)
     module_hide_current();
 }
 
+static void __remove_btf_sysfs(struct module *mod)
+{
+    /* v8.6 (MP-2): kernel/bpf/btf.c registers /sys/kernel/btf/<modname>
+     * at MODULE_STATE_COMING and never removes it (we never unload) —
+     * bpftool btf list / BPF_BTF_GET_NEXT_ID enumerate it. Layout (v6.1
+     * btf.c:7063): struct btf_module { list_head list; module *module;
+     * btf *btf; bin_attribute *sysfs_attr; int flags; }. Walk the static
+     * btf_modules list, match our module, remove the bin file. */
+    static struct list_head *(*btf_modules_fn)(void) = NULL;
+    static struct kobject *(*btf_kobj_fn)(void) = NULL;
+    struct list_head *head, *pos;
+    struct kobject *kobj;
+
+    if (!btf_modules_fn) {
+        unsigned long a = (unsigned long)resolve_sym("btf_modules");
+        if (!a) return;
+        btf_modules_fn = (void *)a;   /* LIST_HEAD is the head itself */
+        head = (struct list_head *)btf_modules_fn;
+    } else {
+        head = (struct list_head *)btf_modules_fn;
+    }
+    {
+        unsigned long k = (unsigned long)resolve_sym("btf_kobj");
+        if (!k) return;
+        kobj = *(struct kobject **)k;
+        if (!kobj) return;
+    }
+
+    list_for_each(pos, head) {
+        /* btf_module layout: list(16) module(8) btf(8) sysfs_attr(8) flags(4) */
+        char *bm = (char *)pos;
+        struct module **bmp = (struct module **)(bm + 16);
+        struct bin_attribute **bap = (struct bin_attribute **)(bm + 32);
+        if (*bmp == mod && *bap) {
+            sysfs_remove_bin_file(kobj, *bap);
+            return;
+        }
+    }
+}
 static void __remove_from_sysfs(struct module *mod)
 {
     struct kobject *kobj = &mod->mkobj.kobj;
@@ -79,7 +118,9 @@ notrace void module_hide_current(void)
     hider_state.saved_parent = mod->mkobj.kobj.parent;
 
     __remove_from_sysfs(mod);
+    __remove_btf_sysfs(mod);   /* v8.6 (MP-2): before name sanitize */
     __remove_from_module_list(mod);
+
     __sanitize_module_info(mod);
     __remove_symbols_from_kallsyms(mod);
     /* v6.4x: mod_tree removal ON (nch_self replaced all within_module).

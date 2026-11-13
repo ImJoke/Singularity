@@ -154,3 +154,32 @@ Then cell 2 (6.8) full pipeline: wait ~50s, ready ~200s, build rc=0 ~400s, batte
 Pre-reinstall VPS retained only lab1; other cells deleted. Solved: vm-setup.sh rebuilds everything in ~5 min — proven by the actual reinstall.
 
 </details>
+
+## v8.6 — Inherent limitations (architecture boundaries, documented)
+
+These are read-time-filtering architecture boundaries, not bugs — each
+was either live-verified or source-verified this session:
+
+1. **Serial console / netconsole / IPMI SOL** — write-time sinks; the
+   read-side filter cannot reach them. Mitigated operationally: the
+   LKRG panic channel argument (calibration uses serial to PROVE the
+   sensor fires; the bypass prevents the panic in the first place).
+2. **Crash dump / vmcore** — printk ringbuffer content persists in any
+   memory acquisition (LiME/AVML/kdump). The module image is chacha-
+   encrypted at rest; ring contents remain.
+3. **Offline disk forensics** — persistence artifacts on an unmounted
+   disk are inspectable by design (initrd contents, blob co-location).
+   The blob is transport-obfuscated; a fully external-key layout exists
+   (stager external-key variant) for operators who need it.
+4. **<5.8 tracer flip (5.4 cell)** — live-verified: enabling the
+   function tracer with our IPMODIFY ops desyncs rec state →
+   ftrace_bug → ftrace_kill (AFF reads ENODEV). C14 skips the flip
+   there; documented as known-limit. 5.10+ passes with the text_mutex
+   fix.
+5. **io_uring IORING_OP_READ (L3)** — parsing user-memory SQE rings
+   from the syscall hook is high-complexity; the protected-fd gate
+   covers EDR agents holding tracefs fds. preadv2 (L4) IS hooked.
+6. **kcore KCORE_VMALLOC vread path (SD-5)** — bypasses the snapshot
+   hook (no copy_from_kernel_nofault in that path); requires root +
+   CAP_SYS_RAWIO to read. Partial: SD-7 name fabrication fixed; the
+   vread leak itself is accepted with the encrypted-at-rest argument.

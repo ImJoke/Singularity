@@ -71,12 +71,6 @@ void nch_reset_current_kprobe(void)
 }
 
 /* ------------------------------------------------------------------ */
-/* Skip stubs: canonical kprobe IP-redirect targets (Masami Hiramatsu,
- * Documentation/trace/kprobes.txt). pre_handler sets regs->ip to the
- * stub AND regs->ax to the value, then returns 1 — the single-step
- * machinery resumes at the stub with the trap frame intact and the
- * stub's own ret returns through the saved IP. Plain C functions are
- * the correct form here. */
 /* Skip-path mechanics (settled): on pre_handler return 1 there is NO
  * single-step — kprobe_int3_handler returns 1 and the int3 IRET
  * restores RIP/RSP/RFLAGS from the trap frame, resuming AT our stub
@@ -132,6 +126,19 @@ struct nch_kp_ctx {
     struct ftrace_hook *hook;
 };
 
+/* kprobe has no private field on 3.10/4.4 — bind via a side table. */
+#define NCH_MAX_KP 256
+static struct nch_kp_ctx nch_ctxs[NCH_MAX_KP];
+static int nch_nctx;
+
+static struct nch_kp_ctx *nch_ctx_alloc(struct ftrace_hook *hook)
+{
+    if (nch_nctx >= NCH_MAX_KP)
+        return NULL;
+    nch_ctxs[nch_nctx].hook = hook;
+    return &nch_ctxs[nch_nctx++];
+}
+
 static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
 {
     struct ftrace_hook *hook = NULL;
@@ -178,25 +185,13 @@ static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
             return 1;                 /* skip single-step */
         }
         /* No stub for this retval or resolution failed: fall back to
- *        * running the original (observe-only) rather than corrupting
- *        * the trap context. */
+         * running the original (observe-only) rather than corrupting
+         * the trap context. */
         nch_kp_guard_leave();
         return 0;
     }
 }
 
-/* kprobe has no private field on 3.10/4.4 — bind via a side table. */
-#define NCH_MAX_KP 256
-static struct nch_kp_ctx nch_ctxs[NCH_MAX_KP];
-static int nch_nctx;
-
-static struct nch_kp_ctx *nch_ctx_alloc(struct ftrace_hook *hook)
-{
-    if (nch_nctx >= NCH_MAX_KP)
-        return NULL;
-    nch_ctxs[nch_nctx].hook = hook;
-    return &nch_ctxs[nch_nctx++];
-}
 
 /* ------------------------------------------------------------------ */
 /* dummy post_handler — MANDATORY OPTPROBES suppressor (see header). */

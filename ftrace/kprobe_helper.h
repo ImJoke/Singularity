@@ -95,8 +95,5 @@ unsigned long *resolve_sym(const char *symname);  /* provided by
  * ftrace_helper.c on >=5.7 via KPROBE_LOOKUP; on <5.7
  * kallsyms_lookup_name is still exported — kprobe_helper.c supplies
  * its own definition when the ftrace TU is absent. */
-#ifndef KPROBE_LOOKUP
-unsigned long *resolve_sym(const char *symname);
-#endif
 
 #endif /* KPROBE_HELPER_H */

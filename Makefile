@@ -33,6 +33,7 @@ obj-m += $(MODULE_NAME).o
 # Usage: make release TARGET_KVER=6.8.0-147-generic KDIR=/path/to/headers
 # Or:   make release TARGET_KVER=6.8.0-147-generic (uses /lib/modules/$(TARGET_KVER)/build)
 TARGET_KVER ?= $(shell uname -r)
+export TARGET_KVER
 KDIR ?= /lib/modules/$(TARGET_KVER)/build
 
 # Hook backend: >=4.17 uses ftrace IPMODIFY; <4.17 (3.10 RHEL7 / 4.4

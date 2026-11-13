@@ -67,33 +67,9 @@ static char *aff_cache = NULL;
 static size_t aff_cache_len = 0;
 static loff_t aff_pos = 0;   /* shared logical position across reads */
 
-typedef int (*kallsyms_on_each_symbol_t)(int (*fn)(void *, const char *,
-                                                   unsigned long),
-                                         void *data);
-static kallsyms_on_each_symbol_t kallsyms_iter_fn = NULL;
-
-struct aff_ctx { char *buf; size_t len; size_t cap; };
-
-static notrace int aff_collect(void *data, const char *name,
-                               unsigned long addr)
-{
-    struct aff_ctx *ctx = data;
-    size_t nl;
-
-    if (!name || !addr)
-        return 0;
-    /* text symbols only; skip module symbols (addr in module space) and
-     * anything our line filter would drop (hook names leak the set). */
-    if (line_contains_sensitive_info(name))
-        return 0;
-    nl = strlen(name);
-    if (ctx->len + nl + 1 > ctx->cap)
-        return 0;               /* cap reached — stop appending */
-    memcpy(ctx->buf + ctx->len, name, nl);
-    ctx->len += nl;
-    ctx->buf[ctx->len++] = '\n';
-    return 0;
-}
+/* v8.6: the kallsyms_on_each_symbol approach is dead — the symbol has a
+ * different signature on <6.8 and is not exported on 5.10. The cache is
+ * built by reading /proc/kallsyms kernel-side (see aff_cache_build). */
 
 static notrace void aff_cache_free(void)
 {
@@ -107,26 +83,78 @@ static notrace void aff_cache_free(void)
 
 static notrace int aff_cache_build(void)
 {
-    struct aff_ctx ctx;
     const size_t cap = 2 * 1024 * 1024; /* ~50k lines fits comfortably */
+    struct file *f;
+    char *rbuf;
+    size_t filled = 0;
+    loff_t pos = 0;
+    ssize_t n;
 
-    kallsyms_iter_fn = (kallsyms_on_each_symbol_t)(unsigned long)
-        resolve_sym("kallsyms_on_each_symbol");
-    if (!kallsyms_iter_fn)
+    /* v8.6 fix: kallsyms_on_each_symbol has a DIFFERENT signature on
+     * <6.8 kernels (extra struct module* arg) and is not exported on
+     * 5.10 — resolve_sym failed there and AFF fell back to blanking.
+     * Read /proc/kallsyms kernel-side instead: version-proof, no
+     * exports needed. Our own read hooks are NOT active for
+     * kernel-internal filp reads (they hook syscalls), so this sees
+     * the real file. */
+    f = filp_open("/proc/kallsyms", O_RDONLY, 0);
+    if (IS_ERR(f))
         return -ENOENT;
 
     aff_cache = kmalloc(cap, GFP_KERNEL);
-    if (!aff_cache)
+    rbuf = kmalloc(64 * 1024, GFP_KERNEL);
+    if (!aff_cache || !rbuf) {
+        kfree(aff_cache); aff_cache = NULL;
+        kfree(rbuf);
+        filp_close(f, NULL);
         return -ENOMEM;
-    ctx.buf = aff_cache; ctx.len = 0; ctx.cap = cap;
+    }
 
-    kallsyms_iter_fn(aff_collect, &ctx);
+    while (filled < cap - 256 &&
+           (n = kernel_read(f, rbuf, sizeof(*rbuf) * (64 * 1024), &pos)) > 0) {
+        char *p = rbuf;
+        char *end = rbuf + n;
+        while (p < end) {
+            char *nl = memchr(p, '\n', end - p);
+            size_t linelen = nl ? (size_t)(nl - p) : (size_t)(end - p);
+            /* kallsyms line: "addr type name [mod]". Extract the name
+             * (3rd token) — skip lines with fewer tokens. */
+            char *sp1 = memchr(p, ' ', linelen);
+            char *sp2 = sp1 ? memchr(sp1 + 1, ' ',
+                                     nl ? (size_t)(nl - sp1 - 1)
+                                        : (size_t)(end - sp1 - 1))
+                            : NULL;
+            if (sp2) {
+                char *nst = sp2 + 1;
+                char *nen = nl ? nl : end;
+                size_t nlen = (size_t)(nen - nst);
+                char tmpname[KSYM_NAME_LEN];
+                if (nlen > 0 && nlen < KSYM_NAME_LEN) {
+                    memcpy(tmpname, nst, nlen);
+                    tmpname[nlen] = '\0';
+                    if (!line_contains_sensitive_info(tmpname)) {
+                        if (filled + nlen + 1 > cap - 1)
+                            goto done;
+                        memcpy(aff_cache + filled, tmpname, nlen);
+                        filled += nlen;
+                        aff_cache[filled++] = '\n';
+                    }
+                }
+            }
+            if (!nl)
+                break;
+            p = nl + 1;
+        }
+    }
+done:
+    kfree(rbuf);
+    filp_close(f, NULL);
 
-    if (ctx.len == 0) {          /* nothing collected — fail safe to blank */
+    if (filled == 0) {
         aff_cache_free();
         return -ENOENT;
     }
-    aff_cache_len = ctx.len;
+    aff_cache_len = filled;
     aff_pos = 0;
     return 0;
 }

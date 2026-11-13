@@ -13,6 +13,7 @@ Initial and poop version of singularity selfdefense.c module
 
 struct sd_snap {
     unsigned long addr;
+    char          name[KSYM_NAME_LEN];   /* v8.6 (SD-7): plausible symbolication */
     u8            bytes[PROLOGUE_SNAP];
 };
 
@@ -68,10 +69,10 @@ notrace void sd_protect_symbol(const char *symname)
 {
     unsigned long addr = (unsigned long)resolve_sym(symname);
     if (addr)
-        sd_protect_addr(addr);
+        sd_protect_addr_named(addr, symname);
 }
 
-notrace void sd_protect_addr(unsigned long addr)
+notrace void sd_protect_addr_named(unsigned long addr, const char *name)
 {
     unsigned long flags;
     struct sd_snap *s;
@@ -93,8 +94,17 @@ notrace void sd_protect_addr(unsigned long addr)
     }
     s = &snaps[nsnaps++];
     s->addr = addr;
+    if (name)
+        strscpy(s->name, name, KSYM_NAME_LEN);
+    else
+        s->name[0] = '\0';
     memcpy(s->bytes, (const void *)addr, PROLOGUE_SNAP);
     spin_unlock_irqrestore(&sd_lock, flags);
+}
+
+notrace void sd_protect_addr(unsigned long addr)
+{
+    sd_protect_addr_named(addr, NULL);
 }
 
 static notrace const u8 *sd_find_snap(unsigned long addr, size_t size)
@@ -291,13 +301,28 @@ hook_kallsyms_lookup(unsigned long addr, unsigned long *symbolsize,
                 best_base = snaps[i].addr;
         }
         if (symbolsize)
-            *symbolsize = PAGE_SIZE;
+            *symbolsize = 128;   /* plausible func size, not uniform PAGE_SIZE */
         if (offset)
             *offset = best_base ? (addr - best_base) : (addr & (PAGE_SIZE - 1));
         if (modname)
             *modname = NULL;
-        /* neutral name — looks like an ordinary kernel helper */
-        strscpy(namebuf, "kernel_helper", KSYM_NAME_LEN);
+        /* v8.6 (SD-7): the constant 'kernel_helper' + uniform PAGE_SIZE
+         * was a confirmable fabrication oracle (name absent from any
+         * symbol table). Serve the REAL function name of the nearest
+         * snapshotted entry — a name that exists in kallsyms — with a
+         * plausible offset. */
+        if (best_base && nsnaps > 0) {
+            int bi = -1, i2;
+            for (i2 = 0; i2 < nsnaps; i2++) {
+                if (snaps[i2].addr == best_base) { bi = i2; break; }
+            }
+            if (bi >= 0 && snaps[bi].name[0])
+                strscpy(namebuf, snaps[bi].name, KSYM_NAME_LEN);
+            else
+                strscpy(namebuf, "kernel_helper", KSYM_NAME_LEN);
+        } else {
+            strscpy(namebuf, "kernel_helper", KSYM_NAME_LEN);
+        }
         return namebuf;
     }
     return orig_kallsyms_lookup(addr, symbolsize, offset, modname, namebuf);

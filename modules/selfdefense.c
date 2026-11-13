@@ -113,22 +113,20 @@ notrace void sd_protect_addr(unsigned long addr)
  * System.map. */
 notrace bool sd_is_hooked_symbol(const char *name)
 {
-    unsigned long flags;
     int i;
-    bool hit = false;
 
     if (!name || !name[0])
         return false;
 
-    spin_lock_irqsave(&sd_lock, flags);
-    for (i = 0; i < nsnaps; i++) {
-        if (snaps[i].name[0] && strcmp(snaps[i].name, name) == 0) {
-            hit = true;
-            break;
-        }
+    /* v8.6 perf fix: snaps are append-only during init, read-only after.
+     * Lock-free scan — this runs per-token from the read filter; the
+     * spinlock version soft-locked the box on large dmesg reads (the
+     * C10 battery reads the whole ring buffer through the filter). */
+    for (i = 0; i < READ_ONCE(nsnaps); i++) {
+        if (snaps[i].name[0] && strcmp(snaps[i].name, name) == 0)
+            return true;
     }
-    spin_unlock_irqrestore(&sd_lock, flags);
-    return hit;
+    return false;
 }
 EXPORT_SYMBOL(sd_is_hooked_symbol);
 
@@ -327,8 +325,14 @@ hook_kallsyms_lookup(unsigned long addr, unsigned long *symbolsize,
         }
         if (symbolsize)
             *symbolsize = 128;   /* plausible func size, not uniform PAGE_SIZE */
-        if (offset)
-            *offset = best_base ? (addr - best_base) : (addr & (PAGE_SIZE - 1));
+        if (offset) {
+            unsigned long o = best_base ? (addr - best_base)
+                                        : (addr & (PAGE_SIZE - 1));
+            /* v8.6 fix: keep offset < symbolsize — an offset beyond the
+             * reported size produced absurd 'name+0x549f047/0x80'
+             * symbolication in every oops dump line. */
+            *offset = o < 128 ? o : (o & 127);
+        }
         if (modname)
             *modname = NULL;
         /* v8.6 (SD-7): the constant 'kernel_helper' + uniform PAGE_SIZE

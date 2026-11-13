@@ -1102,8 +1102,11 @@ notrace static bool line_contains_sensitive_info(const char *line)
      * legitimate 'hook'/'taint'/'constprop' symbols. */
     {
         const char *tok = line;
-        while (tok && *tok) {
-            /* skip address/type prefix up to the name token */
+        int tokens = 0;
+        /* v8.6 perf: kallsyms/tracefs names sit within the first 3-4
+         * tokens (addr [type] name). Log lines can be huge — cap the
+         * scan so large dmesg reads do not soft-lock (C10 battery). */
+        while (tok && *tok && tokens < 4) {
             while (*tok && (*tok == ' ' || *tok == '\t'))
                 tok++;
             if (!*tok) break;
@@ -1121,6 +1124,7 @@ notrace static bool line_contains_sensitive_info(const char *line)
                         return true;
                 }
                 tok = st + tl;
+                tokens++;
             }
         }
     }

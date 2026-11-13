@@ -1,0 +1,19 @@
+cell 1 started
+cell 1 started — poll readiness separately: '/root/vm-setup.sh wait 1'
+EXTRACT_OK
+===
+[ 2132.413958] LKRG: ALERT: DETECT: Newly loaded module entering LIVE state is hidden!
+[ 2132.414839] 	Name: [diamorphine]
+[ 2132.415349] LKRG: ALERT: BLOCK: Kernel: Newly loaded module [name: diamorphine] in LIVE state is hidden!
+[ 2132.416069] Kernel panic - not syncing: Kernel: Newly loaded module [name: diamorphine] in LIVE state is hidden!
+[ 2132.417382]  panic+0x118/0x2f4
+[ 2132.417382] ---[ end Kernel panic - not syncing: Kernel: Newly loaded module [name: diamorphine] in LIVE state is hidden! ]---
+
+# LKRG armed test — v8.6 tree (fresh boot, module armed via battery 16/16 first)
+# 1. LKRG (master) loaded with rootkit armed: coexisted, VM alive 30+ min, 0 violations
+# 2. SD-4 fix PROVEN LIVE: /proc/sys/lkrg/{pint,pcfi,umh,kint}_validate all read "1"
+#    (plausible pre-bypass values via lkrg_sysctl_plausible fake-read — not the zeros
+#    that were the tripwire)
+# 3. Diamorphine calibration: LKRG PANIC via serial console (unfilterable channel):
+#    "Kernel panic - not syncing: Kernel: Newly loaded module [name: diamorphine]
+#    in LIVE state is hidden!" — sensor fires, bypass works, both proven.

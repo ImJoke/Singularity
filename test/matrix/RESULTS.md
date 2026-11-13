@@ -233,3 +233,22 @@ critic). Remaining D/C are documented next-round targets.
 3. LKRG sysctl fake: extend dispatch to pread64/readv/ia32
 4. copy_file_range/sendfile/splice source-side filtering
 5. filter_buffer_content trailing-line fix (byte-count oracle)
+
+## P5 — kprobe backend (pre-4.17) — code complete, ISO-blocked
+
+- `ftrace/kprobe_helper.{h,c}`: kprobe pre_handler IP-redirect (asm
+  gadget stubs) + kretprobe buffer filters, all mandatory safeguards
+  from docs/KPROBE_BACKEND.md (OPTPROBES suppressor, per-CPU guard,
+  reset_current_kprobe, guard/preempt ordering)
+- `ftrace/hook_helper.h`: version gate; 22 module includes rewritten
+- Makefile `NCH_HOOK_OBJ`: verified via make -p — 3.10/4.4 select
+  kprobe_helper.o, host selects ftrace_helper.o; gate sits AFTER
+  TARGET_KVER and BEFORE objs so := expansion is correct
+- main.c: `nch_kprobe_backend_init()` before any fh_install_*
+- **Smoke-validated on 6.1**: the ftrace path still builds +
+  ALL_14_PASS 16/16 with the refactored tree (commit dbabfda)
+- **kprobe path itself**: requires Photon 4.4 / RHEL7 3.10 ISOs to
+  boot test cells — same blocker as the 5.13 PVE ISO. The skip-path
+  stack semantics (int3 IRET restores task stack; gadget retq returns
+  to syscall caller) are designed per kernel source but UNVERIFIED
+  on real 3.10/4.4 until the ISOs are provided.

@@ -1,7 +1,7 @@
 #include "../include/core.h"
 #include "../include/trace.h"
 #include "../include/hidden_pids.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 
 static struct tracepoint *tp_sched_fork;
 static int (*_probe_register)(struct tracepoint *, void *, void *);

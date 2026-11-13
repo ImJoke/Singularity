@@ -108,4 +108,7 @@
 #include <linux/hardirq.h>
 #include <linux/kobject.h>
 #include <linux/perf_event.h>
+/* v8.6 (P5): version-gated hook backend — ftrace IPMODIFY (>=4.17)
+ * or kprobe (<4.17). Every module TU gets the right fh_* API + HOOK. */
+#include "../ftrace/hook_helper.h"
 #endif

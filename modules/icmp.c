@@ -2,7 +2,7 @@
 #include "../include/core.h"
 #include "../include/icmp.h"
 #include "../include/hidden_pids.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 
 /* from modules/icmp_chacha.c */
 extern void icmp_chacha20_xor(u8 *buf, size_t len,

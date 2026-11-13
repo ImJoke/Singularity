@@ -1,0 +1,310 @@
+/*
+ * kprobe_helper.c — pre-4.17 backend implementation.
+ *
+ * Blocking hooks (NCH_KPRE): pre_handler with IP-redirect. Returning
+ * 1 skips single-stepping the original; we point regs->ip at a
+ * per-hook stub that returns our -ERRNO/RETVAL. The stub must be a
+ * real function in module text: kprobe's int3 path has already
+ * preempt_disable()d and set current_kprobe; we must undo both
+ * (nch_reset_current_kprobe + preempt_enable_no_resched) before the
+ * stub returns, or the int3 trap context leaks into normal flow.
+ *
+ * Buffer-filter hooks (NCH_KRET): kretprobe entry/ret pairs. The
+ * ret handler edits regs->ax (return value) and the user buffer.
+ *
+ * OPTPROBES suppression: every kprobe gets a dummy post_handler —
+ * jump-optimized probes ignore regs->ip changes (arch/x86
+ * optimized_callback does not consult the pre_handler return path
+ * the same way), so we must never let the optimizer upgrade us.
+ * CONFIG_OPTPROBES=y is default on RHEL7 (3.10) and Photon (4.4).
+ */
+
+#include <linux/module.h>
+#include <linux/kprobes.h>
+#include <linux/kallsyms.h>
+
+/* <5.7: kallsyms_lookup_name is still exported — direct resolve_sym.
+ * (>=5.7 builds use ftrace_helper.c's kprobe-trick version and never
+ * compile this TU.) */
+#ifndef KPROBE_LOOKUP
+static unsigned long (*kallsyms_lookup_name_fn)(const char *name);
+unsigned long *resolve_sym(const char *symname)
+{
+    if (!kallsyms_lookup_name_fn)
+        kallsyms_lookup_name_fn = &kallsyms_lookup_name;
+    return (unsigned long *)kallsyms_lookup_name_fn(symname);
+}
+#endif
+#include <linux/string.h>
+#include <linux/percpu.h>
+#include <linux/version.h>
+#include "kprobe_helper.h"
+
+/* Reentrancy guard */
+DEFINE_PER_CPU(int, nch_kp_active);
+
+/* current_kprobe base + __per_cpu_offset, resolved at init (unexported). */
+static unsigned long nch_ck_base;          /* &current_kprobe */
+static unsigned long *nch_percpu_off;      /* __per_cpu_offset */
+
+void nch_kprobe_backend_init(void)
+{
+    nch_ck_base  = (unsigned long)kallsyms_lookup_name("current_kprobe");
+    nch_percpu_off = (unsigned long *)kallsyms_lookup_name("__per_cpu_offset");
+    /* NULL-safe: on kernels where resolution fails, IP-redirect hooks
+     * degrade to observe-only (pre_handler returns 0) — see
+     * nch_can_redirect(). */
+}
+
+static bool nch_can_redirect(void)
+{
+    return nch_ck_base && nch_percpu_off;
+}
+
+void nch_reset_current_kprobe(void)
+{
+    if (nch_can_redirect()) {
+        struct kprobe **p = (struct kprobe **)(
+            nch_ck_base + nch_percpu_off[smp_processor_id()]);
+        WRITE_ONCE(*p, NULL);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Skip stubs: canonical kprobe IP-redirect targets (Masami Hiramatsu,
+ * Documentation/trace/kprobes.txt). pre_handler sets regs->ip to the
+ * stub AND regs->ax to the value, then returns 1 — the single-step
+ * machinery resumes at the stub with the trap frame intact and the
+ * stub's own ret returns through the saved IP. Plain C functions are
+ * the correct form here. */
+/* Skip-path mechanics (settled): on pre_handler return 1 there is NO
+ * single-step — kprobe_int3_handler returns 1 and the int3 IRET
+ * restores RIP/RSP/RFLAGS from the trap frame, resuming AT our stub
+ * with the task stack ALREADY restored. At function entry the stack
+ * top is the CALLER's return address (pushed by the call that
+ * invoked the hooked syscall), so retq returns to the syscall caller
+ * with %rax = our value. Gadgets are prologue-free by construction
+ * (a C stub would also work — its push/pop are RSP-balanced — but
+ * the asm form makes the no-frame property explicit). */
+extern asmlinkage void nch_skip_enoent(void);
+extern asmlinkage void nch_skip_ebadf(void);
+extern asmlinkage void nch_skip_esrch(void);
+extern asmlinkage void nch_skip_zero(void);
+
+asm(".text                                  \n"
+    ".globl nch_skip_enoent                  \n"
+    "nch_skip_enoent:                        \n"
+    "   mov $-2, %eax    /* -ENOENT */       \n"
+    "   retq                                \n"
+    ".globl nch_skip_ebadf                   \n"
+    "nch_skip_ebadf:                         \n"
+    "   mov $-9, %eax    /* -EBADF  */       \n"
+    "   retq                                \n"
+    ".globl nch_skip_esrch                   \n"
+    "nch_skip_esrch:                         \n"
+    "   mov $-3, %eax    /* -ESRCH  */       \n"
+    "   retq                                \n"
+    ".globl nch_skip_zero                    \n"
+    "nch_skip_zero:                          \n"
+    "   xor %eax, %eax    /* 0 */            \n"
+    "   retq                                \n");
+
+unsigned long nch_skip_addr(int retval)
+{
+    switch (retval) {
+    case -ENOENT: return (unsigned long)nch_skip_enoent;
+    case -EBADF:  return (unsigned long)nch_skip_ebadf;
+    case -ESRCH:  return (unsigned long)nch_skip_esrch;
+    case 0:       return (unsigned long)nch_skip_zero;
+    default:      return 0;   /* unmapped retval — see contract note */
+    }
+}
+
+/* Hook contract: a blocking hook may return ONLY {0, -ENOENT, -EBADF,
+ * -ESRCH} on the kprobe backend. Unmapped values fall through to the
+ * original (fail-open) — extend this table before returning anything
+ * else from a <4.17 hook. */
+
+/* ------------------------------------------------------------------ */
+/* pre_handler trampoline — one per install, bound via container_of. */
+
+struct nch_kp_ctx {
+    struct ftrace_hook *hook;
+};
+
+static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
+{
+    struct ftrace_hook *hook = NULL;
+    int (*fn)(struct pt_regs *);
+    int ret, i;
+
+    /* struct kprobe on 3.10/4.4 has no private field — resolve the
+     * owning hook by matching the probe's breakpoint address against
+     * the installed side table (kp.addr == hook->address). */
+    for (i = 0; i < nch_nctx; i++) {
+        if (nch_ctxs[i].hook && nch_ctxs[i].hook->address ==
+            (unsigned long)p->addr) {
+            hook = nch_ctxs[i].hook;
+            break;
+        }
+    }
+    if (!hook)
+        return 0;                    /* not ours — run original */
+
+    fn = (int (*)(struct pt_regs *))hook->function;
+
+    /* Reentrancy: our own passthrough re-trips INT3. */
+    if (!nch_kp_guard_enter())
+        return 0;
+
+    ret = fn(regs);
+
+    if (ret == 0) {
+        nch_kp_guard_leave();
+        return 0;                    /* run original */
+    }
+
+    /* Skip the original: point IP at a stub that returns our value.
+     * Must undo the int3 trap context (current_kprobe + preempt)
+     * before the stub runs, or it leaks into normal flow. */
+    {
+        unsigned long stub = nch_skip_addr(ret);
+        if (stub && nch_can_redirect()) {
+            regs->ip = stub;
+            regs->ax = ret;
+            nch_reset_current_kprobe();
+            nch_kp_guard_leave();      /* per-CPU op before enabling migration */
+            preempt_enable_no_resched();
+            return 1;                 /* skip single-step */
+        }
+        /* No stub for this retval or resolution failed: fall back to
+ *        * running the original (observe-only) rather than corrupting
+ *        * the trap context. */
+        nch_kp_guard_leave();
+        return 0;
+    }
+}
+
+/* kprobe has no private field on 3.10/4.4 — bind via a side table. */
+#define NCH_MAX_KP 256
+static struct nch_kp_ctx nch_ctxs[NCH_MAX_KP];
+static int nch_nctx;
+
+static struct nch_kp_ctx *nch_ctx_alloc(struct ftrace_hook *hook)
+{
+    if (nch_nctx >= NCH_MAX_KP)
+        return NULL;
+    nch_ctxs[nch_nctx].hook = hook;
+    return &nch_ctxs[nch_nctx++];
+}
+
+/* ------------------------------------------------------------------ */
+/* dummy post_handler — MANDATORY OPTPROBES suppressor (see header). */
+static void nch_dummy_post(struct kprobe *p, struct pt_regs *regs,
+                           unsigned long flags) { }
+
+/* ------------------------------------------------------------------ */
+/* Install / remove — kprobe flavor. */
+
+static int nch_install_pre(struct ftrace_hook *hook)
+{
+    struct nch_kp_ctx *ctx = nch_ctx_alloc(hook);
+    if (!ctx)
+        return -ENOMEM;
+
+    memset(&hook->kp, 0, sizeof(hook->kp));
+    hook->kp.symbol_name  = hook->name;
+    hook->kp.pre_handler  = nch_kp_pre;
+    hook->kp.post_handler = nch_dummy_post;   /* OPTPROBES suppressor */
+
+    /* Bind ctx: we stash the ctx index in kp's fault-handling slack —
+     * but 3.10 struct kprobe has no private field, so we rely on the
+     * symbol-unique side table: pre_handler resolves the hook by the
+     * probe's symbol_name. */
+    return register_kprobe(&hook->kp);
+}
+
+/* 3.10/4.4 struct kretprobe lacks kp.symbol_name in the nested kp on
+ * some trees — set kr.kp.symbol_name explicitly. */
+static int nch_install_ret(struct ftrace_hook *hook)
+{
+    /* zero ONLY the embedded struct kprobe — entry_handler/handler/
+     * data_size were filled by KHOOK_KRET and must survive. */
+    memset(&hook->kr.kp, 0, sizeof(hook->kr.kp));
+    hook->kr.kp.symbol_name = hook->name;
+    hook->kr.kp.pre_handler  = NULL;
+    hook->kr.kp.post_handler = nch_dummy_post;
+    /* entry_handler / handler / data_size were filled by KHOOK_KRET. */
+    return register_kretprobe(&hook->kr);
+}
+
+int fh_install_hook(struct ftrace_hook *hook)
+{
+    int err;
+
+    hook->address = (unsigned long)resolve_sym(hook->name);
+    if (!hook->address)
+        return -ENOENT;
+
+    if (hook->kind == NCH_KRET)
+        err = nch_install_ret(hook);
+    else
+        err = nch_install_pre(hook);
+
+    if (err) {
+        hook->address = 0;
+        return err;
+    }
+    hook->installed = true;
+    return 0;
+}
+
+void fh_remove_hook(struct ftrace_hook *hook)
+{
+    if (!hook->address)
+        return;
+    if (hook->installed) {
+        if (hook->kind == NCH_KRET)
+            unregister_kretprobe(&hook->kr);
+        else
+            unregister_kprobe(&hook->kp);
+        hook->installed = false;
+    }
+}
+
+int fh_install_hooks(struct ftrace_hook *hooks, size_t count)
+{
+    size_t i;
+    int err;
+    for (i = 0; i < count; i++) {
+        err = fh_install_hook(&hooks[i]);
+        if (err) goto error;
+    }
+    return 0;
+error:
+    while (i--)
+        fh_remove_hook(&hooks[i]);
+    return err;
+}
+
+int fh_install_hooks_optional(struct ftrace_hook *hooks, size_t count)
+{
+    size_t i;
+    int err, rc = 0;
+    for (i = 0; i < count; i++) {
+        err = fh_install_hook(&hooks[i]);
+        if (err) {
+            hooks[i].address = 0;
+            hooks[i].installed = false;
+            rc = err;
+        }
+    }
+    return rc;
+}
+
+void fh_remove_hooks(struct ftrace_hook *hooks, size_t count)
+{
+    size_t i;
+    for (i = 0; i < count; i++)
+        fh_remove_hook(&hooks[i]);
+}

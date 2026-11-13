@@ -1,7 +1,7 @@
 #include "../include/core.h"
 #include "../include/hiding_directory_def.h"
 #include "../include/hiding_tcp.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include <linux/unix_diag.h>
 #include "../include/audit.h"
 #include <net/af_unix.h>

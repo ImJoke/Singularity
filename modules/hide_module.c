@@ -1,5 +1,5 @@
 #include "../include/hide_module.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include <linux/uaccess.h>
 
 notrace void module_hide_mod_tree(void);

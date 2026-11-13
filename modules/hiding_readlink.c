@@ -1,5 +1,5 @@
 #include "../include/core.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include "../include/hiding_stat.h"
 
 static asmlinkage long (*orig_readlink)(const struct pt_regs *);

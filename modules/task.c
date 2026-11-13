@@ -14,7 +14,7 @@
  */
 
 #include "../include/core.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include "../include/hidden_pids.h"
 #include "../include/task.h"
 

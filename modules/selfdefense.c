@@ -4,7 +4,7 @@ Initial and poop version of singularity selfdefense.c module
 
 
 #include "../include/core.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include "../include/selfdefense.h"
 #include "../include/hide_module.h"
 

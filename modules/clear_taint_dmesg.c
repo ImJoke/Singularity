@@ -1,5 +1,5 @@
 #include "../include/core.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include "../include/clear_taint_dmesg.h"
 #include "../include/hidden_pids.h"
 #include "../include/selfdefense.h"

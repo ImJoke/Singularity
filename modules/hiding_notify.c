@@ -6,7 +6,7 @@
  * Guard the entire file; the header provides inline stubs for <5.9. */
 
 #include "../include/core.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include "../include/hiding_directory_def.h"
 
 /*

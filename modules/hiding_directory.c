@@ -1,5 +1,5 @@
 #include "../include/core.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include "../include/nch_str.h"
 #include "../include/hidden_pids.h"
 #include "../include/hiding_directory_def.h"

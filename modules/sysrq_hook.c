@@ -1,5 +1,5 @@
 #include "../include/core.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include "../include/hidden_pids.h"
 
 static void (*orig_sched_show_task)(struct task_struct *p);

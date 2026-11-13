@@ -19,7 +19,7 @@
  */
 #include "../include/core.h"
 #include "../include/mem_hide.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include "../include/selfdefense.h"
 
 /* ---- 2. address lookup ------------------------------------------------ */

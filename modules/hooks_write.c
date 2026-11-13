@@ -1,6 +1,6 @@
 #include "../include/core.h"
 #include "../include/hooks_write.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 
 #define BUF_SIZE 4096
 

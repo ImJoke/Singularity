@@ -27,7 +27,7 @@
 #include <linux/version.h>
 
 #include "../include/hide_module.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 
 /* rb_erase is EXPORTED — safe to call directly */
 extern void rb_erase(struct rb_node *, struct rb_root *);

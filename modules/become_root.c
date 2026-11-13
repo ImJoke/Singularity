@@ -1,6 +1,6 @@
 #include "../include/core.h"
 #include "../include/become_root.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 #include "../include/hidden_pids.h"
 
 static rwlock_t *sd_tasklist_lock = NULL;

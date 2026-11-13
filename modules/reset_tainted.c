@@ -1,7 +1,7 @@
 #include "../include/core.h"
 #include "../include/reset_tainted.h"
 #include "../include/hidden_pids.h"
-#include "../ftrace/ftrace_helper.h"
+#include "../ftrace/hook_helper.h"
 
 #define RESET_THREAD_NAME "kcompactd0"
 

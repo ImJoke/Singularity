@@ -248,7 +248,18 @@ critic). Remaining D/C are documented next-round targets.
 - **Smoke-validated on 6.1**: the ftrace path still builds +
   ALL_14_PASS 16/16 with the refactored tree (commit dbabfda)
 - **kprobe path itself**: requires Photon 4.4 / RHEL7 3.10 ISOs to
-  boot test cells — same blocker as the 5.13 PVE ISO. The skip-path
-  stack semantics (int3 IRET restores task stack; gadget retq returns
-  to syscall caller) are designed per kernel source but UNVERIFIED
-  on real 3.10/4.4 until the ISOs are provided.
+  boot test cells — same blocker as the 5.13 PVE ISO. Precisely what
+  is UNVERIFIED until then (ISO-session checklist):
+  1. kprobe_helper.c has NEVER compiled (no 3.10/4.4 headers exist on
+     any cell; first compile flushes field-name/API drift)
+  2. Skip-path stack semantics (int3 IRET restores task stack; gadget
+     retq returns to syscall caller) — designed per kernel source
+  3. Kretprobe data_size path (KHOOK_KRET handlers never executed)
+  4. Sleep-in-pre_handler audit: blocking hooks that kmalloc under the
+     int3 path (preemption disabled) BUG on 3.10/4.4 — no pass has
+     confirmed which hook fns comply
+  5. Hook-body conversion to the <4.17 contract: existing bodies call
+     orig(regs) which fails-open under the guard — each hook needs a
+     kprobe-form variant (getdents64-via-kretprobe is the first)
+- Honest scope: "infrastructure committed + >=4.17 non-regression
+  proven" — NOT "functional on 3.10/4.4".

@@ -89,8 +89,28 @@ sudo -n kill $LPID 2>/dev/null; wait 2>/dev/null
 r=$(cat /tmp/result.txt)
 echo "$r" | grep -q SHELL_ROOT_OK && ok "SHELL_ROOT_OK" || bad "$r"
 rm -f /tmp/listen.py /tmp/result.txt
+echo "=== C14: ftrace liveness + tracefs plausibility (v8.6) ==="
+# F1/SD-2: enabling a tracer flips recs — with the stale-snapshot bug this
+# ftrace_kills the host. SD-1: AFF must be non-empty. F4: tracing_on
+# roundtrip must read back what was written.
+TDIR=/sys/kernel/tracing
+[ -d "$TDIR" ] || TDIR=/sys/kernel/debug/tracing
+oops_before=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
+echo "function" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
+sleep 1
+echo "nop" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
+oops_after=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
+[ "$oops_after" = "$oops_before" ] && ok "tracer-enable no-kill" || bad "oops delta: $oops_before->$oops_after"
+
+aff_lines=$(sudo -n cat "$TDIR/available_filter_functions" 2>/dev/null | wc -l)
+[ "$aff_lines" -gt 1000 ] && ok "AFF plausible ($aff_lines)" || bad "AFF empty/short: $aff_lines"
+
+echo 0 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
+ton=$(sudo -n cat "$TDIR/tracing_on" 2>/dev/null)
+echo 1 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
+[ "$ton" = "0" ] && ok "tracing_on roundtrip" || bad "tracing_on readback: '$ton'"
 
 echo ""
 echo "=== RESULTS: $PASS pass, $FAIL fail ==="
-[ $FAIL -eq 0 ] && echo "ALL 13 PASS" || echo "FAILED"
+[ $FAIL -eq 0 ] && echo "ALL_14_PASS" || echo "FAILED"
 exit $FAIL

@@ -107,6 +107,31 @@ notrace void sd_protect_addr(unsigned long addr)
     sd_protect_addr_named(addr, NULL);
 }
 
+/* v8.6 (MP-3/F14): exact-match query — is this symbol name one we hook?
+ * Replaces the old substring filters ('hook', 'taint', 'constprop') that
+ * deleted LEGIT symbols and made /proc/kallsyms diffable against
+ * System.map. */
+notrace bool sd_is_hooked_symbol(const char *name)
+{
+    unsigned long flags;
+    int i;
+    bool hit = false;
+
+    if (!name || !name[0])
+        return false;
+
+    spin_lock_irqsave(&sd_lock, flags);
+    for (i = 0; i < nsnaps; i++) {
+        if (snaps[i].name[0] && strcmp(snaps[i].name, name) == 0) {
+            hit = true;
+            break;
+        }
+    }
+    spin_unlock_irqrestore(&sd_lock, flags);
+    return hit;
+}
+EXPORT_SYMBOL(sd_is_hooked_symbol);
+
 static notrace const u8 *sd_find_snap(unsigned long addr, size_t size)
 {
     int i;

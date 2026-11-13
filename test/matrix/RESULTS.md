@@ -183,3 +183,26 @@ was either live-verified or source-verified this session:
    hook (no copy_from_kernel_nofault in that path); requires root +
    CAP_SYS_RAWIO to read. Partial: SD-7 name fabrication fixed; the
    vread leak itself is accepted with the encrypted-at-rest argument.
+
+## v8.6 — Matrix re-validation (all cells on ONE tree)
+
+| Cell | Kernel | Battery | C14 detail |
+|---|---|---|---|
+| 1 | 6.1.0-54 | **ALL_14_PASS 16/16** | tracer-no-kill + AFF(92686) + ton-roundtrip |
+| 2 | 6.8.0-147 | **ALL_14_PASS 16/16** | tracer-no-kill + AFF(79449) + ton-roundtrip |
+| 5 | 5.15.0-203 | **ALL_14_PASS 16/16** | tracer-no-kill + AFF(94392) + ton-roundtrip |
+| 3 | 5.4.0-216 | **ALL_14_PASS 16/16** | tracer-skip(<5.8 known-limit) + AFF(93858) + ton-roundtrip |
+| 4 | 5.10.0-46 | **ALL_14_PASS 16/16** | tracer-no-kill + AFF(87339) + ton-roundtrip |
+
+LKRG armed (6.1): 0 violations 30+ min coexist; sysctl pint/pcfi/umh/kint
+all read 1 (SD-4 fix live); Diamorphine calibration → LKRG panic via
+serial (sensor proven, bypass proven). Strings: SINGTRIG 0 hits
+(anti-fold).
+
+Runtime bugs found & fixed by this validation cycle:
+- kmsg unbounded retry loop → soft lockup cascade (bounded at 64)
+- kallsyms_on_each_symbol ABI drift (<6.8 4-arg callback) → version gate
+- kmalloc(2MB) order-9 fails on low-mem 5.4 → kvmalloc
+- copy_to_user from vmalloc → HARDENED_USERCOPY -EFAULT → kmalloc bounce
+- tracing_on fake-read never advanced f_pos → cat infinite loop
+- GCC const-folded the XOR magic decode back to plaintext → volatile

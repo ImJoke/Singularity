@@ -1449,12 +1449,18 @@ static notrace asmlinkage ssize_t hook_read(const struct pt_regs *regs) {
              * printed the real kernel value. Serve the saved value. */
             if (is_real_tracing_on_file(check_file)) {
                 size_t fake_len = strlen(saved_tracing_on_value);
-                fput(check_file);
-                if (fake_len <= count) {
-                    if (!copy_to_user(user_buf, saved_tracing_on_value, fake_len))
-                        return fake_len;
+                ssize_t sret = 0;
+                /* v8.6 hang fix: seq_file semantics — serve once, then
+                 * EOF. The old code never advanced f_pos, so `cat`
+                 * re-read the same "0\n" forever (the C14 tracing_on
+                 * roundtrip hung the whole battery). */
+                if (check_file->f_pos == 0 && fake_len <= count &&
+                    !copy_to_user(user_buf, saved_tracing_on_value, fake_len)) {
+                    check_file->f_pos += fake_len;
+                    sret = (ssize_t)fake_len;
                 }
-                return -EFAULT;
+                fput(check_file);
+                return sret;
             }
             fput(check_file);
         }

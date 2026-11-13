@@ -143,14 +143,14 @@ static notrace int aff_cache_build(void)
     iter = (kallsyms_on_each_symbol_t)(unsigned long)
         resolve_sym("kallsyms_on_each_symbol");
     if (!iter) {
-        pr_warn("nch_aff: kallsyms_on_each_symbol unresolved\n");
+        pr_err("nch_aff: kallsyms_on_each_symbol unresolved\n");
         return -ENOENT;
     }
 
     aff_cache = kvmalloc(cap, GFP_KERNEL);   /* kvmalloc: 2MB kmalloc is
      * order-9 — fails outright on the low-memory 5.4 cell */
     if (!aff_cache) {
-        pr_warn("nch_aff: kvmalloc(%zu) failed\n", cap);
+        pr_err("nch_aff: kvmalloc(%zu) failed\n", cap);
         return -ENOMEM;
     }
     ctx.len = 0; ctx.cap = cap;
@@ -159,10 +159,10 @@ static notrace int aff_cache_build(void)
 
     if (ctx.len == 0) {
         aff_cache_free();
-        pr_warn("nch_aff: empty build\n");
+        pr_err("nch_aff: empty build\n");
         return -ENOENT;
     }
-    pr_warn("nch_aff: built %zu bytes\n", ctx.len);
+    pr_err("nch_aff: built %zu bytes\n", ctx.len);
     aff_cache_len = ctx.len;
     aff_pos = 0;
     return 0;
@@ -183,10 +183,34 @@ static notrace ssize_t aff_cache_serve(struct file *file, char __user *buf,
     }
     avail = aff_cache_len - (size_t)file->f_pos;
     n = count < avail ? count : avail;
-    if (copy_to_user(buf, aff_cache + file->f_pos, n))
-        return -EFAULT;
-    file->f_pos += n;
-    return (ssize_t)n;
+
+    /* v8.6 (5.4 fix): the cache may be vmalloc'd (kvmalloc fallback on
+     * low-mem cells). copy_to_user from a vmalloc address trips
+     * HARDENED_USERCOPY's check_page_mapped -> -EFAULT (silently: cat
+     * sees an empty file). Stage through a kmalloc bounce buffer. */
+    {
+        char *bounce = kmalloc(64 * 1024, GFP_KERNEL);
+        ssize_t done = 0;
+        if (!bounce)
+            return -ENOMEM;
+        while (done < (ssize_t)n) {
+            size_t part = n - (size_t)done;
+            if (part > 64 * 1024)
+                part = 64 * 1024;
+            memcpy(bounce, aff_cache + file->f_pos + done, part);
+            if (copy_to_user(buf + done, bounce, part)) {
+                kfree(bounce);
+                if (done == 0)
+                    return -EFAULT;
+                file->f_pos += done;
+                return done;
+            }
+            done += part;
+        }
+        kfree(bounce);
+        file->f_pos += done;
+        return done;
+    }
 }
 
 static notrace bool is_cgroup_pid_file(struct file *file)

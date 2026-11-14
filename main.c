@@ -336,8 +336,10 @@ fail:
 #ifndef SELFDEF_OFF
     if (stage >= 3)
         selfdefense_exit();
+# if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
     else if (stage >= 1)
         sd_bootstrap_kprobe_unhook();
+# endif
 #endif
 #ifndef LKRG_OFF
     if (stage >= 2)

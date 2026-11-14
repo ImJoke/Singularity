@@ -805,7 +805,9 @@ notrace void selfdefense_exit(void)
         }
         sd_lime_installed = 0;
     }
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
     sd_bootstrap_kprobe_unhook();
+#endif
 
     nsnaps = 0;
 }

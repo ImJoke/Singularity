@@ -244,11 +244,27 @@ static int nch_install_ret(struct ftrace_hook *hook)
     return register_kretprobe(&hook->kr);
 }
 
+static unsigned long nch_resolve_310(struct ftrace_hook *hook)
+{
+    unsigned long addr = (unsigned long)resolve_sym(hook->name);
+    if (addr)
+        return addr;
+    /* <4.17 fallback: __x64_sys_openat -> sys_openat (no wrappers).
+     * Strip the "__x64_"/"__ia32_"/"__ia32_compat_" prefix, keep "sys_*". */
+    if (strncmp(hook->name, "__ia32_compat_", 14) == 0)
+        addr = (unsigned long)resolve_sym(hook->name + 14);
+    else if (strncmp(hook->name, "__x64_", 7) == 0)
+        addr = (unsigned long)resolve_sym(hook->name + 7);
+    else if (strncmp(hook->name, "__ia32_", 8) == 0)
+        addr = (unsigned long)resolve_sym(hook->name + 8);
+    return addr;
+}
+
 int fh_install_hook(struct ftrace_hook *hook)
 {
     int err;
 
-    hook->address = (unsigned long)resolve_sym(hook->name);
+    hook->address = nch_resolve_310(hook);
     if (!hook->address)
         return -ENOENT;
 

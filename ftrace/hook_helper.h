@@ -20,6 +20,11 @@
 #else
 #include "kprobe_helper.h"
 
+/* v8.6 (3.10/4.4): syscall symbols are plain sys_* — the __x64_/__ia32_
+ * wrapper prefixes don't exist. resolve_sym in kprobe_helper.c falls
+ * back to the stripped name automatically. */
+#endif
+
 /* HOOK() — same shape as the ftrace backend's; kind defaults to
  * NCH_KPRE (zero-filled) so existing hook tables compile unchanged.
  * On <4.17 the .function contract is:

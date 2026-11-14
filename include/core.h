@@ -78,7 +78,12 @@
 #include <linux/jiffies.h>
 #include <linux/icmp.h>
 #include <linux/inet.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,18,0)
 #include <linux/umh.h>
+#else
+/* <4.18: umh.h doesn't exist; call_usermodehelper_* live in linux/kmod.h */
+#include <linux/kmod.h>
+#endif
 #include <linux/workqueue.h>
 #include <net/ipv6.h>
 #include <linux/tracepoint.h>

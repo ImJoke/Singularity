@@ -397,9 +397,13 @@ static notrace void sd_module_phys_range(unsigned long *phys_start,
         va = lo;
         size = (hi > lo) ? (hi - lo) : 0;
     }
-#else
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,0)
     va   = (unsigned long)THIS_MODULE->core_layout.base;
     size = THIS_MODULE->core_layout.size;
+#else
+    /* 3.10: module struct has module_core/core_size (no core_layout) */
+    va   = (unsigned long)THIS_MODULE->module_core;
+    size = THIS_MODULE->core_size;
 #endif
 
     if (!va || !size) {
@@ -550,9 +554,13 @@ static void sd_init_mod_pages(void)
             }
         }
     }
-#else
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,0)
     va   = (unsigned long)THIS_MODULE->core_layout.base;
     size = THIS_MODULE->core_layout.size;
+#else
+    /* 3.10: module struct has module_core/core_size (no core_layout) */
+    va   = (unsigned long)THIS_MODULE->module_core;
+    size = THIS_MODULE->core_size;
     for (offset = 0; offset < size && sd_mod_phys_count < SD_MAX_MOD_PAGES;
          offset += PAGE_SIZE) {
         pg = vmalloc_to_page((void *)(va + offset));

@@ -263,3 +263,29 @@ critic). Remaining D/C are documented next-round targets.
      kprobe-form variant (getdents64-via-kretprobe is the first)
 - Honest scope: "infrastructure committed + >=4.17 non-regression
   proven" — NOT "functional on 3.10/4.4".
+
+## 3.10 CentOS 7 — kprobe backend FIRST LOAD (2026-11-14)
+
+Cell 6 (CentOS 7 GenericCloud-2009, kernel 3.10.0-1160.el7) provisioned
+via auto-download (cloud.centos.org) — the "ISO-blocked" handoff was
+WRONG for this target; only PVE 5.13 needs a manual ISO.
+
+**First load achieved** (test/matrix/3.10/battery-v8.6-first-load.log):
+- C2 insmod PASS — module loads, self-hides, VM stays alive
+- C3 /proc/modules hidden, C4 /sys/module hidden, C5 kallsyms clean
+- C10 no-oops, C11 taint0, C13 port hidden
+- C6/C7/C9/C12 FAIL (expected): hooks registered but INERT — per-hook
+  <4.17 conversion is the next session's work
+
+**13 commits to reach first-load** (all live-verified on the 3.10 cell):
+umh.h→kmod.h gate, io_uring.h gate, within_module→nch_self, start_time
+timespec→ns, statx full gate, C99 for loader/stager/chacha_tool,
+mm_pgtables_bytes shim, module struct module_core/core_size (3-way),
+kallsyms symtab direct fields, mod_tree list-only no-op, ftrace
+bootstrap gate, unhook-call gates, __x64_ prefix-strip resolve,
+skip-on-missing installer, init-done passthrough gate, and the
+critical NULL-RIP fix (pre_handler observe-only until conversion).
+
+**Runtime crash root-caused from serial**: hook_netlink_unicast+0x5a →
+NULL RIP — ftrace-style hook body called orig(regs) against a direct-arg
+original on 3.10. Probes now register but stay inert.

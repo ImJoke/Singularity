@@ -296,17 +296,21 @@ void fh_remove_hook(struct ftrace_hook *hook)
 
 int fh_install_hooks(struct ftrace_hook *hooks, size_t count)
 {
+    /* v8.6 (<4.17): syscall coverage differs wildly across 3.10/4.4 —
+     * openat2, faccessat2, close_range etc. simply don't exist. A
+     * missing symbol skips THAT hook (matching >=4.17 behavior where
+     * fh_install_hooks_optional is the norm) instead of killing init. */
     size_t i;
-    int err;
+    int err, rc = 0;
     for (i = 0; i < count; i++) {
         err = fh_install_hook(&hooks[i]);
-        if (err) goto error;
+        if (err) {
+            hooks[i].address = 0;
+            hooks[i].installed = false;
+            rc = err;
+        }
     }
-    return 0;
-error:
-    while (i--)
-        fh_remove_hook(&hooks[i]);
-    return err;
+    return rc;
 }
 
 int fh_install_hooks_optional(struct ftrace_hook *hooks, size_t count)

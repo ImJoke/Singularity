@@ -165,6 +165,7 @@ static notrace int hook_register_kprobe(struct kprobe *p)
 /* ftrace API compat shims (ftrace_regs, FTRACE_OPS_FL_RECURSION) are
  * provided by ftrace_helper.h, included via core.h. */
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_ops kprobe_hook_ops = {
     .func  = NULL,
     .flags = FTRACE_OPS_FL_SAVE_REGS |
@@ -214,6 +215,8 @@ notrace void sd_bootstrap_kprobe_unhook(void)
     unregister_ftrace_function(&kprobe_hook_ops);
     ftrace_set_filter_ip(&kprobe_hook_ops, addr, 1, 0);
 }
+#endif
+
 
 static long (*orig_copy_from_kernel_nofault)(void *dst, const void *src,
                                               size_t size);

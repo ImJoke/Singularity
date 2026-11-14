@@ -150,8 +150,10 @@ static int __init nch_init(void)
      * (direct addr — resolve_sym can't run before the bootstrap hook). */
 
 #ifndef SELFDEF_OFF
+# if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
     if (sd_bootstrap_kprobe_hook())
         goto fail;
+# endif
 #endif
     stage = 1;
 

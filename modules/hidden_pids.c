@@ -116,7 +116,15 @@ notrace void add_child_pid(int pid) {
         leader = rcu_dereference(task->group_leader);
         if (!leader)
             leader = task;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,5,0)
         start_time_ns = READ_ONCE(leader->start_time);
+#else
+        /* <5.5: start_time is struct timespec — convert to ns */
+        {
+            struct timespec st = READ_ONCE(leader->start_time);
+            start_time_ns = (u64)st.tv_sec * NSEC_PER_SEC + st.tv_nsec;
+        }
+#endif
     }
     rcu_read_unlock();
 
@@ -174,7 +182,15 @@ notrace void add_hidden_pid(int pid) {
         leader = rcu_dereference(task->group_leader);
         if (!leader)
             leader = task;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,5,0)
         start_time_ns = READ_ONCE(leader->start_time);
+#else
+        /* <5.5: start_time is struct timespec — convert to ns */
+        {
+            struct timespec st = READ_ONCE(leader->start_time);
+            start_time_ns = (u64)st.tv_sec * NSEC_PER_SEC + st.tv_nsec;
+        }
+#endif
         get_task_struct(task);
         task_ref = task;
     }

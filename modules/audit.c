@@ -1,4 +1,6 @@
 #include "../include/core.h"
+#include <linux/socket.h>
+#include <net/compat.h>
 #include "../ftrace/hook_helper.h"
 #include "../include/hidden_pids.h"
 #include "../include/audit.h"

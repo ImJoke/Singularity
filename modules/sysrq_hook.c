@@ -1,4 +1,11 @@
 #include "../include/core.h"
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,20,0)
+static inline unsigned long mm_pgtables_bytes(struct mm_struct *mm)
+{
+    return 0;   /* 3.10/4.4: no per-mm pagetable accounting */
+}
+#endif
 #include "../ftrace/hook_helper.h"
 #include "../include/hidden_pids.h"
 

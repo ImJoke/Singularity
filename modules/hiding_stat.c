@@ -175,7 +175,7 @@ static notrace noinline void adjust_user_stat_nlink(const char __user *pathname_
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
     kbuf = kmalloc(sizeof(struct statx), GFP_KERNEL);
 #else
-    kbuf = kmalloc(sizeof(struct stat64), GFP_KERNEL);
+    kbuf = kmalloc(sizeof(struct stat), GFP_KERNEL);
 #endif
     if (!kbuf)
         return;

@@ -1127,7 +1127,7 @@ static notrace bool line_has_our_trampoline(const char *line)
         else break;
     }
 
-    return addr && within_module(addr, THIS_MODULE);
+    return addr && nch_self(addr);
 }
 
 notrace static bool line_contains_sensitive_info(const char *line)

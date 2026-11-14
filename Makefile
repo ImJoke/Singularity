@@ -194,7 +194,7 @@ $(BLOB_KEY_FILE): | $(RELEASE_DIR)
 # ---- Stager: generic blob loader (key baked in at compile time) ----
 $(RELEASE_DIR)/stager: $(STAGER_SRC) $(CHACHA_SRC) $(BLOB_KEY_FILE) | $(RELEASE_DIR)
 	@KEY_ARRAY=$$(python3 -c "h=open('$(BLOB_KEY_FILE)').read().strip(); print('{'+','.join('0x'+h[i:i+2] for i in range(0,64,2))+'}')" ); \
-	gcc -Os "-DBLOB_KEY=$$KEY_ARRAY" -o $@ $(STAGER_SRC) $(CHACHA_SRC)
+	gcc -std=c99 -Os "-DBLOB_KEY=$$KEY_ARRAY" -o $@ $(STAGER_SRC) $(CHACHA_SRC)
 	strip $@
 
 # ---- ChaCha tool: encrypt/decrypt ----

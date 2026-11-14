@@ -280,6 +280,8 @@ static notrace bool should_hide_inet_diag(struct inet_diag_msg *diag)
 
 notrace long filter_sock_diag_messages(unsigned char *buf, long len)
 {
+    bool hide;
+    __u8 family;
     struct nlmsghdr *nlh;
     struct inet_diag_msg *diag_msg;
     unsigned char *pos = buf;
@@ -308,9 +310,9 @@ notrace long filter_sock_diag_messages(unsigned char *buf, long len)
             break;
         }
         
-        bool hide = false;
+        hide = false;
         if (nlh->nlmsg_type == SOCK_DIAG_BY_FAMILY) {
-            __u8 family = *((__u8 *)NLMSG_DATA(nlh));
+            family = *((__u8 *)NLMSG_DATA(nlh));
 
             if (family == AF_INET || family == AF_INET6) {
                 diag_msg = NLMSG_DATA(nlh);

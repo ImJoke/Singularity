@@ -171,6 +171,13 @@ static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
     if (!atomic_read(&nch_kp_init_done))
         return 0;
 
+    /* v8.6 (hook-conversion pending): hook bodies are ftrace-style —
+     * they call orig(regs), which is a DIRECT-ARG function on <4.17.
+     * Calling it with pt_regs crashes (NULL RIP via hook_netlink_
+     * uncast, serial-verified). Until each hook gets a <4.17 variant,
+     * probes stay registered but INERT (observe-only). */
+    return 0;
+
     /* Reentrancy: our own passthrough re-trips INT3. */
     if (!nch_kp_guard_enter())
         return 0;

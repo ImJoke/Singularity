@@ -35,5 +35,4 @@
     { .name = (_name), .function = (_hook), .original = (_orig), \
       .kind = NCH_KPRE }
 #endif
-#endif /* version gate */
 #endif /* HOOK_HELPER_H */

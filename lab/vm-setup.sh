@@ -272,7 +272,8 @@ do_build() { # $1=N $2=tarball-on-vps
         centos|rhel)
             # CentOS 7 EOL: mirror.centos.org dead — repoint to vault first
             sudo -n sed -i "s|^mirrorlist=|#mirrorlist=|; s|^#baseurl=http://mirror.centos.org|baseurl=http://vault.centos.org|" /etc/yum.repos.d/CentOS-*.repo
-            sudo -n yum install -yq kernel-devel-$(uname -r) make gcc perl > /tmp/apt.log 2>&1 \
+            sudo -n yum install -yq epel-release > /tmp/apt.log 2>&1
+            sudo -n yum install -yq kernel-devel-$(uname -r) make gcc perl python3 >> /tmp/apt.log 2>&1 \
                 || { echo "YUM_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
             ;;
         photon)

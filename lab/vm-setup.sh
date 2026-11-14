@@ -265,19 +265,33 @@ do_build() { # $1=N $2=tarball-on-vps
         sed -i "s/^C2_PORT ?= .*/C2_PORT ?= 8443/" /tmp/tk/config.mk
         sed -i "s|-DPORT=\$(C2_PORT) -DHIDDEN_PORT=\$(C2_PORT)|-DPORT=19999 -DHIDDEN_PORT=19999|" /tmp/tk/Makefile
         # exact headers for the running kernel; output kept for diagnosis
-        # Debian 11 (bullseye) is EOL: security pool 404s for old kernels.
-        # Fallback: point sources at archive.debian.org and retry once.
-        if ! sudo -n apt-get install -yq linux-headers-$(uname -r) make gcc > /tmp/apt.log 2>&1; then
-            echo "apt install failed — trying archive.debian.org fallback" >> /tmp/apt.log
-            echo "deb http://archive.debian.org/debian-security bullseye-security main" \
-                | sudo -n tee /etc/apt/sources.list.d/archive.list > /dev/null
-            sudo -n apt-get -o Acquire::Check-Valid-Until=false update >> /tmp/apt.log 2>&1
-            sudo -n apt-get install -yq --no-install-recommends \
-                -o Acquire::Check-Valid-Until=false \
-                linux-headers-$(uname -r) make gcc >> /tmp/apt.log 2>&1 \
-                || { echo "APT_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
-        fi
-        command -v make >/dev/null || { echo "FATAL: make missing after apt install"; exit 1; }
+        # Distro-aware: centos→yum (kernel-devel), photon→tdnf (linux-devel),
+        # debian/ubuntu→apt (with EOL archive fallback).
+        case "$(cat /etc/os-release | grep ^ID= | cut -d= -f2)" in
+        centos|rhel)
+            # CentOS 7 EOL: mirror.centos.org dead — repoint to vault first
+            sudo -n sed -i "s|^mirrorlist=|#mirrorlist=|; s|^#baseurl=http://mirror.centos.org|baseurl=http://vault.centos.org|" /etc/yum.repos.d/CentOS-*.repo
+            sudo -n yum install -yq kernel-devel-$(uname -r) make gcc perl > /tmp/apt.log 2>&1 \
+                || { echo "YUM_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
+            ;;
+        photon)
+            sudo -n tdnf install -yq linux-devel make gcc > /tmp/apt.log 2>&1 \
+                || { echo "TDNF_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
+            ;;
+        *)
+            if ! sudo -n apt-get install -yq linux-headers-$(uname -r) make gcc > /tmp/apt.log 2>&1; then
+                echo "apt install failed — trying archive.debian.org fallback" >> /tmp/apt.log
+                echo "deb http://archive.debian.org/debian-security bullseye-security main" \
+                    | sudo -n tee /etc/apt/sources.list.d/archive.list > /dev/null
+                sudo -n apt-get -o Acquire::Check-Valid-Until=false update >> /tmp/apt.log 2>&1
+                sudo -n apt-get install -yq --no-install-recommends \
+                    -o Acquire::Check-Valid-Until=false \
+                    linux-headers-$(uname -r) make gcc >> /tmp/apt.log 2>&1 \
+                    || { echo "APT_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
+            fi
+            ;;
+        esac
+        command -v make >/dev/null || { echo "FATAL: make missing after package install"; exit 1; }
         rm -f /tmp/build.rc
         setsid bash -c "cd /tmp/tk && make release RELEASE_ALLOW_DEFAULT=1 > /tmp/build.log 2>&1; echo rc=\$? > /tmp/build.rc" </dev/null >/dev/null 2>&1 &
         echo build_started

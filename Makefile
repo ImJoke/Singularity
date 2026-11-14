@@ -199,7 +199,7 @@ $(RELEASE_DIR)/stager: $(STAGER_SRC) $(CHACHA_SRC) $(BLOB_KEY_FILE) | $(RELEASE_
 
 # ---- ChaCha tool: encrypt/decrypt ----
 $(RELEASE_DIR)/chacha_tool: $(CHACHA_TOOL_SRC) $(CHACHA_SRC) | $(RELEASE_DIR)
-	gcc -O2 -o $@ $(CHACHA_TOOL_SRC) $(CHACHA_SRC)
+	gcc -std=c99 -O2 -o $@ $(CHACHA_TOOL_SRC) $(CHACHA_SRC)
 	strip $@
 
 # ---- Loader: revshell PTY agent ----

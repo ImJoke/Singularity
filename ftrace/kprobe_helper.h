@@ -83,6 +83,8 @@ DECLARE_PER_CPU(int, nch_kp_active);
 /* 2. reset_current_kprobe — not exported on 3.10/4.4; resolved at
  * init from kallsyms (per-cpu offset arithmetic). */
 void nch_kprobe_backend_init(void);   /* resolve current_kprobe base */
+#include <linux/atomic.h>
+extern atomic_t nch_kp_init_done;     /* set by main.c when init completes */
 void nch_reset_current_kprobe(void);  /* clear per-CPU current_kprobe */
 
 int  fh_install_hook(struct ftrace_hook *hook);

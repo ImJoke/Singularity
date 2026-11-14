@@ -273,6 +273,11 @@ static int __init nch_init(void)
     stage = NCH_STAGE_MAX;
 
     module_hide_current_deferred();
+    /* v8.6 (3.10 crash fix): kprobe pre_handlers now pass through
+     * until this point — installing probes on __module_address etc.
+     * fired inside our own init path otherwise. */
+    atomic_set(&nch_kp_init_done, 1);
+
     return 0;
 
 fail:

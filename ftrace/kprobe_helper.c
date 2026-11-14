@@ -43,6 +43,12 @@ unsigned long *resolve_sym(const char *symname)
 /* Reentrancy guard */
 DEFINE_PER_CPU(int, nch_kp_active);
 
+/* v8.6 (3.10 crash fix): kprobes on __module_address/kallsyms_lookup fire
+ * during our OWN init (sd_protect_addr -> resolve_sym chain). Until
+ * nch_init() completes, every pre_handler passes through. */
+atomic_t nch_kp_init_done = ATOMIC_INIT(0);
+EXPORT_SYMBOL(nch_kp_init_done);
+
 /* current_kprobe base + __per_cpu_offset, resolved at init (unexported). */
 static unsigned long nch_ck_base;          /* &current_kprobe */
 static unsigned long *nch_percpu_off;      /* __per_cpu_offset */
@@ -159,6 +165,11 @@ static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
         return 0;                    /* not ours — run original */
 
     fn = (int (*)(struct pt_regs *))hook->function;
+
+    /* Init-in-progress: our own install path trips these probes
+     * (register_kprobe arms immediately on 3.10). Pass through. */
+    if (!atomic_read(&nch_kp_init_done))
+        return 0;
 
     /* Reentrancy: our own passthrough re-trips INT3. */
     if (!nch_kp_guard_enter())

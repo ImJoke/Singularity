@@ -176,6 +176,7 @@ static notrace noinline void adjust_user_stat_nlink(const char __user *pathname_
     if (!kbuf)
         return;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
     if (is_statx) {
         struct statx *kstx = kbuf;
         if (copy_from_user(kstx, user_stat, sizeof(*kstx)))
@@ -192,6 +193,7 @@ static notrace noinline void adjust_user_stat_nlink(const char __user *pathname_
         copy_to_user(user_stat, kstx, sizeof(*kstx));
         goto out;
     }
+#endif
 
     if (stat_size == sizeof(struct stat)) {
         struct stat *kst = kbuf;
@@ -256,8 +258,10 @@ out:
 }
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
 static asmlinkage long (*real_sys_statx)(const struct pt_regs *);
 static asmlinkage long (*real_sys_statx32)(const struct pt_regs *);
+#endif
 static asmlinkage long (*real_sys_lstat)(const struct pt_regs *);
 static asmlinkage long (*real_sys_lstat32)(const struct pt_regs *);
 static asmlinkage long (*real_sys_stat)(const struct pt_regs *);
@@ -267,6 +271,7 @@ static asmlinkage long (*real_sys_newstat32)(const struct pt_regs *);
 static asmlinkage long (*real_sys_newlstat)(const struct pt_regs *);
 static asmlinkage long (*real_sys_newlstat32)(const struct pt_regs *);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
 static notrace asmlinkage long hooked_sys_statx(const struct pt_regs *regs)
 {
     const char __user *pathname = (const char __user *)regs->si;
@@ -287,7 +292,10 @@ static notrace asmlinkage long hooked_sys_statx(const struct pt_regs *regs)
 
     return ret;
 }
+#endif
 
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
 static notrace asmlinkage long hooked_sys_statx32(const struct pt_regs *regs)
 {
     const char __user *pathname = (const char __user *)regs->cx;
@@ -304,6 +312,8 @@ static notrace asmlinkage long hooked_sys_statx32(const struct pt_regs *regs)
 
     return ret;
 }
+#endif
+
 
 static notrace asmlinkage long hooked_sys_stat(const struct pt_regs *regs) {
     const char __user *pathname = (const char __user *)regs->di;
@@ -658,8 +668,10 @@ static notrace asmlinkage long hooked_sys_renameat232(const struct pt_regs *regs
 }
 
 static struct ftrace_hook hooks[] = {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
     HOOK("__x64_sys_statx",       hooked_sys_statx,       &real_sys_statx),
     HOOK("__ia32_sys_statx",      hooked_sys_statx32,     &real_sys_statx32),
+#endif
     HOOK("__x64_sys_stat",        hooked_sys_stat,        &real_sys_stat),
     HOOK("__ia32_sys_stat",       hooked_sys_stat32,      &real_sys_stat32),
     HOOK("__x64_sys_lstat",       hooked_sys_lstat,       &real_sys_lstat),

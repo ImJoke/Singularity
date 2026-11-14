@@ -87,7 +87,9 @@
 #include <linux/workqueue.h>
 #include <net/ipv6.h>
 #include <linux/tracepoint.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,1,0)
 #include <linux/io_uring.h>
+#endif
 #include <linux/netlink.h>
 #include <net/netlink.h>
 #include <net/sock.h>

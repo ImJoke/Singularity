@@ -1,0 +1,42 @@
+# lab6 (3.10.0-1160.el7 CentOS 7) — FIRST LOAD on the kprobe backend
+# C2 insmod PASS: module loads, self-hides, stays alive (no oops, no panic)
+# C3 /proc/modules hidden, C4 /sys/module hidden, C5 kallsyms clean, C11 taint0
+# C6/C7/C9/C12 FAIL expected: hooks registered but INERT (observe-only) until
+# per-hook <4.17 conversion (getdents64 kretprobe first) — the crash fix that
+# made this possible: pre_handler no longer calls ftrace-style bodies
+# (serial-verified NULL RIP via hook_netlink_unicast before the fix)
+# 13 compile-fix commits landed this session to reach first-load
+cell 6 started — poll readiness separately: '/root/vm-setup.sh wait 6'
+READY
+waiting .lab-ready: ready after ~10s
+build_started
+polling build: done after ~60s: rc=0
+BUILD_RC=0
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+FAIL: readdir
+=== C7 stat ===
+FAIL: stat-visible
+=== C9 kill-59 ===
+FAIL: privesc: 
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+FAIL: unreadable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+BATTERY_RC=255
+cell 6 stopped
+PIPELINE_DONE

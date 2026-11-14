@@ -68,7 +68,7 @@ notrace static bool mod_tree_remove_self(void)
                 rb_erase(n1, r1);
         }
     }
-#else
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,0)
     {
         int i;
         for (i = 0; i < 2; i++) {
@@ -79,6 +79,9 @@ notrace static bool mod_tree_remove_self(void)
             rb_erase(n, root);
         }
     }
+#else
+    /* 3.10: no mod_tree — modules live on the list only; list_del in
+     * __remove_from_module_list already fully unhides us. */
 #endif
 
     return true;
@@ -93,8 +96,8 @@ notrace void module_hide_mod_tree(void)
      * pre-6.4 erase path and was dead code). Gate on the config, not
      * the version: 6.1/5.15/5.10/5.4 cells were trivially flagged by
      * Volatility/drgn hidden_modules diffs. */
-#ifndef CONFIG_MODULES_TREE_LOOKUP
-    return;
+#if !defined(CONFIG_MODULES_TREE_LOOKUP) || LINUX_VERSION_CODE < KERNEL_VERSION(4,4,0)
+    return;   /* no tree to remove from (3.10: list-only) */
 #else
     mod_tree_remove_self();
 #endif

@@ -267,7 +267,8 @@ do_build() { # $1=N $2=tarball-on-vps
         # exact headers for the running kernel; output kept for diagnosis
         # Distro-aware: centos→yum (kernel-devel), photon→tdnf (linux-devel),
         # debian/ubuntu→apt (with EOL archive fallback).
-        case "$(cat /etc/os-release | grep ^ID= | cut -d= -f2)" in
+        _osid=$(cat /etc/os-release | grep ^ID= | cut -d= -f2)
+        case "${_osid//\"/}" in
         centos|rhel)
             # CentOS 7 EOL: mirror.centos.org dead — repoint to vault first
             sudo -n sed -i "s|^mirrorlist=|#mirrorlist=|; s|^#baseurl=http://mirror.centos.org|baseurl=http://vault.centos.org|" /etc/yum.repos.d/CentOS-*.repo

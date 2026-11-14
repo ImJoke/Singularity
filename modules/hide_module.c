@@ -95,6 +95,8 @@ static void __remove_symbols_from_kallsyms(struct module *mod)
      * our trampolines (no WARN, no empty enabled_functions) while the
      * symbol table itself stays invisible to /proc/kallsyms readers.
      * v6.11 nulled nothing because the lookup fallback did not exist. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,5,0)
+    /* 5.5+: module kallsyms moved into the mod->kallsyms sub-struct */
     if (!mod->kallsyms)
         return;
 
@@ -103,6 +105,12 @@ static void __remove_symbols_from_kallsyms(struct module *mod)
     mod->kallsyms->strtab = NULL;
 #if LINUX_VERSION_CODE >= 393728   /* 6.4: typetab added */
     mod->kallsyms->typetab = NULL;
+#endif
+#else
+    /* <5.5: symtab/strtab/num_symtab are direct module fields */
+    mod->num_symtab = 0;
+    mod->symtab = NULL;
+    mod->strtab = NULL;
 #endif
 }
 

@@ -54,7 +54,9 @@ CELLS="1:2400:base.qcow2:debian
        2:2401:ubuntu-24.04.qcow2:ubuntu
        3:2402:ubuntu-20.04.qcow2:ubuntu
        4:2403:debian-11.qcow2:debian
-       5:2404:ubuntu-22.04.qcow2:ubuntu"
+       5:2404:ubuntu-22.04.qcow2:ubuntu
+       6:2405:centos-7.qcow2:centos
+       7:2406:photon-4.qcow2:photon"
 
 # ---------------------------------------------------------------- helpers
 cellinfo() { # $1=N -> sets PORT BASE DISTRO
@@ -97,6 +99,7 @@ ubuntu-22.04.qcow2|https://cloud-images.ubuntu.com/jammy/current/jammy-server-cl
 ubuntu-24.04.qcow2|https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
 ubuntu-20.04.qcow2|https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img
 debian-11.qcow2|https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2
+centos-7.qcow2|https://cloud.centos.org/centos/7/images/CentOS-7-x86_64-GenericCloud-2009.qcow2
 "
 
 do_images() {
@@ -133,8 +136,52 @@ do_cell() { # $1=N
     # overlay disk (idempotent)
     [ -f "$dir/disk.qcow2" ] || qemu-img create -f qcow2 -b "$IMGDIR/$BASE" -F qcow2 "$dir/disk.qcow2" 20G
 
-    # cloud-init seed
-    cat > "$dir/seed/user-data" <<'UD'
+    # cloud-init seed — package manager is distro-specific:
+    #   debian/ubuntu: apt + build-essential
+    #   centos (3.10): yum + kernel-devel (build tools for the kprobe backend)
+    #   photon (4.4):  tdnf + build-essential (Photon's own name)
+    case "$DISTRO" in
+    centos)
+        cat > "$dir/seed/user-data" <<UD
+#cloud-config
+users:
+  - name: lab
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    ssh_authorized_keys:
+      __PUBKEY__
+package_update: true
+packages:
+  - gcc
+  - make
+  - kernel-devel
+  - perl
+runcmd:
+  - [ touch, /var/lib/.lab-ready ]
+ssh_pwauth: false
+UD
+        ;;
+    photon)
+        cat > "$dir/seed/user-data" <<UD
+#cloud-config
+users:
+  - name: lab
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    ssh_authorized_keys:
+      __PUBKEY__
+package_update: true
+packages:
+  - build-essential
+  - linux-devel
+  - python3
+runcmd:
+  - [ touch, /var/lib/.lab-ready ]
+ssh_pwauth: false
+UD
+        ;;
+    *)
+        cat > "$dir/seed/user-data" <<'UD'
 #cloud-config
 users:
   - name: lab
@@ -152,6 +199,8 @@ runcmd:
   - [ touch, /var/lib/.lab-ready ]
 ssh_pwauth: false
 UD
+        ;;
+    esac
     sed -i "s|__PUBKEY__|$(cat "$KEY.pub" | awk '{print $1" "$2}')|" "$dir/seed/user-data"
     printf "instance-id: lab%s\nlocal-hostname: lab%s\n" "$n" "$n" > "$dir/seed/meta-data"
     ( cd "$dir/seed" && genisoimage -quiet -output ../seed.iso -volid cidata -joliet -rock user-data meta-data )

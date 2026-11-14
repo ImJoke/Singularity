@@ -172,7 +172,11 @@ static notrace noinline void adjust_user_stat_nlink(const char __user *pathname_
      * copy_to_user/copy_from_user from ftrace-hooked callers fail the
      * frame-based object-size check. Use one kmalloc'd buffer sized for
      * the largest stat variant, shared by all branches below. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
     kbuf = kmalloc(sizeof(struct statx), GFP_KERNEL);
+#else
+    kbuf = kmalloc(sizeof(struct stat64), GFP_KERNEL);
+#endif
     if (!kbuf)
         return;
 

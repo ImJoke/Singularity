@@ -93,6 +93,22 @@
 #include <linux/kmod.h>
 #endif
 #include <linux/workqueue.h>
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,10,0)
+/* kvmalloc family added in 4.10; <4.10 falls back to plain allocators
+ * (sizes here are dmesg buffers, page-order at most — kmalloc is fine). */
+static inline void *kvzalloc(size_t size, gfp_t flags)
+{
+    return kzalloc(size, flags | __GFP_NOWARN);
+}
+static inline void *kvmalloc(size_t size, gfp_t flags)
+{
+    return kmalloc(size, flags | __GFP_NOWARN);
+}
+static inline void kvfree(void *p)
+{
+    kfree(p);
+}
+#endif
 #include <net/ipv6.h>
 #include <linux/tracepoint.h>
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,1,0)

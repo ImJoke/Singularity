@@ -27,7 +27,8 @@ static inline u32 get_random_u32(void)
     return (u32)get_random_int();
 }
 #endif
-#if LINUX_VERSION_CODE < KERNEL_VERSION(5,0,0)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
+/* <3.19: ktime_get_real_seconds doesn't exist — emulate via getnstimeofday */
 #include <linux/time.h>
 static inline time64_t ktime_get_real_seconds(void)
 {

@@ -1,6 +1,11 @@
 #include "../include/core.h"
 #include <linux/socket.h>
 #include <net/compat.h>
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
+/* <3.19 (RHEL 3.10): no struct user_msghdr — the syscall ABI msghdr
+ * (with msg_iov/msg_iovlen) IS the kernel-side struct here; alias it. */
+#define user_msghdr msghdr
+#endif
 #include "../ftrace/hook_helper.h"
 #include "../include/hidden_pids.h"
 #include "../include/audit.h"

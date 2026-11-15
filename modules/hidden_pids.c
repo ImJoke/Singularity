@@ -121,7 +121,7 @@ notrace void add_child_pid(int pid) {
 #else
         /* <5.5: start_time is struct timespec — convert to ns */
         {
-            struct timespec st = READ_ONCE(leader->start_time);
+            struct timespec st = leader->start_time;  /* 4.4 READ_ONCE rejects struct types */
             start_time_ns = (u64)st.tv_sec * NSEC_PER_SEC + st.tv_nsec;
         }
 #endif
@@ -187,7 +187,7 @@ notrace void add_hidden_pid(int pid) {
 #else
         /* <5.5: start_time is struct timespec — convert to ns */
         {
-            struct timespec st = READ_ONCE(leader->start_time);
+            struct timespec st = leader->start_time;  /* 4.4 READ_ONCE rejects struct types */
             start_time_ns = (u64)st.tv_sec * NSEC_PER_SEC + st.tv_nsec;
         }
 #endif

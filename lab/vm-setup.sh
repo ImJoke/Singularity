@@ -212,7 +212,7 @@ UD
 #!/bin/bash
 exec qemu-system-x86_64 -accel tcg -cpu max -smp $SMP -m $MEM \\
   -drive if=${BUS:-virtio},file=$dir/disk.qcow2,format=qcow2 \\
-  -drive if=virtio,file=$dir/seed.iso,format=raw,readonly=on \\
+  -drive if=${BUS:-virtio},media=cdrom,file=$dir/seed.iso,format=raw,readonly=on \\
   -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:22 \\
   -device virtio-net-pci,netdev=n0 -display none -daemonize \\
   -pidfile $dir/qemu.pid -serial file:$dir/serial.log

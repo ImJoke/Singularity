@@ -199,7 +199,11 @@ static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
             regs->ax = ret;
             nch_reset_current_kprobe();
             nch_kp_guard_leave();      /* per-CPU op before enabling migration */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,3,0)
             preempt_enable_no_resched();
+#else
+            preempt_enable();
+#endif
             return 1;                 /* skip single-step */
         }
         /* No stub for this retval or resolution failed: fall back to

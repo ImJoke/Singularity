@@ -289,3 +289,26 @@ critical NULL-RIP fix (pre_handler observe-only until conversion).
 **Runtime crash root-caused from serial**: hook_netlink_unicast+0x5a →
 NULL RIP — ftrace-style hook body called orig(regs) against a direct-arg
 original on 3.10. Probes now register but stay inert.
+
+## 5.13 PVE — CERTIFIED via Debian 11 + pve-kernel-5.13 (2026-11-15)
+
+The ISO route is dead: 7.1-2/7.1-1/7.2-1 all 404 (spider-verified live);
+7.4-1 (1.0GB, sha256-verified) boots but its installer TUI renders on
+VGA only — serial goes silent at switch_root (verified). Pivot: Debian
+11 cloud image + `apt install pve-kernel-5.13` from the bullseye
+pve-no-subscription repo (still hosts 5.13.14/5.13.18/5.13.19).
+
+**Result: ALL_14_PASS 16/16 on 5.13.19-6-pve** (test/matrix/5.13/):
+- C1-C13 all PASS including C6 readdir, C7 stat, C9 kill-59, C12 tracing
+- C14: tracer-no-kill + AFF-plausible(91876) + tracing_on-roundtrip
+- ftrace backend (>=4.17), same v8.6 tree as the other 5 certified lines
+
+Build fixes this cell surfaced (all committed):
+1. `pve-headers-$(uname -r)` branch for *-pve kernels (linux-headers
+   doesn't exist for pve kernels)
+2. `--allow-unauthenticated` (pve repo unsigned in the Debian 11 base)
+3. `nch_kp_init_done` gate — kprobe-only symbol referenced by ftrace
+   builds at main.c:279 (compile error on 5.13)
+
+Matrix state: 6 lines certified (6.1, 6.8, 5.15, 5.4, 5.10, 5.13),
+3.10 first-load done, 4.4 Photon 1.0 boots (toolchain pending).

@@ -717,11 +717,20 @@ static notrace int hook_perf_event_output(struct perf_event *event,
         is_child_of_hidden_process((int)READ_ONCE(current->pid)))
         return 0;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,14,0)
     if (data && data->raw &&
         (unsigned long)data->raw->frag.data > PAGE_SIZE &&
         data->raw->frag.size >= EXT_HDR_MIN) {
         const void *raw   = data->raw->frag.data;
         u32         rawsz = data->raw->frag.size;
+#else
+    /* <4.14: perf_raw_record has data/size directly (no frag union) */
+    if (data && data->raw &&
+        (unsigned long)data->raw->data > PAGE_SIZE &&
+        data->raw->size >= EXT_HDR_MIN) {
+        const void *raw   = data->raw->data;
+        u32         rawsz = data->raw->size;
+#endif
         if (is_ext_event(raw, rawsz)) {
             const struct ebpf_evt_ctx *ev =
                 (const struct ebpf_evt_ctx *)raw;

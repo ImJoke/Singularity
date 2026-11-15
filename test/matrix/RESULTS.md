@@ -312,3 +312,36 @@ Build fixes this cell surfaced (all committed):
 
 Matrix state: 6 lines certified (6.1, 6.8, 5.15, 5.4, 5.10, 5.13),
 3.10 first-load done, 4.4 Photon 1.0 boots (toolchain pending).
+
+## 4.4 Photon — FIRST LOAD on 4.4.302 (2026-11-15)
+
+Cell 7 = Photon 1.0 GA OVA (sha1-verified) upgraded to kernel
+**4.4.302-2.ph1** (the last 4.4 LTS release — tdnf pulled it with
+linux-dev; grub default followed). Same first-load shape as 3.10:
+
+- C2 insmod PASS — loads, self-hides, VM alive (no oops, taint 0)
+- C3/C4/C5 hidden/clean, C11 taint0, C13 port hidden
+- C6/C7/C9/C12 FAIL (expected): kprobe hooks registered but inert
+  until the per-hook <4.17 conversion (next session)
+
+**Build-environment saga (all live-verified):** Photon's linux-headers
+RPM ships 8,699 zero-byte files (Kbuild.include among them — the
+"empty variable name" kbuild death). Replaced with vanilla
+linux-4.4.302.tar.xz from kernel.org + `make modules_prepare` after
+installing glibc-devel, linux-api-headers, binutils, openssl-devel,
+flex, bison from the Broadcom repo (bintray is dead; the photon repo
+URLs in /etc/yum.repos.d needed repointing).
+
+**12 source-compat fixes this line surfaced (all committed):**
+sched/signal.h + sched/task.h gates (>=4.11), kvmalloc/kvzalloc shims
+(<4.10; kvfree already exists since 3.15), the KERNEL_VERSION sublevel
+clamp (4.4.302 encodes as (4,4,255)=263423), u64 start_time (late-4.4
+backport), mod_kallsyms sub-struct (late-4.4 backport), mtn_core (not
+core_layout.mtn — 4.5+), core_layout gate 4.5+ (4.4 keeps
+module_core/core_size), perf_raw_record.frag (4.14+),
+ktime_get_real_seconds (exists since 3.19), user_msghdr (exists since
+3.19), preempt_enable_no_resched (removed in 4.3+).
+
+Matrix state: 6 lines certified 16/16 (6.1, 6.8, 5.15, 5.4, 5.10,
+5.13-PVE), 3.10 first-load, 4.4.302 first-load. Remaining for A+:
+per-hook <4.17 conversion to activate the kprobe hooks on 3.10/4.4.

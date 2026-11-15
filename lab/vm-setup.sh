@@ -279,8 +279,11 @@ do_build() { # $1=N $2=tarball-on-vps
                 || { echo "YUM_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
             ;;
         photon)
-            sudo -n tdnf install -yq linux-devel make gcc > /tmp/apt.log 2>&1 \
-                || { echo "TDNF_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
+            # photon 1.0: package is linux-dev-$(uname -r) (linux-devel does not
+            # exist). Toolchain is preinstalled in the base image; this is
+            # best-effort only — do not fail the build on missing packages.
+            sudo -n tdnf install -yq "linux-dev-$(uname -r)" make gcc tar > /tmp/apt.log 2>&1 \
+                || echo "tdnf best-effort failed (toolchain preinstalled) — continuing"
             ;;
         *)
             HDR=linux-headers-$(uname -r)

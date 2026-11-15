@@ -68,12 +68,24 @@ notrace static bool mod_tree_remove_self(void)
                 rb_erase(n1, r1);
         }
     }
-#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,0)
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,5,0)
     {
         int i;
         for (i = 0; i < 2; i++) {
             struct rb_root *root = &mod_tree_ptr->tree[i];
             struct rb_node *n = &mod->core_layout.mtn.node.node[i];
+            if (n->__rb_parent_color == 0 && root->rb_node != n)
+                continue;
+            rb_erase(n, root);
+        }
+    }
+#elif LINUX_VERSION_CODE == KERNEL_VERSION(4,4,255)
+    /* 4.4.302 (clamped 4,4,255): mtn_core/mtn_init, latch nodes inside */
+    {
+        int i;
+        for (i = 0; i < 2; i++) {
+            struct rb_root *root = &mod_tree_ptr->tree[i];
+            struct rb_node *n = &mod->mtn_core.node.node[i];
             if (n->__rb_parent_color == 0 && root->rb_node != n)
                 continue;
             rb_erase(n, root);

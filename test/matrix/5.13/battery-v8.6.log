@@ -1,0 +1,48 @@
+# cell 8 — Debian 11 base + pve-kernel-5.13.19-6-pve (PVE bullseye pve-no-subscription repo)
+# PVE 7.1/7.2 ISOs 404 (spider-verified); 7.4-1 installer TUI = VGA-only (serial dead at
+# switch_root). Path: Debian 11 -> apt install pve-kernel-5.13 -> ftrace backend.
+# ALL_14_PASS 16/16: C1-C13 + C14 (tracer-no-kill, AFF-plausible 91876, tracing_on-roundtrip)
+# Build fixes this cell surfaced: pve-headers-$(uname -r) branch (*-pve kernels),
+# --allow-unauthenticated (pve repo unsigned in Debian 11 base), and the
+# nch_kp_init_done <4.17 gate (ftrace builds referenced a kprobe-only symbol).
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+build_started
+polling build: done after ~300s: rc=0
+BUILD_RC=0
+bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+PASS: stat-hidden
+=== C9 kill-59 ===
+PASS: privesc
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+PASS: readable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+PASS: C8
+=== C14 ftrace liveness + AFF + tracing_on (v8.6) ===
+PASS: tracer-no-kill
+PASS: AFF-plausible(91876)
+PASS: tracing_on-roundtrip
+
+=== RESULTS: 16 pass, 0 fail ===
+ALL_14_PASS
+BATTERY_RC=0
+cell 8 stopped
+PIPELINE_DONE

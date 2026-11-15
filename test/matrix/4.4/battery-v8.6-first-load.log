@@ -1,0 +1,48 @@
+# cell 7 — Photon 1.0, kernel 4.4.302-2.ph1 (late 4.4 LTS, kprobe backend)
+# FIRST LOAD: C2 insmod PASS — module loads, self-hides, VM stays alive (no oops)
+# C3 /proc/modules hidden, C4 /sys/module hidden, C5 kallsyms clean, C11 taint0, C13 port hidden
+# C6/C7/C9/C12 FAIL expected: hooks registered but INERT (observe-only) — per-hook
+# <4.17 conversion is next session work (same state as the 3.10 first-load)
+#
+# Build chain to reach this (all live-verified on the 4.4.302 cell):
+# - Photon 1.0 headers package corrupt (8699 zero-byte files) -> vanilla 4.4.302
+#   source from kernel.org + modules_prepare (glibc-devel, linux-api-headers,
+#   binutils, openssl-devel, flex, bison installed from Broadcom repo)
+# - sched/signal.h + sched/task.h gated >=4.11 (4.4 has them in linux/sched.h)
+# - kvmalloc/kvzalloc shims <4.10 (kvfree already exists since 3.15)
+# - 4.4.302 KERNEL_VERSION sublevel CLAMPS to (4,4,255)=263423 — gates keyed
+#   on 4.4.302 must compare against KERNEL_VERSION(4,4,255)
+# - start_time is u64 ns in late 4.4 stable (backport) -> u64 branch
+# - mod_kallsyms sub-struct exists in 4.4.302 (backport) -> kallsyms branch
+# - mtn_core/mtn_init (not core_layout.mtn — that is 4.5+)
+# - core_layout is 4.5+; 4.4 keeps module_core/core_size like 3.10
+# - perf_raw_record.frag is 4.14+; 4.4 uses raw->data/raw->size
+# - ktime_get_real_seconds exists since 3.19 (old <5.0 fallback clashed)
+# - user_msghdr exists since 3.19 (alias to msghdr broke 4.4 — kernel msghdr
+#   has msg_iter, not msg_iov)
+# - preempt_enable_no_resched removed in 4.3+ -> plain preempt_enable
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+FAIL: readdir
+=== C7 stat ===
+FAIL: stat-visible
+=== C9 kill-59 ===
+FAIL: privesc: 
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+FAIL: unreadable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===

@@ -104,10 +104,6 @@ static inline void *kvmalloc(size_t size, gfp_t flags)
 {
     return kmalloc(size, flags | __GFP_NOWARN);
 }
-static inline void kvfree(void *p)
-{
-    kfree(p);
-}
 #endif
 #include <net/ipv6.h>
 #include <linux/tracepoint.h>

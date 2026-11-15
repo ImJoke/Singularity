@@ -400,11 +400,11 @@ static notrace void sd_module_phys_range(unsigned long *phys_start,
         va = lo;
         size = (hi > lo) ? (hi - lo) : 0;
     }
-#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,0)
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,5,0)
     va   = (unsigned long)THIS_MODULE->core_layout.base;
     size = THIS_MODULE->core_layout.size;
 #else
-    /* 3.10: module struct has module_core/core_size (no core_layout) */
+    /* <4.5 (3.10 AND 4.4): module_core/core_size (core_layout is 4.5+) */
     va   = (unsigned long)THIS_MODULE->module_core;
     size = THIS_MODULE->core_size;
 #endif
@@ -557,11 +557,11 @@ static void sd_init_mod_pages(void)
             }
         }
     }
-#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,0)
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,5,0)
     va   = (unsigned long)THIS_MODULE->core_layout.base;
     size = THIS_MODULE->core_layout.size;
 #else
-    /* 3.10: module struct has module_core/core_size (no core_layout) */
+    /* <4.5 (3.10 AND 4.4): module_core/core_size (core_layout is 4.5+) */
     va   = (unsigned long)THIS_MODULE->module_core;
     size = THIS_MODULE->core_size;
     for (offset = 0; offset < size && sd_mod_phys_count < SD_MAX_MOD_PAGES;

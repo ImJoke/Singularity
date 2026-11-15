@@ -34,11 +34,12 @@
 #define NCH_HAVE_MOD_MEM 1
 #define NCH_TEXT_BASE(m) ((unsigned long)(m)->mem[MOD_TEXT].base)
 #define NCH_TEXT_SIZE(m) ((unsigned long)(m)->mem[MOD_TEXT].size)
-#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,0)
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,5,0)
 #define NCH_TEXT_BASE(m) ((unsigned long)(m)->core_layout.base)
 #define NCH_TEXT_SIZE(m) ((unsigned long)(m)->core_layout.size)
 #else
-/* 3.10: module struct has module_core/core_size (no core_layout union) */
+/* <4.5 (3.10 AND 4.4): module struct has module_core/core_size
+ * (core_layout union landed in 4.5) */
 #define NCH_TEXT_BASE(m) ((unsigned long)(m)->module_core)
 #define NCH_TEXT_SIZE(m) ((unsigned long)(m)->core_size)
 #endif

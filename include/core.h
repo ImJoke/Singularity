@@ -62,7 +62,11 @@
 #include <net/inet_sock.h>
 #include <linux/kthread.h>
 #include <linux/delay.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
 #include <linux/sched/signal.h>
+#else
+#include <linux/sched.h>
+#endif
 #include <linux/pid.h>
 #include <linux/kprobes.h>
 #include <linux/version.h>

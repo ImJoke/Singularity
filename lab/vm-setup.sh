@@ -307,7 +307,7 @@ do_build() { # $1=N $2=tarball-on-vps
     '
     echo -n "polling build: "
     local rc=""
-    for i in $(seq 1 30); do
+    for i in $(seq 1 60); do
         sleep 20
         rc=$(vmrun "$n" "cat /tmp/build.rc 2>/dev/null" 2>/dev/null | grep -E "^rc=")
         [ -n "$rc" ] && break

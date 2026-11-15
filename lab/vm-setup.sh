@@ -283,7 +283,9 @@ do_build() { # $1=N $2=tarball-on-vps
                 || { echo "TDNF_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
             ;;
         *)
-            if ! sudo -n apt-get install -yq linux-headers-$(uname -r) make gcc > /tmp/apt.log 2>&1; then
+            HDR=linux-headers-$(uname -r)
+            case "$(uname -r)" in *pve) HDR=pve-headers-$(uname -r) ;; esac
+            if ! sudo -n apt-get install -yq --allow-unauthenticated "$HDR" make gcc > /tmp/apt.log 2>&1; then
                 echo "apt install failed — trying archive.debian.org fallback" >> /tmp/apt.log
                 echo "deb http://archive.debian.org/debian-security bullseye-security main" \
                     | sudo -n tee /etc/apt/sources.list.d/archive.list > /dev/null

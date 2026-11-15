@@ -95,8 +95,10 @@ static void __remove_symbols_from_kallsyms(struct module *mod)
      * our trampolines (no WARN, no empty enabled_functions) while the
      * symbol table itself stays invisible to /proc/kallsyms readers.
      * v6.11 nulled nothing because the lookup fallback did not exist. */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,5,0)
-    /* 5.5+: module kallsyms moved into the mod->kallsyms sub-struct */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,5,0) || \
+    LINUX_VERSION_CODE == KERNEL_VERSION(4,4,255)
+    /* 5.5+ AND late-4.4-stable (4.4.302, clamped to 4,4,255): module
+     * kallsyms lives in the mod->kallsyms sub-struct */
     if (!mod->kallsyms)
         return;
 

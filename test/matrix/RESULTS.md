@@ -59,9 +59,9 @@ source verification; its top findings SD-1/SD-4 are D-grade, both open).
 | 5 | 5.15.0-203 | Ubuntu 22.04 | ✅ **13/13** | `5.15/battery-v8.4.x-reinstall.log` | unhide 0 (`detector-sweep-v8.4.x.log`) | re-certified post-reinstall |
 | 3 | 5.4.0-216 | Ubuntu 20.04 | ✅ **13/13** | `5.4/battery-v8.4.x.log` | unhide 0 (`detector-sweep-v8.4.x.log`) | re-certified post-reinstall |
 | 4 | 5.10.0-46 | Debian 11 | ✅ **13/13** | `5.10/battery-v8.4.x.log` | unhide 0 (`detector-sweep.log`) | UNBLOCKED: archive headers + 5.10 ftrace thunk fix |
-| 6 | 5.13.x | Proxmox PVE | ⏸ not started | — | — | ISO not auto-downloadable |
-| 7 | 4.4-ph1 | Photon OS | ⏸ not started | — | — | needs kprobe backend (`docs/KPROBE_BACKEND.md`) |
-| 8 | 3.10.0-el7 | RHEL/CentOS 7 | ⏸ not started | — | — | needs kprobe backend |
+| 6 | 5.13.19-6-pve | Proxmox PVE (Debian 11 + pve-kernel-5.13) | ✅ **16/16** | `5.13/battery-v8.6.log` | — | certified via Debian pivot (ISO route dead) |
+| 7 | 4.4.302-2.ph1 | Photon 1.0 | 🔶 **first-load** (7 PASS / 4 FAIL / C8 unreported, C14 not reached) | `4.4/battery-v8.6-first-load.log` | — | hooks inert pending per-hook <4.17 conversion |
+| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | 🔶 **first-load** (7 PASS / 4 FAIL / C8 unreported, C14 not reached) | `3.10/battery-v8.6-first-load.log` | — | hooks inert pending per-hook <4.17 conversion |
 
 Host 6.12.116 (post-reinstall): build sanity only (never insmod on host).
 
@@ -311,7 +311,7 @@ Build fixes this cell surfaced (all committed):
    builds at main.c:279 (compile error on 5.13)
 
 Matrix state: 6 lines certified (6.1, 6.8, 5.15, 5.4, 5.10, 5.13),
-3.10 first-load done, 4.4 Photon 1.0 boots (toolchain pending).
+3.10 first-load done; 4.4.302 Photon first-load done (both kprobe backend, hooks inert pending per-hook conversion); 5.13 PVE certified 16/16.
 
 ## 4.4 Photon — FIRST LOAD on 4.4.302 (2026-11-15)
 

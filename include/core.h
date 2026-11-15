@@ -118,7 +118,9 @@
 #include <linux/printk.h>
 #include <linux/cred.h>
 #include <linux/sched.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
 #include <linux/sched/task.h>
+#endif
 #include <linux/atomic.h>
 #include <linux/hardirq.h>
 #include <linux/kobject.h>

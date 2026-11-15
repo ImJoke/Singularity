@@ -56,19 +56,20 @@ CELLS="1:2400:base.qcow2:debian
        4:2403:debian-11.qcow2:debian
        5:2404:ubuntu-22.04.qcow2:ubuntu
        6:2405:centos-7.qcow2:centos
-       7:2406:photon-1.qcow2:photon"
+       7:2406:photon-1.qcow2:photon:ide"
 
 # ---------------------------------------------------------------- helpers
 cellinfo() { # $1=N -> sets PORT BASE DISTRO
     local line rest
     line=$(echo "$CELLS" | tr -s ' \n' '\n' | grep "^$1:")
-    rest=${line#*:}          # drop cell#  -> "2400:base.qcow2:debian"
+    rest=${line#*:}          # drop cell#  -> "2400:base.qcow2:debian[:bus]"
     PORT=${rest%%:*}         # 2400
-    rest=${rest#*:}          # "base.qcow2:debian"
+    rest=${rest#*:}          # "base.qcow2:debian[:bus]"
     BASE=${rest%%:*}         # base.qcow2
-    DISTRO=${rest##*:}       # debian
+    DISTRO=${rest##*:}       # debian | photon | ide
+    BUS=virtio
+    case "$DISTRO" in ide) DISTRO=photon; BUS=ide ;; esac
 }
-
 vmrun() { # $1=N  rest: command inside VM
     local n=$1; shift
     cellinfo "$n"
@@ -210,7 +211,7 @@ UD
     cat > "$dir/run.sh" <<RUN
 #!/bin/bash
 exec qemu-system-x86_64 -accel tcg -cpu max -smp $SMP -m $MEM \\
-  -drive if=virtio,file=$dir/disk.qcow2,format=qcow2 \\
+  -drive if=${BUS:-virtio},file=$dir/disk.qcow2,format=qcow2 \\
   -drive if=virtio,file=$dir/seed.iso,format=raw,readonly=on \\
   -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:22 \\
   -device virtio-net-pci,netdev=n0 -display none -daemonize \\

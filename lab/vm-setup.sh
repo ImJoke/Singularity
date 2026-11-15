@@ -56,7 +56,8 @@ CELLS="1:2400:base.qcow2:debian
        4:2403:debian-11.qcow2:debian
        5:2404:ubuntu-22.04.qcow2:ubuntu
        6:2405:centos-7.qcow2:centos
-       7:2406:photon-1.qcow2:photon:ide"
+       7:2406:photon-1.qcow2:photon:ide
+       8:2407:debian-11.qcow2:debian"
 
 # ---------------------------------------------------------------- helpers
 cellinfo() { # $1=N -> sets PORT BASE DISTRO

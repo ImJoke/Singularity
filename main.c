@@ -276,7 +276,9 @@ static int __init nch_init(void)
     /* v8.6 (3.10 crash fix): kprobe pre_handlers now pass through
      * until this point — installing probes on __module_address etc.
      * fired inside our own init path otherwise. */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
     atomic_set(&nch_kp_init_done, 1);
+#endif
 
     return 0;
 

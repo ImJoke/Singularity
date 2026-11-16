@@ -782,7 +782,11 @@ static struct ftrace_hook hooks[] = {
  * Contract: hide -> -ENOENT (trampoline: regs->ip = nch_skip_enoent,
  * regs->ax = -ENOENT, skip); pass -> 0.
  */
-static DEFINE_PER_CPU(char[PATH_MAX], nch_stat_pcpu_buf);
+#define NCH_PATH_BUF 512   /* pattern decision needs prefix+basename only;
+                            * percpu allocator on 3.10 TCG could not satisfy
+                            * a PATH_MAX chunk (4100B alloc failure,
+                            * serial-verified) */
+static DEFINE_PER_CPU(char[NCH_PATH_BUF], nch_stat_pcpu_buf);
 
 static notrace bool nch_stat_should_hide(const char __user *upath)
 {
@@ -799,11 +803,11 @@ static notrace bool nch_stat_should_hide(const char __user *upath)
      * pairing: this_cpu_ptr is safe under the kprobe's preempt-off. */
     buf = this_cpu_ptr(nch_stat_pcpu_buf);
     pagefault_disable();
-    copied = strncpy_from_user(buf, upath, PATH_MAX - 1);
+    copied = strncpy_from_user(buf, upath, NCH_PATH_BUF - 1);
     pagefault_enable();
-    if (copied < 0)
-        return false;           /* fault: fail-open */
-    buf[copied < PATH_MAX - 1 ? copied : PATH_MAX - 1] = '\0';
+    if (copied < 0 || copied == NCH_PATH_BUF - 1)
+        return false;           /* fault or truncation: fail-open */
+    buf[copied] = '\0';
 
     return should_hide_path_kern(buf);
 }

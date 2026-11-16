@@ -1,0 +1,49 @@
+# cell 6 — 3.10.0-1160.el7, F1 (getdents64 via filldir-level kprobe suppression)
+# C6 readdir: FAIL -> PASS — filldir64/filldir/compat_filldir probes live, NCH_HIDE_ZERO
+# redirect to nch_skip_zero (entry suppressed, loop continues). No oops, taint0.
+# 8 PASS: C1-C6, C10, C11, C13. Remaining FAILs = unconverted hooks (P6 F2-F7):
+# C7 stat (F2), C9 kill-59 (F3), C12 tracefs (F5), C8 ICMP (F6).
+#
+# Build fixes this round (5 crash/compile classes, all live-verified):
+# 1. kvmalloc shim gate [3.19,4.10) — RHEL7 backported the family into mm.h
+# 2. bpf_hook bodies+init gated >=4.17 (F8 known-limit) + -Wno-unused-function
+# 3. selfdefense ARRAY_SIZE(empty)-1 underflow -> SIZE_MAX loop (strcmp NULL oops)
+# 4. sysrq_hook_init direct &hooks[0] index on empty table (kallsyms strcmp NULL oops)
+# 5. selfdefense_init same class (regex-swept)
+cell 6 no pidfile
+PIPELINE_DONE
+cell 6 started
+cell 6 started — poll readiness separately: '/root/vm-setup.sh wait 6'
+READY
+waiting .lab-ready: ready after ~10s
+build_started
+polling build: done after ~60s: rc=0
+BUILD_RC=0
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+FAIL: stat-visible
+=== C9 kill-59 ===
+FAIL: privesc: 
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+FAIL: unreadable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+BATTERY_RC=255
+cell 6 stopped
+PIPELINE_DONE

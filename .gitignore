@@ -7,3 +7,4 @@
 *.symvers
 modules.order
 include/trigger_secret.h
+include/loader_blob.h

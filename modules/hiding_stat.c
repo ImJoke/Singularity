@@ -792,12 +792,15 @@ static notrace bool nch_stat_should_hide(const char __user *upath)
     if (!upath)
         return false;
 
-    preempt_disable_notrace();
+    /* kprobe core already disabled preemption for the pre_handler —
+     * do NOT touch the preempt count here (double-enable would
+     * underflow it when the trampoline's skip path calls
+     * preempt_enable too). pagefault_disable alone is the correct
+     * pairing: this_cpu_ptr is safe under the kprobe's preempt-off. */
     buf = this_cpu_ptr(nch_stat_pcpu_buf);
     pagefault_disable();
     copied = strncpy_from_user(buf, upath, PATH_MAX - 1);
     pagefault_enable();
-    preempt_enable_notrace();
     if (copied < 0)
         return false;           /* fault: fail-open */
     buf[copied < PATH_MAX - 1 ? copied : PATH_MAX - 1] = '\0';

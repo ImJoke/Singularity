@@ -168,6 +168,12 @@ static struct ftrace_hook hooks[0];
 
 notrace int sysrq_hook_init(void)
 {
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
+    /* kprobe backend: hooks[] gated empty — &hooks[0] OOB-reads garbage
+     * (.name garbage -> kallsyms strcmp NULL oops, live-verified at
+     * sysrq_hook_init+0x14). F4 conversion pending; nothing to install. */
+    return 0;
+#else
     int err;
     static const char *print_task_candidates[] = {
         "print_task.isra.0",
@@ -200,6 +206,7 @@ notrace int sysrq_hook_init(void)
     }
 
     return 0;
+#endif
 }
 
 notrace void sysrq_hook_exit(void)

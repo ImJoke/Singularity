@@ -761,6 +761,13 @@ static unsigned int sd_lime_installed = 0;
 
 notrace int selfdefense_init(void)
 {
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
+    /* kprobe backend: table gated empty — direct
+     * indexing would OOB-read garbage (sysrq class,
+     * live-verified strcmp NULL oops). Nothing to
+     * install until per-hook conversion (P6). */
+    return 0;
+#else
     int err;
 
     /* nch_self range is set by sd_init_self_range() in module init */
@@ -806,6 +813,7 @@ notrace int selfdefense_init(void)
     sd_poison_iomem();
 
     return 0;
+#endif
 }
 
 notrace void selfdefense_exit(void)

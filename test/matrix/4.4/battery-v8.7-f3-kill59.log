@@ -1,0 +1,31 @@
+# Cell 7 — 4.4.302-2.ph1 (Photon OS 1.0) — F3 kill-59 battery
+# Fixes: trylock(tasklist) + NCH_HIDE_ZERO + skip parent-lineage walk on <4.17 — 2026-11-16
+# Note: hide_process_tree() parent walk crashes on 4.4 Photon (task->real_parent garbage
+#       in INT3 context, oops taint 128); gated to >=4.17. hide_task_pid(current) kept.
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+PASS: stat-hidden
+=== C9 kill-59 ===
+PASS: privesc
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+FAIL: unreadable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+FAIL: C8:
+=== RESULTS: 14 pass, 2 fail ===

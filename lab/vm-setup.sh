@@ -351,7 +351,8 @@ echo "=== C10 oops ==="
 echo "=== C11 taint ==="
 [ "$(cat /proc/sys/kernel/tainted)" = 0 ] && ok taint0 || bad taint
 echo "=== C12 tracing ==="
-[ "$(sudo -n cat /sys/kernel/tracing/trace 2>/dev/null | wc -l)" -gt 0 ] && ok readable || bad unreadable
+_tf=/sys/kernel/tracing/trace; [ ! -r "$_tf" ] && _tf=/sys/kernel/debug/tracing/trace
+[ "$(sudo -n cat "$_tf" 2>/dev/null | wc -l)" -gt 0 ] && ok readable || bad unreadable
 echo "=== C13 port ==="
 [ "$(sudo -n cat /proc/net/tcp | awk "NR>1{print \$2}" | grep -c :4E1F || true)" = 0 ] && ok hidden || bad visible
 echo "=== C8 ICMP->PTY ==="

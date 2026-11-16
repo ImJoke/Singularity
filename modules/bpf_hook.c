@@ -993,6 +993,11 @@ notrace int bpf_hook_init(void)
 {
     int ret, installed = 0, i;
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
+    /* F8 known-limit: no BPF-event hiding on the kprobe backend —
+     * table empty, helpers gated out. Nothing to install. */
+    return 0;
+#else
     init_hidden_ip();
     atomic64_set(&ebpf_obf_key, 0);
 
@@ -1002,6 +1007,7 @@ notrace int bpf_hook_init(void)
     fn_rb_discard_dynptr = (t_rb_discard_dynptr) resolve_sym("bpf_ringbuf_discard_dynptr");
 
     find_config_map_va();
+#endif
 
     for (i = 0; i < ARRAY_SIZE(hooks); i++) {
         ret = fh_install_hook(&hooks[i]);

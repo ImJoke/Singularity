@@ -1,0 +1,33 @@
+# Cell 6 — 3.10.0-1160.el7 (CentOS 7) — F3 kill-59 battery
+# Fixes applied: trylock(tasklist) + NCH_HIDE_ZERO(59-branch) — 2026-11-16
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+PASS: stat-hidden
+=== C9 kill-59 ===
+PASS: privesc
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+FAIL: unreadable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+FAIL: C8: 
+=== C14 ftrace liveness + AFF + tracing_on (v8.6) ===
+PASS: tracer-skip(<5.8 known-limit)
+PASS: AFF-plausible(35874)
+PASS: tracing_on-roundtrip
+=== RESULTS: 14 pass, 2 fail ===

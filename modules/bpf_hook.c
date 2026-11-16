@@ -120,6 +120,7 @@ struct mon_event {
 
 static atomic64_t ebpf_obf_key = ATOMIC64_INIT(0);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static notrace inline u64 get_obf_key(void)
 {
     return (u64)atomic64_read(&ebpf_obf_key);
@@ -940,6 +941,14 @@ static notrace asmlinkage long hook_bpf_ia32(const struct pt_regs *regs)
     if (!orig_bpf_ia32) return -ENOSYS;
     return orig_bpf_ia32(regs);
 }
+
+
+#else
+/* F8 (P6): bpf/perf internals are modern-kernel shaped
+ * (frag union 4.14+, perf_trace_run_bpf_submit 4.9+) — hook bodies
+ * are ftrace-style and the table is gated empty on <4.17 anyway.
+ * Known-limit: no BPF-event hiding on the kprobe backend. */
+#endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {

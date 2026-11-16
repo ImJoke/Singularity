@@ -614,7 +614,11 @@ notrace int hooking_audit_init(void)
     atomic_set(&total_audits, 0);
     hidden_inode_count = 0;
     
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
     ret = fh_install_hooks(hooks, ARRAY_SIZE(hooks));
+#else
+    ret = fh_install_hooks_optional(hooks, ARRAY_SIZE(hooks));
+#endif
     if (ret)
         return ret;
     

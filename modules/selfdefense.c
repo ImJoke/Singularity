@@ -772,7 +772,13 @@ notrace int selfdefense_init(void)
     sd_text_mutex = (struct mutex *)resolve_sym("text_mutex");
     sd_init_mod_pages();
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
+    /* kprobe backend: sd_hooks_* tables are gated empty (P6) — the
+     * <5.8 `&sd_hooks_core[1], ARRAY_SIZE()-1` arithmetic underflows
+     * to SIZE_MAX on a 0-entry table (live-verified: NULL strcmp oops
+     * in fh_install_hook from selfdefense_init). Install nothing. */
+    err = 0;
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
     err = fh_install_hooks(sd_hooks_core, ARRAY_SIZE(sd_hooks_core));
 #else
     /* <5.8: skip the probe_kernel_read hook. Empirically, installing it

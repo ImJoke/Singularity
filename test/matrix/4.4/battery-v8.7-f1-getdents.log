@@ -1,0 +1,31 @@
+# cell 7 — Photon 1.0, kernel 4.4.302-2.ph1, F1 (filldir-level kprobe suppression)
+# C6 readdir PASS — cross-kernel validation of the F1 design (3.10 + 4.4 both green).
+# 8 PASS: C1-C6, C10, C11, C13. Remaining FAILs = unconverted hooks (P6 F2-F7).
+# No oops, taint 0. Build via FOREGROUND staged script (fg7-build.sh) — the
+# vm-setup detached build path hangs deterministically on this cell (4th occurrence).
+# compat_filldir skipped quietly where absent (fh_install_hooks_optional).
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+FAIL: stat-visible
+=== C9 kill-59 ===
+FAIL: privesc: 
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+FAIL: unreadable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===

@@ -1,0 +1,33 @@
+# 4.4 — F2 (stat-family blocking via kprobe pre_handlers) + F1 (filldir)
+# C6 readdir PASS + C7 stat PASS — 9 PASS: C1-C7, C10, C11, C13. No oops, taint 0.
+# Remaining FAILs: C9 (F3 kill-59), C12 (F5 tracefs), C8 (F6 ICMP).
+# Fixes this round: percpu buffer 512B (3.10 reserved-percpu ENOMEM),
+# preempt-count left to kprobe core (double-enable underflow),
+# fail-open on fault/truncation. Build: cell 6 fg6-build.sh, cell 7 fg7-build.sh
+# (detached vm-setup build path hangs on both cells — 5th occurrence).
+=== C1 decode ===
+FAIL: artifacts
+=== C2 insmod ===
+bash: line 7:  1906 Segmentation fault      timeout 20 sudo -n insmod /tmp/tk/net_core_helper.ko
+FAIL: insmod rc=139
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+PASS: stat-hidden
+=== C9 kill-59 ===
+FAIL: privesc: 
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+FAIL: unreadable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===

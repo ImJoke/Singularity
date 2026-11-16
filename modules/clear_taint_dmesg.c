@@ -2616,6 +2616,7 @@ static notrace int hook_do_syslog(int type, char __user *user_buf, int len, int 
     return (int)filtered_len;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_read", hook_read, &orig_read),
     HOOK("__ia32_sys_read", hook_read_ia32, &orig_read_ia32),
@@ -2632,6 +2633,12 @@ static struct ftrace_hook hooks[] = {
     HOOK("do_syslog", hook_do_syslog, &orig_do_syslog),
     HOOK("sched_debug_show", hook_sched_debug_show, &orig_sched_debug_show),
 };
+#else
+/* <4.17: bodies are ftrace-style — registered but inert would crash
+ * (NULL RIP, serial-verified). Gated empty until per-hook conversion
+ * (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook hooks[0];
+#endif
 
 notrace int clear_taint_dmesg_init(void) {
     int err;

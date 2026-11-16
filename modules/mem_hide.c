@@ -39,10 +39,17 @@ hooked_module_address_lookup(unsigned long addr, unsigned long *size,
                                       modbuildid, namebuf);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook mm_hooks[] = {
     HOOK("module_address_lookup", hooked_module_address_lookup,
                                   &orig_module_address_lookup),
 };
+#else
+/* <4.17: bodies are ftrace-style — registered but inert would crash
+ * (NULL RIP, serial-verified). Gated empty until per-hook conversion
+ * (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook mm_hooks[0];
+#endif
 
 notrace int mem_hide_init(void)
 {

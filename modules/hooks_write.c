@@ -1259,6 +1259,7 @@ static notrace asmlinkage long hooked_io_uring_enter_ia32(const struct pt_regs *
     return original_io_uring_enter2(regs);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_write",   hooked_write,   &original_write),
     HOOK("__ia32_sys_write",  hooked_write32, &original_write32),
@@ -1294,6 +1295,12 @@ static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_io_uring_enter", hooked_io_uring_enter, &original_io_uring_enter),
     HOOK("__ia32_sys_io_uring_enter", hooked_io_uring_enter_ia32, &original_io_uring_enter2),
 };
+#else
+/* <4.17: bodies are ftrace-style — registered but inert would crash
+ * (NULL RIP, serial-verified). Gated empty until per-hook conversion
+ * (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook hooks[0];
+#endif
 
 notrace int hooks_write_init(void)
 {

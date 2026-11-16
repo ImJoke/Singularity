@@ -267,6 +267,7 @@ static notrace asmlinkage long hook_fstat32(const struct pt_regs *regs)
 }
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_openat",      hook_openat,      &orig_openat),
     HOOK("__ia32_sys_openat",     hook_openat32,    &orig_openat32),
@@ -286,6 +287,12 @@ static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_fstat",       hook_fstat,        &orig_fstat),
     HOOK("__ia32_sys_fstat",      hook_fstat32,      &orig_fstat32),
 };
+#else
+/* <4.17: bodies are ftrace-style — registered but inert would crash
+ * (NULL RIP, serial-verified). Gated empty until per-hook conversion
+ * (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook hooks[0];
+#endif
 
 notrace int hiding_open_init(void)
 {

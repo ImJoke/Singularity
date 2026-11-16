@@ -54,9 +54,15 @@ static notrace int hook_taskstats_user_cmd(struct sk_buff *skb, struct genl_info
     return orig_taskstats_user_cmd(skb, info);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook taskstats_hooks[] = {
     HOOK("taskstats_user_cmd", hook_taskstats_user_cmd, &orig_taskstats_user_cmd),
 };
+#else
+/* <4.17: ftrace-style bodies — gated empty until per-hook
+ * conversion (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook taskstats_hooks[0];
+#endif
 
 notrace int taskstats_hook_init(void)
 {

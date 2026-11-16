@@ -153,11 +153,18 @@ static notrace void hook_dump_header(void *oc, struct task_struct *p)
     dump_tasks_filtered();
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {
     HOOK("sched_show_task", hook_sched_show_task, &orig_sched_show_task),
     HOOK("dump_header", hook_dump_header, &orig_dump_header),
     HOOK("print_task.isra.0", hook_print_task_isra, &orig_print_task_isra),
 };
+#else
+/* <4.17: bodies are ftrace-style — registered but inert would crash
+ * (NULL RIP, serial-verified). Gated empty until per-hook conversion
+ * (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook hooks[0];
+#endif
 
 notrace int sysrq_hook_init(void)
 {

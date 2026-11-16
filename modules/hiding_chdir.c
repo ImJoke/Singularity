@@ -82,12 +82,19 @@ static notrace asmlinkage long hook_fchdir32(const struct pt_regs *regs) {
     return orig_fchdir32(regs);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_chdir", hook_chdir, &orig_chdir),
     HOOK("__ia32_sys_chdir", hook_chdir32, &orig_chdir32),
     HOOK("__x64_sys_fchdir", hook_fchdir, &orig_fchdir),
     HOOK("__ia32_sys_fchdir", hook_fchdir32, &orig_fchdir32),
 };
+#else
+/* <4.17: bodies are ftrace-style — registered but inert would crash
+ * (NULL RIP, serial-verified). Gated empty until per-hook conversion
+ * (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook hooks[0];
+#endif
 
 notrace int hiding_chdir_init(void) {
     return fh_install_hooks(hooks, ARRAY_SIZE(hooks));

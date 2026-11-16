@@ -29,7 +29,9 @@
  * NCH_KPRE (zero-filled) so existing hook tables compile unchanged.
  * On <4.17 the .function contract is:
  *   int hook(struct pt_regs *regs) — return 0 = passthrough,
- *   {-ENOENT,-EBADF,-ESRCH,0} = skip original with that value. */
+ *   {-ENOENT,-EBADF,-ESRCH,NCH_HIDE_ZERO} = skip original with that
+ *   value (NCH_HIDE_ZERO: caller sees 0 — kernel-internal callbacks
+ *   like filldir where 0 = continue/suppressed). */
 #ifndef HOOK
 #define HOOK(_name, _hook, _orig) \
     { .name = (_name), .function = (_hook), .original = (_orig), \

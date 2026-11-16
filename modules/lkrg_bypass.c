@@ -488,6 +488,7 @@ static notrace int hook_p_ed_enforce_pcfi(struct task_struct *task, void *orig,
         orig_p_ed_enforce_pcfi(task, orig, regs) : 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook lkrg_hooks[] = {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,10,0)
     HOOK("vprintk_emit",                          hook_vprintk_emit,                      &orig_vprintk_emit),
@@ -505,6 +506,12 @@ static struct ftrace_hook lkrg_hooks[] = {
     HOOK("p_ed_validate_off_flag_wrap",            hook_p_ed_validate_off_flag_wrap,       &orig_p_ed_validate_off_flag_wrap),
     HOOK("p_ed_enforce_pcfi",                      hook_p_ed_enforce_pcfi,                 &orig_p_ed_enforce_pcfi),
 };
+#else
+/* <4.17: bodies are ftrace-style — registered but inert would crash
+ * (NULL RIP, serial-verified). Gated empty until per-hook conversion
+ * (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook lkrg_hooks[0];
+#endif
 
 static notrace int try_install_hooks(void)
 {

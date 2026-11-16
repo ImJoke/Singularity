@@ -721,6 +721,7 @@ static void sd_copy_mc_kprobe_remove(void)
     }
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook sd_hooks_core[] = {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
     HOOK("copy_from_kernel_nofault", hook_copy_from_kernel_nofault,
@@ -739,11 +740,22 @@ static struct ftrace_hook sd_hooks_core[] = {
     HOOK("find_module",              hook_find_module,
                                      &orig_find_module),
 };
+#else
+/* <4.17: ftrace-style bodies — gated empty until per-hook
+ * conversion (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook sd_hooks_core[0];
+#endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook sd_hooks_lime[] = {
     HOOK("walk_system_ram_res",  hook_walk_system_ram_res,  &orig_walk_system_ram_res),
     HOOK("walk_iomem_res_desc",  hook_walk_iomem_res_desc,  &orig_walk_iomem_res_desc),
 };
+#else
+/* <4.17: ftrace-style bodies — gated empty until per-hook
+ * conversion (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook sd_hooks_lime[0];
+#endif
 
 static unsigned int sd_lime_installed = 0;
 

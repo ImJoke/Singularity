@@ -671,6 +671,7 @@ static notrace asmlinkage long hooked_sys_renameat232(const struct pt_regs *regs
     return real_sys_renameat232(regs);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
     HOOK("__x64_sys_statx",       hooked_sys_statx,       &real_sys_statx),
@@ -697,6 +698,12 @@ static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_newfstatat", hooked_sys_newfstatat, &real_sys_newfstatat),
     HOOK("__ia32_sys_newfstatat", hooked_sys_newfstatat32, &real_sys_newfstatat32),
 };
+#else
+/* <4.17: bodies are ftrace-style — registered but inert would crash
+ * (NULL RIP, serial-verified). Gated empty until per-hook conversion
+ * (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook hooks[0];
+#endif
 
 notrace int hiding_stat_init(void)
 {

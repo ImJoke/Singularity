@@ -18,11 +18,18 @@
  *     return 0            -> run the original (passthrough)
  *     return -ERRNO       -> skip original; syscall returns -ERRNO
  *     return -RETVAL      -> skip original; syscall returns RETVAL
+ *     return NCH_HIDE_ZERO-> skip original; caller sees 0 (filldir)
  *     (positive skip values are returned as-is to userspace)
+ *
+ * NCH_HIDE_ZERO: kernel-internal callbacks where 0 = "done, continue"
+ * (filldir: entry suppressed, readdir loop continues). Body-0 is
+ * passthrough, so suppression needs this distinct sentinel.
  *   kretprobe hooks (buffer filters) use entry/ret pairs via
  *   KHOOK_KRET declarations instead.
  */
 
+
+#define NCH_HIDE_ZERO (-100000)   /* outside errno range; maps to nch_skip_zero */
 #include <linux/kprobes.h>
 #include <linux/version.h>
 #include <linux/percpu.h>

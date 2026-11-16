@@ -116,14 +116,17 @@ unsigned long nch_skip_addr(int retval)
     case -EBADF:  return (unsigned long)nch_skip_ebadf;
     case -ESRCH:  return (unsigned long)nch_skip_esrch;
     case 0:       return (unsigned long)nch_skip_zero;
+    case NCH_HIDE_ZERO: return (unsigned long)nch_skip_zero;
     default:      return 0;   /* unmapped retval — see contract note */
     }
 }
 
 /* Hook contract: a blocking hook may return ONLY {0, -ENOENT, -EBADF,
- * -ESRCH} on the kprobe backend. Unmapped values fall through to the
- * original (fail-open) — extend this table before returning anything
- * else from a <4.17 hook. */
+ * -ESRCH, NCH_HIDE_ZERO} on the kprobe backend. NCH_HIDE_ZERO skips
+ * the original but its CALLER sees 0 (kernel-internal callbacks like
+ * filldir where 0 = continue/suppressed). Unmapped values fall through
+ * to the original (fail-open) — extend this table before returning
+ * anything else from a <4.17 hook. */
 
 /* ------------------------------------------------------------------ */
 /* pre_handler trampoline — one per install, bound via container_of. */
@@ -171,12 +174,10 @@ static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
     if (!atomic_read(&nch_kp_init_done))
         return 0;
 
-    /* v8.6 (hook-conversion pending): hook bodies are ftrace-style —
-     * they call orig(regs), which is a DIRECT-ARG function on <4.17.
-     * Calling it with pt_regs crashes (NULL RIP via hook_netlink_
-     * uncast, serial-verified). Until each hook gets a <4.17 variant,
-     * probes stay registered but INERT (observe-only). */
-    return 0;
+    /* v8.7: per-hook conversion — <4.17 tables register only
+     * int-contract bodies (no orig(regs), no __user access, nothing
+     * sleeping; docs/KPROBE_BACKEND.md). Unconverted modules gate
+     * their tables to empty on <4.17, so nothing inert reaches here. */
 
     /* Reentrancy: our own passthrough re-trips INT3. */
     if (!nch_kp_guard_enter())

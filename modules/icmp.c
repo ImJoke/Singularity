@@ -315,11 +315,18 @@ out:
     return orig_icmp_rcv(skb);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {
     HOOK("icmp_rcv", hook_icmp_rcv, &orig_icmp_rcv),
     HOOK("sel_read_enforce", hook_sel_read_enforce, &orig_sel_read_enforce),
     HOOK("sel_write_enforce", hook_sel_write_enforce, &orig_sel_write_enforce),
 };
+#else
+/* <4.17: bodies are ftrace-style — registered but inert would crash
+ * (NULL RIP, serial-verified). Gated empty until per-hook conversion
+ * (P6). See docs/KPROBE_BACKEND.md. */
+static struct ftrace_hook hooks[0];
+#endif
 
 notrace int hiding_icmp_init(void)
 {

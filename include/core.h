@@ -94,9 +94,11 @@
 #include <linux/kmod.h>
 #endif
 #include <linux/workqueue.h>
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,10,0)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,10,0) && !defined(RHEL_RELEASE)
 /* kvmalloc family added in 4.10; <4.10 falls back to plain allocators
- * (sizes here are dmesg buffers, page-order at most — kmalloc is fine). */
+ * (sizes here are dmesg buffers, page-order at most — kmalloc is fine).
+ * RHEL7 backported kvmalloc/kvzalloc into mm.h (RHEL_RELEASE is
+ * defined there) — shims must not collide with the backport. */
 static inline void *kvzalloc(size_t size, gfp_t flags)
 {
     return kzalloc(size, flags | __GFP_NOWARN);

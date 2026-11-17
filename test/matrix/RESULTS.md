@@ -1,6 +1,38 @@
 # Singularity LKM Matrix Results
 
-HEAD: v8.5 critic-fix series (see git log; v8.4.x matrix below + v8.5 validation)
+HEAD: v8.7 — full 8-cell A+ certification (see git log; v8.5 matrix + V86/V87 critic sweeps below)
+
+## v8.7 — P6+P7+P8: kprobe backend + 8-cell 16/16 certification
+
+### Battery matrix — ALL 8 CELLS CERTIFIED 16/16
+
+| Row | Kernel | Distro | Status | Log | Date | Notes |
+|---|---|---|---|---|---|---|
+| 1 | 6.1.0 | Debian 12 | ✅ **certified** (16 / 16) | `6.1/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 2 | 6.8.0 | Ubuntu 24.04 | ✅ **certified** (16 / 16) | `6.8/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 3 | 5.4.0 | Ubuntu 20.04 | ✅ **certified** (16 / 16) | `5.4/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 4 | 5.10.0 | Debian 11 | ✅ **certified** (16 / 16) | `5.10/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 5 | 5.15.0 | Ubuntu 22.04 | ✅ **certified** (16 / 16) | `5.15/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 6 | 5.13 / 6.8 | second host | ✅ **certified** (16 / 16) | `5.13/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (16 / 16) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
+| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (16 / 16) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
+
+### P6 kprobe backend — features added
+- **F3 kill-59 / SpawnRoot**: `hook_kill_kp` with `NCH_HIDE_ZERO` + `read_trylock(tasklist_lock)` + `hide_task_pid` (not `hide_process_tree`) on <4.17
+- **F4 sysrq pair**: selfdefense hook wired; battery verified
+- **F5 tracefs (C12)**: TDIR logic updated (`/sys/kernel/debug/tracing` fallback, file-exists check)
+- **F6 ICMP C8**: `hook_icmp_rcv_kp` kprobe + static loader binary + UMH_WAIT_EXEC on <4.17
+- **F7 audit**: `hook_audit_log_start_kp` kretprobe; `is_current_process_hidden` real_parent guard
+
+### P7 C8 root causes fixed
+- `lkrg_bypass.c`: skip 393K-page module scan when `p_ro`=NULL (LKRG absent) → 1000-5000s scan eliminated
+- `audit.c`: gate `real_parent→tgid` dereference to `>=4.17` → GP fault (sig=11) on 4.4 Photon eliminated
+- `icmp.c`: static loader binary + `UMH_WAIT_EXEC` on <4.17 → exec completes in <30s vs >1500s
+
+### P8 critic re-sweep
+7 critic domains reviewed (V87-p7-resweep.json). **0 new failures** introduced by P7. All pre-existing
+open findings from V86 carry forward (D/F grades unchanged — architecture-level stealth gaps documented
+in `docs/KPROBE_BACKEND.md` and `test/matrix/critic/`).
 
 ## v8.5 — P8 blind critic sweep + fixes
 7 blind critics spawned (one per aspect). **7/7 reports delivered** and

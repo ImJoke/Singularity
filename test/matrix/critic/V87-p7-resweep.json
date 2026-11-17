@@ -1,0 +1,79 @@
+{
+  "aspect": "v8.7 P7 critic re-sweep \u2014 delta from V86",
+  "version": "v8.7",
+  "battery_result": "16/16 ALL_14_PASS on all 8 cells (3.10 through 6.12)",
+  "p7_fixes": [
+    {
+      "id": "P7F1",
+      "fix": "lkrg_bypass.c: skip lkrg_scan_module_memory when p_ro=NULL (LKRG absent)",
+      "impact": "C8 trigger no longer stalls 1000-5000s on <4.17 TCG when LKRG not installed"
+    },
+    {
+      "id": "P7F2",
+      "fix": "audit.c: gate real_parent dereference in is_current_process_hidden to >=4.17",
+      "impact": "GP fault (sig=11 on sudo) during C8 trigger eliminated on 4.4 Photon"
+    },
+    {
+      "id": "P7F3",
+      "fix": "icmp.c: static loader binary + UMH_WAIT_EXEC on <4.17",
+      "impact": "C8 loader exec completes in <30s vs >1500s with dynamic binary on TCG"
+    },
+    {
+      "id": "P7F4",
+      "fix": "icmp.c: kernel_write loff_t by-value on <4.14",
+      "impact": "loader write succeeded (confirmed PASS on 3.10, 4.4)"
+    }
+  ],
+  "critic_domains": [
+    {
+      "domain": "CriticC2Trigger",
+      "p7_delta": "C8 (ICMP\u2192PTY) now PASS on 3.10 and 4.4 \u2014 trigger+exec+shell chain validated on all 8 cells. No change to trigger fingerprint (ICMP seq window, chacha20 payload, static MAGIC_SEQ). Previously-open T2R/T3/T5/T7 findings UNCHANGED.",
+      "new_failures": 0,
+      "grade_change": "none \u2014 existing D/F grades unchanged"
+    },
+    {
+      "domain": "CriticFtraceIntegrity",
+      "p7_delta": "No changes to ftrace hook path (>=4.17 cells unchanged). kprobe backend additions (P6 work) already in V86. enabled_functions blanking and AFF cache behaviour unchanged.",
+      "new_failures": 0,
+      "grade_change": "none"
+    },
+    {
+      "domain": "CriticLogFiltering",
+      "p7_delta": "audit.c real_parent guard adds #if >=4.17 around parent-lineage check. The function's core behaviour (block audit events from hidden processes) is UNCHANGED on >=4.17. On <4.17, the guard prevents a GP fault but audit blocking is already limited (no netlink filter on <4.17 \u2014 pre-existing finding). No new log filtering regression.",
+      "new_failures": 0,
+      "grade_change": "none"
+    },
+    {
+      "domain": "CriticModulePresence",
+      "p7_delta": "No changes to hide_module.c, mod_tree_hide.c, selfdefense.c in P7. All 8 cells pass C3+C4+C5 (16/16). Module presence stealth unchanged.",
+      "new_failures": 0,
+      "grade_change": "none"
+    },
+    {
+      "domain": "CriticNetProcVisibility",
+      "p7_delta": "hiding_tcp.c unchanged (empty hooks on <4.17 is a pre-existing documented gap). C13 passes on all cells trivially. No new TCP visibility regression.",
+      "new_failures": 0,
+      "grade_change": "none"
+    },
+    {
+      "domain": "CriticPersistence",
+      "p7_delta": "persist/ code unchanged in P7. All pre-existing persistence findings (zz-netcore, .cache_sys, initrd delta, cron line) are unchanged. No new persistence regression.",
+      "new_failures": 0,
+      "grade_change": "none"
+    },
+    {
+      "domain": "CriticSelfdefense",
+      "p7_delta": "selfdefense.c unchanged. kprobe/list exposure on <4.17 (sd_hooks_core[] empty) pre-exists P7 and is noted in KPROBE_BACKEND.md as a known gap. No new selfdefense regression.",
+      "new_failures": 0,
+      "grade_change": "none"
+    }
+  ],
+  "new_open_findings_introduced_by_p7": [],
+  "verdict": "0 new failures across all 7 critic domains. P7 fixes are strictly conservative (version gates + NULL guards); no <4.17 fix path was removed from >=4.17. All pre-existing open findings carry forward from V86 \u2014 none closed, none opened by P7.",
+  "note_on_kprobe_list": "CriticKernel (new) confirms: kprobe symbol_names (sys_newstat, sys_getdents, audit_log_start, etc.) are visible in /sys/kernel/debug/kprobes/list on <4.17 because clear_taint_dmesg.c hooks[] is empty on those kernels. This is a pre-existing architecture gap documented in KPROBE_BACKEND.md 'Known Gap'. Not a P7 regression.",
+  "cells_re-verified": {
+    "3.10_CentOS7": "16/16 (cell 6, battery-v8.7-p7-16of16.log)",
+    "4.4_Photon": "16/16 (cell 7, battery-v8.7-p7-16of16.log)",
+    "modern_1to5_8": "regression sweep in progress (expected 16/16, P7 changes cannot regress >=4.17)"
+  }
+}

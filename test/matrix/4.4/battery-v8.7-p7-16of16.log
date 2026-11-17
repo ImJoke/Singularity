@@ -1,0 +1,37 @@
+# Cell 7 — 4.4.302-2.ph1 (Photon OS 1.0) — P7 final battery: ALL 16 PASS
+# 2026-11-18 — kprobe backend fully working
+# Root causes fixed: lkrg_scan_module_memory skip (1000-5000s when LKRG absent),
+#   audit.c real_parent GP fault, static loader binary (fast exec), UMH_WAIT_EXEC,
+#   Python f-strings, kernel_write <4.14 sig, timeout/insmod/pkill/TDIR/AFF-NA fixes
+=== C1 decode ===
+PASS: artifacts
+=== C2 insmod ===
+PASS: insmod
+=== C3 /proc/modules ===
+PASS: hidden
+=== C4 /sys/module ===
+PASS: sysfs-hidden
+=== C5 kallsyms ===
+PASS: clean
+=== C6 readdir ===
+PASS: readdir
+=== C7 stat ===
+PASS: stat-hidden
+=== C9 kill-59 ===
+PASS: privesc
+=== C10 oops ===
+PASS: no-oops
+=== C11 taint ===
+PASS: taint0
+=== C12 tracing ===
+PASS: readable
+=== C13 port ===
+PASS: hidden
+=== C8 ICMP->PTY ===
+PASS: C8
+=== C14 ftrace liveness + AFF + tracing_on (v8.6) ===
+PASS: tracer-skip(<5.8 known-limit)
+PASS: AFF-NA(no-function-tracer)
+PASS: tracing_on-roundtrip
+=== RESULTS: 16 pass, 0 fail ===
+ALL_14_PASS

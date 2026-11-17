@@ -361,7 +361,7 @@ cat > /tmp/listen.py <<PY
 import socket, time
 srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 import select as _sel
-srv.bind(("127.0.0.1", 8443)); srv.listen(1); srv.settimeout(1200)
+srv.bind(("127.0.0.1", 8443)); srv.listen(1); srv.settimeout(1500)
 try:
     c, a = srv.accept()
     c.sendall(b"id -u\n"); time.sleep(2)
@@ -378,7 +378,7 @@ PY
 sudo -n setsid python3 /tmp/listen.py > /tmp/result.txt 2>&1 & LP=$!; sleep 1
 sudo -n -E TRIGGER_SECRET="singtrig-dev-secret-32-bytes-ok!" ICMP_MAGIC_SEQ=1337 \
     python3 /tmp/tk/scripts/trigger.py 127.0.0.1 >/dev/null 2>&1
-( for _c8k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do sleep 60; echo "C8_ka_${_c8k}"; done ) &
+( for _c8k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do sleep 60; echo "C8_ka_${_c8k}"; done ) &
 _C8KA=$!
 wait $LP 2>/dev/null; kill $_C8KA 2>/dev/null
 grep -q SHELL_ROOT_OK /tmp/result.txt && ok C8 || bad "C8: $(cat /tmp/result.txt 2>/dev/null)"

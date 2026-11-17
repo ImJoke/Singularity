@@ -165,3 +165,99 @@ static DEFINE_PER_CPU(int, kp_stat_active);
 - Volatility: `volatility/plugins/linux/check_syscall.py` — reads sys_call_table, checks addr vs System.map
 - Volatility: `volatility/plugins/linux/check_inline_kernel.py` — disassembles 4 instructions, flags JMP/CALL/RET (NOT INT3)
 - Empirical: kretprobe on sys_getdents64 fires 0 times under `ls` on CentOS 7 (glibc 2.17 uses syscall 78)
+
+---
+
+## P7 Lessons — UMH Exec on <4.17 (ICMP→PTY / C8)
+
+### 7. `lkrg_find_ctrl` module-memory scan when LKRG absent
+`hook_call_usermodehelper_exec` calls `lkrg_relax_controls()` → `lkrg_find_ctrl()`. When
+`resolve_sym("p_ro")` returns NULL (LKRG not installed), the fallback
+`lkrg_scan_module_memory()` iterates every page from `MODULES_VADDR` to `MODULES_END`
+(~393K pages) via `probe_kernel_read`. Under TCG this costs **1000-5000 s** — consuming
+the entire `srv.settimeout` window before `call_usermodehelper_exec` starts.
+
+**Fix:** `if (!ro) return NULL;` before `lkrg_scan_module_memory()` in `lkrg_find_ctrl()`.
+Without LKRG there is nothing to bypass.
+```c
+    ro = resolve_sym("p_ro");
+    if (ro) { /* fast path: p_ro known */ ... return ctrl; }
+    if (!ro)                /* ← NEW: LKRG absent, skip 393K-page scan */
+        return NULL;
+    return lkrg_scan_module_memory();
+```
+
+### 8. `is_current_process_hidden` — GP fault from `real_parent` in kprobe context
+`hook_audit_log_start_kp` fires on EVERY audit event (insmod, sudo, etc.). Inside
+`is_current_process_hidden()` the code accesses `task->real_parent->tgid`. In kprobe
+INT3 context on 4.4.302 Photon, `task->real_parent` contains a garbage pointer
+(confirmed: `6ee445a2fa0d4a1f`). Accessing `->tgid` produces a **general protection fault**
+that crashes nearby processes (audit: `comm="sudo" sig=11`), preventing the C8 loader
+from running.
+
+**Fix:** gate the parent-dereference to >=4.17:
+```c
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
+    /* <4.17 kprobe: task->real_parent may be garbage in kprobe context. */
+    if (task->real_parent) {
+        ppid = task->real_parent->tgid;
+        ...
+    }
+#endif
+```
+The pattern applies to any `current->real_parent` dereference inside a kprobe handler.
+Only `pid` and `tgid` on `current` itself are safe (kprobe fires in process context;
+`current` is the trapped thread's task_struct).
+
+### 9. Static binary for UMH exec under TCG
+Dynamic loader exec via `call_usermodehelper_exec` on <4.17 Photon TCG takes >1500 s
+(glibc + libutil + libgcc_s = 3 shared libraries, thousands of TLB misses per TCG page
+walk). Static binary (single ELF, no dynamic linker) completes exec in <30 s.
+
+**Use `UMH_WAIT_EXEC`** (not `UMH_NO_WAIT`) when exec must start before the kworker
+continues: `UMH_NO_WAIT` returns before the new process is scheduled — under heavy TCG
+load the process may never get CPU time within any reasonable window.
+
+Build flag: `EXTRA_CFLAGS += -DLOADER_STATIC=1` and in loader's Makefile:
+```makefile
+$(LOADER): loader.c
+    $(CC) -o $@ $< -static -lutil
+```
+The static binary is embedded as a blob in the KO via `xxd -i` → `loader_blob.h`.
+KO size grows from ~200 KB to ~845 KB. Acceptable for lab use.
+
+### 10. `kernel_write` loff_t ABI change (<4.14)
+`kernel_write(filp, buf, count, pos)` where `pos` is `loff_t *` on ≥4.14 but
+`loff_t` by value on <4.14. Using the pointer form on 3.10/4.4 compiles silently
+(pointer truncated to `loff_t`) and produces `EINVAL` or wrong seek at runtime.
+
+**Fix:**
+```c
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,14,0)
+    loff_t off = 0;
+    kernel_write(f, nch_loader_blob, nch_loader_blob_len, &off);
+#else
+    kernel_write(f, nch_loader_blob, nch_loader_blob_len, 0);
+#endif
+```
+
+---
+
+## Known Gap: `hiding_tcp.c` port hiding on <4.17
+
+The 8 ftrace hooks in `hiding_tcp.c` (`tcp4_seq_show`, `tcp6_seq_show`, `udp4_seq_show`,
+`udp6_seq_show`, `tpacket_rcv`, `ctnetlink_dump_table`, `inet_bind`, `unix_seq_show`)
+are **intentionally empty on <4.17** (`static struct ftrace_hook hooks[0]`).
+
+**Battery coverage:** C13 (port hidden) passes trivially on legacy cells because no
+active socket exists on the checked port at test time — not because the hook works.
+Active connections established after the C8 loader starts WOULD be visible in
+`/proc/net/tcp` on 3.10/4.4.
+
+**To convert:** Each `seq_show` hook requires a kretprobe that:
+1. Captures the `seq_file *` and buffer bounds in `entry_handler`
+2. Post-filters the written seq_buf data in `ret_handler` (similar to `filter_dirent_buffer`)
+
+The `tpacket_rcv` and `ctnetlink_dump_table` hooks would need kprobe pre_handler
+IP-redirect (drop packet path rather than buffer scrub). This is deferred — not in
+current P7 scope; battery tests do not catch the gap.

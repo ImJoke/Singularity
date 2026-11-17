@@ -361,7 +361,7 @@ cat > /tmp/listen.py <<PY
 import socket, time
 srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 import select as _sel
-srv.bind(("127.0.0.1", 8443)); srv.listen(1); srv.settimeout(950)
+srv.bind(("127.0.0.1", 8443)); srv.listen(1); srv.settimeout(1200)
 try:
     c, a = srv.accept()
     c.sendall(b"id -u\n"); time.sleep(2)

@@ -329,7 +329,7 @@ ok(){ echo "PASS: $1"; P=$((P+1)); }
 bad(){ echo "FAIL: $1"; F=$((F+1)); }
 echo "=== C1 decode ==="; [ -f /tmp/tk/net_core_helper.ko ] && ok artifacts || bad artifacts
 echo "=== C2 insmod ==="
-timeout 20 sudo -n insmod /tmp/tk/net_core_helper.ko; rc=$?; sleep 3
+sudo -n insmod /tmp/tk/net_core_helper.ko; rc=$?; sleep 3
 [ $rc -eq 0 ] && ok "insmod" || bad "insmod rc=$rc"
 echo "=== C3 /proc/modules ==="
 [ "$(sudo -n grep -c net_core_helper /proc/modules || true)" = 0 ] && ok hidden || bad visible

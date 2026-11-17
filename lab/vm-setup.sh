@@ -383,7 +383,7 @@ _C8KA=$!
 wait $LP 2>/dev/null; kill $_C8KA 2>/dev/null
 grep -q SHELL_ROOT_OK /tmp/result.txt && ok C8 || bad "C8: $(cat /tmp/result.txt 2>/dev/null)"
 rm -f /tmp/listen.py /tmp/result.txt
-[ -c /dev/null ] || sudo -n bash -c "rm -f /dev/null; mknod /dev/null c 1 3; chmod 666 /dev/null" 2>/dev/null
+[ -c /dev/null ] || sudo -n bash -c "rm -f /dev/null; mknod /dev/null c 1 3; chmod 666 /dev/null"
 echo "=== C14 ftrace liveness + AFF + tracing_on (v8.6) ==="
 TDIR=/sys/kernel/tracing; [ -d "$TDIR" ] || TDIR=/sys/kernel/debug/tracing
 KMAJ=$(uname -r | cut -d. -f1); KMIN=$(uname -r | cut -d. -f2)

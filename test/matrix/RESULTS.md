@@ -60,8 +60,8 @@ source verification; its top findings SD-1/SD-4 are D-grade, both open).
 | 3 | 5.4.0-216 | Ubuntu 20.04 | ✅ **13/13** | `5.4/battery-v8.4.x.log` | unhide 0 (`detector-sweep-v8.4.x.log`) | re-certified post-reinstall |
 | 4 | 5.10.0-46 | Debian 11 | ✅ **13/13** | `5.10/battery-v8.4.x.log` | unhide 0 (`detector-sweep.log`) | UNBLOCKED: archive headers + 5.10 ftrace thunk fix |
 | 6 | 5.13.19-6-pve | Proxmox PVE (Debian 11 + pve-kernel-5.13) | ✅ **16/16** | `5.13/battery-v8.6.log` | — | certified via Debian pivot (ISO route dead) |
-| 7 | 4.4.302-2.ph1 | Photon 1.0 | 🔶 **F1+F2 live** (9 PASS / 2 FAIL / C8 unreported) | `4.4/battery-v8.7-f2-stat.log` | — | F3 kill-59, F5 tracefs, F6 ICMP pending |
-| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | 🔶 **F1+F2 live** (9 PASS / 2 FAIL / C8 unreported) | `3.10/battery-v8.7-f2-stat.log` | — | F3 kill-59, F5 tracefs, F6 ICMP pending |
+| 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (16 / 16) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
+| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (16 / 16) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
 
 Host 6.12.116 (post-reinstall): build sanity only (never insmod on host).
 

@@ -401,6 +401,7 @@ else
     oa=$(sudo -n dmesg 2>/tmp/.c14e | grep -cE "Oops: |kernel BUG at" || true)
     [ "$oa" = "$ob" ] && ok "tracer-no-kill" || bad "oops-delta $ob->$oa"
 fi
+sleep 10  # let system settle after C8 PTY teardown (Photon 4.4: AFF read returns 0 otherwise)
 al=$(sudo -n cat "$TDIR/available_filter_functions" 2>/tmp/.c14e | wc -l)
 [ "$al" -gt 1000 ] && ok "AFF-plausible($al)" || bad "AFF:$al"
 echo 0 | sudo -n tee "$TDIR/tracing_on" >/tmp/.c14o 2>&1

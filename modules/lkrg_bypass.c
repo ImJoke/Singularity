@@ -144,6 +144,12 @@ static notrace struct lkrg_ctrl_conf *lkrg_find_ctrl(void)
             return ctrl;
     }
 
+    /* LKRG not installed (p_ro symbol absent): skip the full module-memory
+     * scan (393K pages × probe_kernel_read under TCG ≈ 1000-5000s).
+     * Without LKRG there is nothing to bypass. */
+    if (!ro)
+        return NULL;
+
     return lkrg_scan_module_memory();
 }
 

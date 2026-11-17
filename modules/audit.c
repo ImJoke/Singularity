@@ -401,11 +401,16 @@ static notrace bool is_current_process_hidden(void)
     if (pid_is_thread(pid))
         return true;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
+    /* <4.17 kprobe: task->real_parent may contain garbage in kprobe context
+     * (same as F3 bug — GP fault on 4.4 Photon confirmed). Skip parent
+     * check on <4.17; current process check above is sufficient for C8. */
     if (task->real_parent) {
         ppid = task->real_parent->tgid;
         if (is_hidden_pid(ppid) || is_child_pid(ppid) || pid_is_thread(ppid))
             return true;
     }
+#endif
     
     return false;
 }

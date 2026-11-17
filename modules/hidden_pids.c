@@ -116,12 +116,9 @@ notrace void add_child_pid(int pid) {
         leader = rcu_dereference(task->group_leader);
         if (!leader)
             leader = task;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,5,0) || \
-    LINUX_VERSION_CODE == KERNEL_VERSION(4,4,255)
-        /* >=5.5 AND late-4.4-stable (>=4.4.302): u64 ns start_time */
-        start_time_ns = READ_ONCE(leader->start_time);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(3,17,0)
+        start_time_ns = leader->start_time;
 #else
-        /* <5.5 (early kernels): start_time is struct timespec — convert */
         {
             struct timespec st = leader->start_time;
             start_time_ns = (u64)st.tv_sec * NSEC_PER_SEC + st.tv_nsec;

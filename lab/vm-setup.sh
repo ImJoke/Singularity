@@ -45,7 +45,7 @@ set -u
 LABROOT=/var/lib/vm-lab
 IMGDIR=$LABROOT/images
 KEY=$LABROOT/id_ed25519
-SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=10"
+SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=30"
 MEM=2048
 SMP=2
 

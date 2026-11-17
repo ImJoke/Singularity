@@ -373,9 +373,9 @@ PY
 sudo -n setsid python3 /tmp/listen.py > /tmp/result.txt 2>&1 & LP=$!; sleep 1
 sudo -n -E TRIGGER_SECRET="singtrig-dev-secret-32-bytes-ok!" ICMP_MAGIC_SEQ=1337 \
     python3 /tmp/tk/scripts/trigger.py 127.0.0.1 >/dev/null 2>&1
-( for _c8k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do sleep 60; echo "C8_ka_${_c8k}"; done ) &
+( for _c8k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do sleep 60; echo "C8_ka_${_c8k}"; done ) &
 _C8KA=$!
-sleep 900; sudo -n kill $LP 2>/dev/null; kill $_C8KA 2>/dev/null
+wait $LP 2>/dev/null; kill $_C8KA 2>/dev/null
 grep -q SHELL_ROOT_OK /tmp/result.txt && ok C8 || bad "C8: $(cat /tmp/result.txt 2>/dev/null)"
 rm -f /tmp/listen.py /tmp/result.txt
 echo "=== C14 ftrace liveness + AFF + tracing_on (v8.6) ==="

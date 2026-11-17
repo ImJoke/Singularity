@@ -385,7 +385,7 @@ grep -q SHELL_ROOT_OK /tmp/result.txt && ok C8 || bad "C8: $(cat /tmp/result.txt
 rm -f /tmp/listen.py /tmp/result.txt
 [ -c /dev/null ] || sudo -n bash -c "rm -f /dev/null; mknod /dev/null c 1 3; chmod 666 /dev/null"
 echo "=== C14 ftrace liveness + AFF + tracing_on (v8.6) ==="
-TDIR=/sys/kernel/tracing; [ -d "$TDIR" ] || TDIR=/sys/kernel/debug/tracing
+TDIR=/sys/kernel/tracing; [ -f "$TDIR/available_filter_functions" ] || TDIR=/sys/kernel/debug/tracing
 KMAJ=$(uname -r | cut -d. -f1); KMIN=$(uname -r | cut -d. -f2)
 if [ "$KMAJ" -lt 5 ] || { [ "$KMAJ" -eq 5 ] && [ "$KMIN" -lt 8 ]; }; then
     # <5.8: the selfdefense copy hook is skipped (probe_kernel_read

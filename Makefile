@@ -80,6 +80,11 @@ $(MODULE_NAME)-objs := main.o \
 # isolation switches (-DFOO=1) — make variables do NOT become -D by themselves
 DEFS = $(foreach s,MTREE_OFF MEMHIDE_OFF SELFDEF_OFF CTD_OFF CORE_MIN LKRG_OFF HIDSTAT_OFF HIDTCP_OFF,$(if $($(s)),-D$(s)=1))
 KMOD_CFLAGS = -DTRIGGER_SECRET_LEN=$(TRIGGER_SECRET_LEN) -DPORT=$(C2_PORT) -DHIDDEN_PORT=$(C2_PORT) $(DEFS)
+# -fno-omit-frame-pointer: required on kernels with CONFIG_FRAME_POINTER=y
+# (Ubuntu 20.04 5.4, Fedora 32-33). Objtool treats frame-pointer violations
+# as hard errors on those kernels — the build fails without this flag.
+# No-op on kernels with CONFIG_ORC_UNWINDER (5.10+, most Debian/Ubuntu).
+KMOD_CFLAGS += -fno-omit-frame-pointer
 # <4.17 kprobe backend: unconverted ftrace-style hook bodies are dead
 # code (tables gated empty, P6) — -Wunused-function would -Werror them.
 ifeq ($(NCH_USE_KPROBE),1)

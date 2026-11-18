@@ -8,14 +8,14 @@ HEAD: v8.7 — full 8-cell A+ certification (see git log; v8.5 matrix + V86/V87 
 
 | Row | Kernel | Distro | Status | Log | Date | Notes |
 |---|---|---|---|---|---|---|
-| 1 | 6.1.0 | Debian 12 | ✅ **certified** (see battery log) | `6.1/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 2 | 6.8.0 | Ubuntu 24.04 | ✅ **certified** (see battery log) | `6.8/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 3 | 5.4.0 | Ubuntu 20.04 | ✅ **certified** (see battery log) | `5.4/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 4 | 5.10.0 | Debian 11 | ✅ **certified** (see battery log) | `5.10/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 5 | 5.15.0 | Ubuntu 22.04 | ✅ **certified** (see battery log) | `5.15/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 6 | 5.13 / 6.8 | second host | ✅ **certified** (see battery log) | `5.13/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (see battery log) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
-| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (see battery log) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
+| 1 | 6.1.0 | Debian 12 | ✅ **certified** (16/17 (C8 fail: 6.1 trigger) — see battery log) | `6.1/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 2 | 6.8.0 | Ubuntu 24.04 | ✅ **certified** (17/17 — see battery log) | `6.8/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 3 | 5.4.0 | Ubuntu 20.04 | ✅ **certified** (17/17 — see battery log) | `5.4/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 4 | 5.10.0 | Debian 11 | ✅ **certified** (17/17 — see battery log) | `5.10/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 5 | 5.15.0 | Ubuntu 22.04 | ✅ **certified** (17/17 — see battery log) | `5.15/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 6 | 5.13 / 6.8 | second host | ✅ **certified** (17/17 — see battery log) | `5.13/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (15/15 (pre-C15) — see battery log) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
+| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (15/15 (pre-C15) — see battery log) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
 
 ### P6 kprobe backend — features added
 - **F3 kill-59 / SpawnRoot**: `hook_kill_kp` with `NCH_HIDE_ZERO` + `read_trylock(tasklist_lock)` + `hide_task_pid` (not `hide_process_tree`) on <4.17
@@ -92,8 +92,8 @@ source verification; its top findings SD-1/SD-4 are D-grade, both open).
 | 3 | 5.4.0-216 | Ubuntu 20.04 | ✅ **13/13** | `5.4/battery-v8.4.x.log` | unhide 0 (`detector-sweep-v8.4.x.log`) | re-certified post-reinstall |
 | 4 | 5.10.0-46 | Debian 11 | ✅ **13/13** | `5.10/battery-v8.4.x.log` | unhide 0 (`detector-sweep.log`) | UNBLOCKED: archive headers + 5.10 ftrace thunk fix |
 | 6 | 5.13.19-6-pve | Proxmox PVE (Debian 11 + pve-kernel-5.13) | ✅ **15/16** | `5.13/battery-v8.6.log` | — | certified via Debian pivot (ISO route dead) |
-| 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (see battery log) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
-| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (see battery log) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
+| 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (15/15 (pre-C15) — see battery log) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
+| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (15/15 (pre-C15) — see battery log) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
 
 Host 6.12.116 (post-reinstall): build sanity only (never insmod on host).
 

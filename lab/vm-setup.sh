@@ -10,7 +10,7 @@
 #   bash vm-setup.sh ssh N CMD   # run CMD inside VM N as user lab
 #   bash vm-setup.sh build N T   # build module in VM N from tarball T
 #                               # (T = path on the VPS, e.g. /root/tk.tar.gz)
-#   bash vm-setup.sh battery N   # run 13-check battery in VM N
+#   bash vm-setup.sh battery N   # run 15-check battery in VM N
 #   bash vm-setup.sh stop N      # kill VM N
 #   bash vm-setup.sh status      # show all cells + ports
 #
@@ -411,8 +411,14 @@ echo 0 | sudo -n tee "$TDIR/tracing_on" >/tmp/.c14o 2>&1
 ton=$(sudo -n cat "$TDIR/tracing_on" 2>/tmp/.c14e)
 echo 1 | sudo -n tee "$TDIR/tracing_on" >/tmp/.c14o 2>&1
 [ "$ton" = "0" ] && ok "tracing_on-roundtrip" || bad "ton:$ton"
+echo "=== C15 boot_camouflage liveness ==="
+_ob=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
+sudo -n cat /proc/1/cmdline >/tmp/.c15out 2>/tmp/.c15e; _rc=$?
+[ $_rc -eq 0 ] && ok "proc1-cmdline-reads-ok" || bad "proc1-cmdline-fail rc=$_rc: $(cat /tmp/.c15e 2>/dev/null)"
+_oa=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
+[ "$_oa" = "$_ob" ] && ok "no-oops-after-cmdline" || bad "oops-after-cmdline-read"
 echo; echo "=== RESULTS: $P pass, $F fail ==="
-[ $F -eq 0 ] && echo ALL_14_PASS || echo FAILED
+[ $F -eq 0 ] && echo ALL_15_PASS || echo FAILED
 '
 }
 

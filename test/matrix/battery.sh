@@ -112,5 +112,5 @@ echo 1 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
 
 echo ""
 echo "=== RESULTS: $PASS pass, $FAIL fail ==="
-[ $FAIL -eq 0 ] && echo "ALL_14_PASS" || echo "FAILED"
+[ $FAIL -eq 0 ] && echo "ALL_15_PASS" || echo "FAILED"
 exit $FAIL

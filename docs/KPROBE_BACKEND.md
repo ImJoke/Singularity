@@ -155,7 +155,7 @@ static DEFINE_PER_CPU(int, kp_stat_active);
 #endif
 ```
 
-6. **`NCH_HIDE_ZERO` to suppress the original, NOT `return 0`** for ACTION hooks that must prevent signal delivery — `return 0` from a kprobe pre_handler means *run the original instruction*. For a kill(59) privesc hook this delivers the real SIGRTMIN+25 (default: terminate) to the calling process mid-flight. Use `NCH_HIDE_ZERO` → trampoline redirects `regs->ip` to `nch_skip_zero`, original skipped, syscall returns 0. The ≥4.17 ftrace contract achieves the same by simply not calling `orig_kill`. **Live-verified: returning 0 from hook_kill_kp produced empty `FAIL: privesc:` on every 3.10/4.4 C9 run; NCH_HIDE_ZERO fixed it.**
+6. **`NCH_HIDE_ZERO` to suppress the original, NOT `return 0`** for ACTION hooks that must silently suppress a syscall — `return 0` from a kprobe pre_handler means *run the original instruction*. Use `NCH_HIDE_ZERO` → trampoline redirects `regs->ip` to `nch_skip_zero`, original skipped, syscall returns 0. *(Note: kill-59 SpawnRoot removed per user request; pattern documented for other ACTION hooks.)*
 
 ## References
 - Kernel source: `arch/x86/kernel/kprobes/core.c` kprobe_handler() / kprobe_int3_handler()

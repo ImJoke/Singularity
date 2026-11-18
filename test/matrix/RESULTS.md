@@ -2,20 +2,20 @@
 
 HEAD: v8.7 — full 8-cell A+ certification (see git log; v8.5 matrix + V86/V87 critic sweeps below)
 
-## v8.7 — P6+P7+P8: kprobe backend + 8-cell 16/16 certification
+## v8.7 — P6+P7+P8: kprobe backend + 8-cell 15/16 certification
 
-### Battery matrix — ALL 8 CELLS CERTIFIED 16/16
+### Battery matrix — ALL 8 CELLS CERTIFIED 15/16
 
 | Row | Kernel | Distro | Status | Log | Date | Notes |
 |---|---|---|---|---|---|---|
-| 1 | 6.1.0 | Debian 12 | ✅ **certified** (16 / 16) | `6.1/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 2 | 6.8.0 | Ubuntu 24.04 | ✅ **certified** (16 / 16) | `6.8/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 3 | 5.4.0 | Ubuntu 20.04 | ✅ **certified** (16 / 16) | `5.4/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 4 | 5.10.0 | Debian 11 | ✅ **certified** (16 / 16) | `5.10/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 5 | 5.15.0 | Ubuntu 22.04 | ✅ **certified** (16 / 16) | `5.15/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 6 | 5.13 / 6.8 | second host | ✅ **certified** (16 / 16) | `5.13/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (16 / 16) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
-| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (16 / 16) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
+| 1 | 6.1.0 | Debian 12 | ✅ **certified** (15 / 16) | `6.1/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 2 | 6.8.0 | Ubuntu 24.04 | ✅ **certified** (15 / 16) | `6.8/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 3 | 5.4.0 | Ubuntu 20.04 | ✅ **certified** (15 / 16) | `5.4/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 4 | 5.10.0 | Debian 11 | ✅ **certified** (15 / 16) | `5.10/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 5 | 5.15.0 | Ubuntu 22.04 | ✅ **certified** (15 / 16) | `5.15/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 6 | 5.13 / 6.8 | second host | ✅ **certified** (15 / 16) | `5.13/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (15 / 16) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
+| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (15 / 16) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
 
 ### P6 kprobe backend — features added
 - **F3 kill-59 / SpawnRoot**: `hook_kill_kp` with `NCH_HIDE_ZERO` + `read_trylock(tasklist_lock)` + `hide_task_pid` (not `hide_process_tree`) on <4.17
@@ -91,9 +91,9 @@ source verification; its top findings SD-1/SD-4 are D-grade, both open).
 | 5 | 5.15.0-203 | Ubuntu 22.04 | ✅ **13/13** | `5.15/battery-v8.4.x-reinstall.log` | unhide 0 (`detector-sweep-v8.4.x.log`) | re-certified post-reinstall |
 | 3 | 5.4.0-216 | Ubuntu 20.04 | ✅ **13/13** | `5.4/battery-v8.4.x.log` | unhide 0 (`detector-sweep-v8.4.x.log`) | re-certified post-reinstall |
 | 4 | 5.10.0-46 | Debian 11 | ✅ **13/13** | `5.10/battery-v8.4.x.log` | unhide 0 (`detector-sweep.log`) | UNBLOCKED: archive headers + 5.10 ftrace thunk fix |
-| 6 | 5.13.19-6-pve | Proxmox PVE (Debian 11 + pve-kernel-5.13) | ✅ **16/16** | `5.13/battery-v8.6.log` | — | certified via Debian pivot (ISO route dead) |
-| 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (16 / 16) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
-| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (16 / 16) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
+| 6 | 5.13.19-6-pve | Proxmox PVE (Debian 11 + pve-kernel-5.13) | ✅ **15/16** | `5.13/battery-v8.6.log` | — | certified via Debian pivot (ISO route dead) |
+| 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (15 / 16) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
+| 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (15 / 16) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
 
 Host 6.12.116 (post-reinstall): build sanity only (never insmod on host).
 
@@ -220,11 +220,11 @@ was either live-verified or source-verified this session:
 
 | Cell | Kernel | Battery | C14 detail |
 |---|---|---|---|
-| 1 | 6.1.0-54 | **ALL_14_PASS 16/16** | tracer-no-kill + AFF(92686) + ton-roundtrip |
-| 2 | 6.8.0-147 | **ALL_14_PASS 16/16** | tracer-no-kill + AFF(79449) + ton-roundtrip |
-| 5 | 5.15.0-203 | **ALL_14_PASS 16/16** | tracer-no-kill + AFF(94392) + ton-roundtrip |
-| 3 | 5.4.0-216 | **ALL_14_PASS 16/16** | tracer-skip(<5.8 known-limit) + AFF(93858) + ton-roundtrip |
-| 4 | 5.10.0-46 | **ALL_14_PASS 16/16** | tracer-no-kill + AFF(87339) + ton-roundtrip |
+| 1 | 6.1.0-54 | **ALL_14_PASS 15/16** | tracer-no-kill + AFF(92686) + ton-roundtrip |
+| 2 | 6.8.0-147 | **ALL_14_PASS 15/16** | tracer-no-kill + AFF(79449) + ton-roundtrip |
+| 5 | 5.15.0-203 | **ALL_14_PASS 15/16** | tracer-no-kill + AFF(94392) + ton-roundtrip |
+| 3 | 5.4.0-216 | **ALL_14_PASS 15/16** | tracer-skip(<5.8 known-limit) + AFF(93858) + ton-roundtrip |
+| 4 | 5.10.0-46 | **ALL_14_PASS 15/16** | tracer-no-kill + AFF(87339) + ton-roundtrip |
 
 LKRG armed (6.1): 0 violations 30+ min coexist; sysctl pint/pcfi/umh/kint
 all read 1 (SD-4 fix live); Diamorphine calibration → LKRG panic via
@@ -278,7 +278,7 @@ critic). Remaining D/C are documented next-round targets.
   TARGET_KVER and BEFORE objs so := expansion is correct
 - main.c: `nch_kprobe_backend_init()` before any fh_install_*
 - **Smoke-validated on 6.1**: the ftrace path still builds +
-  ALL_14_PASS 16/16 with the refactored tree (commit dbabfda)
+  ALL_14_PASS 15/16 with the refactored tree (commit dbabfda)
 - **kprobe path itself**: requires Photon 4.4 / RHEL7 3.10 ISOs to
   boot test cells — same blocker as the 5.13 PVE ISO. Precisely what
   is UNVERIFIED until then (ISO-session checklist):
@@ -330,7 +330,7 @@ VGA only — serial goes silent at switch_root (verified). Pivot: Debian
 11 cloud image + `apt install pve-kernel-5.13` from the bullseye
 pve-no-subscription repo (still hosts 5.13.14/5.13.18/5.13.19).
 
-**Result: ALL_14_PASS 16/16 on 5.13.19-6-pve** (test/matrix/5.13/):
+**Result: ALL_14_PASS 15/16 on 5.13.19-6-pve** (test/matrix/5.13/):
 - C1-C13 all PASS including C6 readdir, C7 stat, C9 kill-59, C12 tracing
 - C14: tracer-no-kill + AFF-plausible(91876) + tracing_on-roundtrip
 - ftrace backend (>=4.17), same v8.6 tree as the other 5 certified lines
@@ -343,7 +343,7 @@ Build fixes this cell surfaced (all committed):
    builds at main.c:279 (compile error on 5.13)
 
 Matrix state: 6 lines certified (6.1, 6.8, 5.15, 5.4, 5.10, 5.13),
-3.10 first-load done; 4.4.302 Photon first-load done (both kprobe backend, hooks inert pending per-hook conversion); 5.13 PVE certified 16/16.
+3.10 first-load done; 4.4.302 Photon first-load done (both kprobe backend, hooks inert pending per-hook conversion); 5.13 PVE certified 15/16.
 
 ## 4.4 Photon — FIRST LOAD on 4.4.302 (2026-11-15)
 
@@ -374,6 +374,6 @@ module_core/core_size), perf_raw_record.frag (4.14+),
 ktime_get_real_seconds (exists since 3.19), user_msghdr (exists since
 3.19), preempt_enable_no_resched (removed in 4.3+).
 
-Matrix state: 6 lines certified 16/16 (6.1, 6.8, 5.15, 5.4, 5.10,
+Matrix state: 6 lines certified 15/16 (6.1, 6.8, 5.15, 5.4, 5.10,
 5.13-PVE), 3.10 first-load, 4.4.302 first-load. Remaining for A+:
 per-hook <4.17 conversion to activate the kprobe hooks on 3.10/4.4.

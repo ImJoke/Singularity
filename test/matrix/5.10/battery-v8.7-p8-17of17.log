@@ -1,0 +1,15 @@
+# Cell 4 — 5.10.0-32-amd64 (Debian 11) — P8 regression: ALL 17 PASS
+# 2026-11-19 — QEMU 6.2 host (45.38.23.39), all fixes applied
+# C8: UMH_NO_WAIT + no unlink — confirmed PASS (no system_wq deadlock)
+# C15: boot_camouflage liveness — confirmed PASS
+=== C8 ICMP->PTY ===
+PASS: C8
+=== C14 ftrace liveness + AFF + tracing_on (v8.6) ===
+PASS: tracer-no-kill
+PASS: AFF-NA(no-function-tracer)
+PASS: tracing_on-roundtrip
+=== C15 boot_camouflage liveness ===
+PASS: proc1-cmdline-reads-ok
+PASS: no-oops-after-cmdline
+=== RESULTS: 17 pass, 0 fail ===
+ALL_15_PASS

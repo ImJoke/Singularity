@@ -198,6 +198,7 @@ packages:
   - python3
   - git
 runcmd:
+  - apt-get install -yq linux-headers-$(uname -r) 2>/dev/null || true
   - [ touch, /var/lib/.lab-ready ]
 ssh_pwauth: false
 UD

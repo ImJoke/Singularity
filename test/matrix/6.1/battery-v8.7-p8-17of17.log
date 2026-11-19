@@ -1,0 +1,6 @@
+# Cell 1 — 6.1.0-54-amd64 (Debian 12) — v8.7 P8 fresh cert: ALL 17 PASS
+# 2026-11-19 — QEMU 6.2 host (45.38.23.39), OVMF + UMH_NO_WAIT fix
+# C8: UMH_NO_WAIT + no unlink — confirmed PASS (no system_wq deadlock)
+# C15: boot_camouflage liveness — confirmed PASS
+=== RESULTS: 17 pass, 0 fail ===
+ALL_15_PASS

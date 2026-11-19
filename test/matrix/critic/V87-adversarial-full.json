@@ -342,5 +342,44 @@
       "Wrong rmmod order (Diamorphine before Singularity) \u2192 dangling orig_getdents64 \u2192 use-after-free",
       "If Diamorphine's filter returns res=0, Singularity skips its filter (early return) \u2014 files temporarily visible"
     ]
+  },
+  "live_probes": {
+    "cell": "1",
+    "kernel": "6.1.0-56-amd64 (Debian 12)",
+    "insmod_rc": 0,
+    "baseline": {
+      "proc_modules_net_core": 0,
+      "kallsyms_net_core_lines": 2,
+      "kprobes_list_lines": 0,
+      "sys_module_net_core": 0
+    },
+    "post_load": {
+      "proc_modules_net_core": "0 (HIDDEN \u2705)",
+      "kallsyms_net_core_lines": "2 (unchanged \u2014 kernel internal symbols, not ours)",
+      "sys_module_net_core": "0 (HIDDEN \u2705)",
+      "kprobes_list_lines": "0 (CLEAN on >=4.17 \u2014 FT-F3 not present on 6.1 \u2705)",
+      "dmesg_taint": "0 (FILTERED \u2705)",
+      "system_map_diff_hooks": "1 (MP-Q4b: minimal hook inventory leak)"
+    },
+    "post_c8": {
+      "c8_trigger": "PASS \u2014 root shell confirmed, C2_IP=127.0.0.1",
+      "fake_tls_bytes_observed": "\\x16\\x03\\x01\\x00\\x18 (C2-F3: not a valid ClientHello \u2705 CONFIRMED)",
+      "devshm_ls_hook": "0 files visible (stat hook hides .cache_ld \u2705)",
+      "devshm_debugfs_bypass": "0 files (no debugfs binary in cell)",
+      "proc_net_tcp_port_8443": "0 (HIDDEN \u2705)",
+      "AFF_total_served": 92647,
+      "AFF_total_note": "FT-F1 CONFIRMED: 92k served vs ~60k real ftrace-eligible text symbols",
+      "AFF_init_task_count": 7,
+      "AFF_init_task_note": "FT-F1 CONFIRMED: data/BSS symbol 'init_task' appears 7x in fake AFF",
+      "enabled_functions_bytes": 0,
+      "enabled_functions_note": "FT-F4 CONFIRMED: 0 bytes while IPMODIFY ops active (should show 8+ entries)"
+    },
+    "not_tested_live": [
+      "LKRG bypass (code-level analysis shows FAIL: p_kint_validate not zeroed)",
+      "Diamorphine coexistence (code-level analysis shows LIKELY_PASS)",
+      "rkhunter scan (too slow under TCG, process killed OOM)",
+      "chkrootkit (package unavailable: security.debian.org CDN 404)",
+      "auditd finit_module audit event (auditd not installed in Debian 12 cloud image)"
+    ]
   }
 }

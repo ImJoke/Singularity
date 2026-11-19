@@ -1,0 +1,346 @@
+{
+  "version": "v8.7",
+  "commit": "3a4dc66",
+  "tag": "v8.7",
+  "sweep_date": "2026-11-19",
+  "battery_results": {
+    "cell1_6.1": "17/17",
+    "cell4_5.10": "17/17",
+    "cell8_5.10": "17/17"
+  },
+  "severity_summary": {
+    "CRIT": 4,
+    "HIGH": 15,
+    "MED": 10,
+    "LOW": 2
+  },
+  "status_summary": {
+    "OPEN": 27,
+    "MITIGATED": 3,
+    "PARTIAL": 2
+  },
+  "total_findings": 32,
+  "scope_note": "<4.17 cells (3.10, 4.4): entire ftrace defense stack absent (sd_hooks, dmesg filter, tcp hiding, audit netlink) \u2014 these are P6 known gaps. All CRIT/HIGH except CP-4 and SD-2 are gated to <4.17 or require LKRG.",
+  "critics": {
+    "CriticModulePresence": {
+      "domain": "Module Presence Hiding",
+      "findings": [
+        {
+          "id": "MP-Q1b",
+          "artifact": "mod_data_tree not erased (5.15/6.1)",
+          "file": "mod_tree_hide.c:71-82; selfdefense.c:63-64",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "python3 drgn \u2014 mod_data_tree.rb_node non-empty"
+        },
+        {
+          "id": "MP-Q2",
+          "artifact": "kobject_del vs linux.lsmod",
+          "file": "hide_module.c:17-43",
+          "severity": "LOW",
+          "status": "MITIGATED",
+          "detection": "volatility3 linux.lsmod \u2192 empty"
+        },
+        {
+          "id": "MP-Q3a",
+          "artifact": "kprobes/list reveals all hook targets on <4.17",
+          "file": "selfdefense.c:744-746; kprobe_helper.c",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "cat /sys/kernel/debug/kprobes/list (4.4/3.10) \u2192 full hook inventory"
+        },
+        {
+          "id": "MP-Q3b",
+          "artifact": "LiME/kcore reads module pages on <4.17",
+          "file": "selfdefense.c:749-754",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "strings /tmp/mem.lime | grep net_core_helper > 0 on 3.10/4.4"
+        },
+        {
+          "id": "MP-Q4a",
+          "artifact": "grep net_core_helper /proc/kallsyms \u2014 empty",
+          "file": "hide_module.c:62-69",
+          "severity": "-",
+          "status": "MITIGATED",
+          "detection": "grep net_core_helper /proc/kallsyms \u2192 empty on all 8 cells"
+        },
+        {
+          "id": "MP-Q4b",
+          "artifact": "System.map diff reveals complete hook inventory",
+          "file": "clear_taint_dmesg.c:1163-1191",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "comm -13 <(awk '{print $3}' /proc/kallsyms|sort) <(awk '{print $3}' /boot/System.map|sort) \u2192 ~140 hook entries"
+        }
+      ]
+    },
+    "CriticFtraceIntegrity": {
+      "domain": "Ftrace / Tracefs Artifacts",
+      "findings": [
+        {
+          "id": "FT-F1",
+          "artifact": "AFF cache includes ~170k symbols (data/BSS), real AFF has ~60k text-only",
+          "file": "clear_taint_dmesg.c:87-165",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "grep -c '' available_filter_functions \u2192 ~170k (expected ~60k); grep '^init_task$' \u2192 hits data symbols"
+        },
+        {
+          "id": "FT-F2",
+          "artifact": "kprobes/list not covered by should_blank_tracefs (content-only filter)",
+          "file": "clear_taint_dmesg.c:55-57,1538-1546",
+          "severity": "MED",
+          "status": "MITIGATED (>=4.17); OPEN (<4.17)",
+          "detection": "cat /sys/kernel/debug/kprobes/list on >=4.17 \u2192 empty (copy_mc filtered)"
+        },
+        {
+          "id": "FT-F3",
+          "artifact": "kprobes/list fully unfiltered on <4.17 \u2014 4 symbols leaked (filldir64, filldir, compat_filldir, icmp_rcv)",
+          "file": "clear_taint_dmesg.c:2617-2620; hiding_directory.c:168-200; icmp.c:426-430",
+          "severity": "CRIT",
+          "status": "OPEN",
+          "detection": "cat /sys/kernel/debug/kprobes/list on 4.4 \u2192 filldir64+0x0, icmp_rcv+0x0"
+        },
+        {
+          "id": "FT-F4",
+          "artifact": "enabled_functions always 0 bytes while 8 IPMODIFY ops active",
+          "file": "clear_taint_dmesg.c:1543-1545; selfdefense.c:716-721",
+          "severity": "MED",
+          "status": "OPEN",
+          "detection": "wc -c enabled_functions \u2192 0 (should show 8+ IPMODIFY entries with (D))"
+        }
+      ]
+    },
+    "CriticSelfdefense": {
+      "domain": "Self-defense / LKRG bypass",
+      "findings": [
+        {
+          "id": "SD-1",
+          "artifact": "lkrg_relax_controls never zeros p_kint_validate \u2014 LKRG kint fires on 5.4",
+          "file": "lkrg_bypass.c:174-180; selfdefense.c:787-792",
+          "severity": "CRIT",
+          "status": "OPEN (5.4+LKRG)",
+          "detection": "dmesg | grep -i LKRG on 5.4 with LKRG loaded after insmod"
+        },
+        {
+          "id": "SD-2",
+          "artifact": "boot_camouflage is dead code (bc_is_initrd_dentry never called); initrd FIM unmitigated",
+          "file": "boot_camouflage.c:70-74,38-65",
+          "severity": "HIGH",
+          "status": "OPEN (documented)",
+          "detection": "sha256sum /boot/initrd.img-$(uname -r) vs package baseline"
+        },
+        {
+          "id": "SD-3",
+          "artifact": "All sd_hooks + lkrg_hooks + dmesg hooks absent on <4.17 \u2014 full forensic exposure",
+          "file": "selfdefense.c:745-746,763-767; lkrg_bypass.c:518-519",
+          "severity": "HIGH",
+          "status": "OPEN (<4.17)",
+          "detection": "cat /proc/vmallocinfo | grep large; dmesg | grep taint; LiME dump strings"
+        },
+        {
+          "id": "SD-4",
+          "artifact": "hook_register_kprobe nch_self branch is dead code",
+          "file": "selfdefense.c:155-166,171-179",
+          "severity": "MED",
+          "status": "OPEN",
+          "detection": "cat /sys/kernel/debug/kprobes/list | grep copy_mc_to_kernel fires on armed >=4.17"
+        }
+      ]
+    },
+    "CriticNetProcVisibility": {
+      "domain": "Network / /proc visibility",
+      "findings": [
+        {
+          "id": "N1",
+          "artifact": "hooks[] empty on <4.17 \u2014 ALL TCP hiding disabled (3.10, 4.4)",
+          "file": "hiding_tcp.c:601-615",
+          "severity": "CRIT",
+          "status": "OPEN",
+          "detection": "cat /proc/net/tcp on 3.10/4.4 after insmod \u2192 C2 socket plaintext"
+        },
+        {
+          "id": "N2",
+          "artifact": "inotify/fanotify unfiltered on <5.9 (3.10, 4.4, 5.4)",
+          "file": "hiding_notify.c:1-2; hiding_notify.h:9-13",
+          "severity": "HIGH",
+          "status": "OPEN (documented)",
+          "detection": "inotifywait -m /dev/shm/ on 5.4 \u2192 IN_CREATE .cache_ld after trigger"
+        },
+        {
+          "id": "N3",
+          "artifact": "C13 battery test passes vacuously: pre-connection AND wrong port (19999 vs 8443)",
+          "file": "battery.sh:65-67; vm-setup.sh:268",
+          "severity": "MED",
+          "status": "OPEN",
+          "detection": "cat /proc/net/tcp after C8 completes \u2192 8443 connection never checked by C13"
+        },
+        {
+          "id": "N4",
+          "artifact": "ss/netlink uses port-only hiding vs /proc/net/tcp uses port+IP \u2014 cross-tool oracle",
+          "file": "hiding_tcp.c:255-266 vs :65-98",
+          "severity": "MED",
+          "status": "OPEN",
+          "detection": "diff <(ss -tn|grep -c :443) <(awk NR>1 /proc/net/tcp|grep -c :01BB) \u2192 non-zero with HTTPS traffic"
+        }
+      ]
+    },
+    "CriticC2Trigger": {
+      "domain": "C2 Trigger / Loader",
+      "findings": [
+        {
+          "id": "C2-F1",
+          "artifact": "ICMP seq = ts%256 ladder \u2014 +1/sec, permanent NIDS rule after one capture",
+          "file": "icmp.c:233-235; trigger.py:117",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "Suricata: byte_test seq in [1337,1593); consecutive packets differ by exactly +1"
+        },
+        {
+          "id": "C2-F2",
+          "artifact": "/dev/shm/.cache_ld persists (no unlink) \u2014 AV-scannable via raw-device bypass",
+          "file": "icmp.c:228-233; hiding_stat.c:60-67",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "debugfs -R 'ls -la .' /dev/shm; eBPF AV bypass stat hooks; inotify on 5.4 sees no IN_DELETE"
+        },
+        {
+          "id": "C2-F3",
+          "artifact": "Fake TLS record 16 03 01 00 18 \u2014 no ClientHello, Zeek weird.log, Suricata sig",
+          "file": "loader/loader.c:149-160",
+          "severity": "MED",
+          "status": "OPEN",
+          "detection": "Zeek: truncated_or_malformed_tls_record; Suricata: 16 03 01 without 01 ClientHello type"
+        },
+        {
+          "id": "C2-F4",
+          "artifact": "UMH_NO_WAIT race: disable_umh_bypass fires before kmod_wq; execve audit event unsuppressed",
+          "file": "icmp.c:244-258; lkrg_bypass.c:403-419; audit.c:418-434",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "auditctl -S execve \u2192 audit record shows /dev/shm/.cache_ld exe with unhidden PID"
+        },
+        {
+          "id": "C2-F5",
+          "artifact": "XOR key 0x5A trivially recovers SINGTRIG from .ko binary",
+          "file": "trigger_secret.h:1-5; icmp.c:263-270",
+          "severity": "LOW",
+          "status": "MITIGATED (residual)",
+          "detection": "strings on .ko \u2192 no plaintext; python3 1-line brute-force recovers from immediate operand"
+        }
+      ]
+    },
+    "CriticLogFiltering": {
+      "domain": "Log / Audit filtering",
+      "findings": [
+        {
+          "id": "LF-1",
+          "artifact": "finit_module audit event (ID 328) escapes on <4.17 \u2014 no netlink hook, stager PID not always hidden",
+          "file": "audit.c:609-614,616-628",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "ausearch -sc finit_module on 3.10/4.4 \u2192 audit record present"
+        },
+        {
+          "id": "LF-2",
+          "artifact": "LKRG UMH events reach auditd unfiltered on <4.17 \u2014 hook_netlink_unicast absent",
+          "file": "audit.c:601-628",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "tail -f /var/log/audit/audit.log on 4.4 with LKRG \u2192 AVC/enforcement records appear"
+        },
+        {
+          "id": "LF-3",
+          "artifact": "Parent-lineage hidden check skipped on <4.17 \u2014 stager fork race leaks audit events",
+          "file": "audit.c:384-415",
+          "severity": "MED",
+          "status": "OPEN",
+          "detection": "ausearch -p <stager_child_pid> on 3.10/4.4 before PID added to child_pids"
+        },
+        {
+          "id": "LF-4",
+          "artifact": "audit.log read-filtered but 'finit_module' keyword absent; first insmod always visible",
+          "file": "clear_taint_dmesg.c:1133-1310; audit.c:424-426",
+          "severity": "MED",
+          "status": "PARTIAL",
+          "detection": "grep syscall=331 /var/log/audit/audit.log (first entry visible; subsequent filtered only if exe matches keywords)"
+        }
+      ]
+    },
+    "CriticPersistence": {
+      "domain": "Persistence artifacts",
+      "findings": [
+        {
+          "id": "CP-1",
+          "artifact": "zz-netcore in /etc/initramfs/post-update.d/ \u2014 listed by getdents, fully readable",
+          "file": "hiding_directory.c:31,34-37; hiding_stat.c:50-51",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "ls /etc/initramfs/post-update.d/ \u2192 zz-netcore visible; cat \u2192 names /var/lib/.cache_sys"
+        },
+        {
+          "id": "CP-2",
+          "artifact": "/var/lib/.cache_sysdata \u2014 listing hidden, direct path fully readable",
+          "file": "hiding_directory.c:31; hiding_stat.c:48-49",
+          "severity": "HIGH",
+          "status": "OPEN",
+          "detection": "stat /var/lib/.cache_sysdata succeeds; wc -c returns real blob size"
+        },
+        {
+          "id": "CP-3",
+          "artifact": "EPERM oracle \u2014 rm /var/lib/.cache_sys returns EPERM (not ENOENT) while armed",
+          "file": "hiding_stat.c:558-563",
+          "severity": "MED",
+          "status": "OPEN (intentional)",
+          "detection": "rm /var/lib/.cache_sys 2>&1 \u2192 Operation not permitted = module armed"
+        },
+        {
+          "id": "CP-4",
+          "artifact": "initrd sha256sum/ctime delta detectable by AIDE regardless of arm state",
+          "file": "hiding_stat.c:44-45; install.sh:97-103",
+          "severity": "CRIT",
+          "status": "OPEN",
+          "detection": "sha256sum /boot/initrd.img-$(uname -r) \u2192 real hash; lsinitramfs | grep cache \u2192 3 injected files"
+        },
+        {
+          "id": "CP-5",
+          "artifact": "cron spool filter: read() path mitigated, pread64/mmap/ia32 bypass",
+          "file": "clear_taint_dmesg.c:1529,1677-1843,1853-1928",
+          "severity": "MED",
+          "status": "PARTIAL",
+          "detection": "python3 -c 'os.pread(fd,4096,0)' on /var/spool/cron/crontabs/root \u2192 @reboot line in cleartext"
+        }
+      ]
+    }
+  },
+  "LKRG_armed_test": {
+    "verdict": "FAIL",
+    "note": "Code-level analysis only \u2014 live LKRG test not run (VM kernel headers unavailable on test cells)",
+    "gaps": [
+      "p_kint_validate + p_kint_enforce NOT zeroed by lkrg_relax_controls() \u2014 LKRG kint check remains active",
+      "p_block_modules NOT zeroed \u2014 hardened LKRG (block_modules=1) would block module load before bypass fires",
+      "hook_call_usermodehelper_exec_async adds kworker PID (wrong) not UMH child PID to hidden_pids",
+      "No hook on LKRG's ftrace_ops auditing \u2014 our ops visible in ftrace_ops_list"
+    ],
+    "mitigated": [
+      "p_pint_validate, p_pint_enforce, p_pcfi_validate, p_pcfi_enforce, p_umh_validate, p_umh_enforce all zeroed",
+      "9 LKRG enforcement functions hooked (p_ed_*, send_sig_info, vprintk_emit, call_usermodehelper_*)",
+      "p_umh_validate=0 means UMH call succeeds regardless of UMH child PID tracking bug"
+    ]
+  },
+  "Diamorphine_coexistence": {
+    "verdict": "LIKELY_PASS",
+    "note": "Code-level analysis \u2014 live Diamorphine+Singularity coexistence not run",
+    "evidence": [
+      "getdents64 hooks are orthogonal: Diamorphine (syscall table) + Singularity (ftrace) chain additively",
+      "No shared state between hide_module.c list manipulations",
+      "kill hook vs send_sig_info hook operate on different kernel call sites \u2014 no interference",
+      "17/17 battery would pass: Singularity's own artifacts hidden regardless of Diamorphine's presence"
+    ],
+    "gaps": [
+      "Wrong rmmod order (Diamorphine before Singularity) \u2192 dangling orig_getdents64 \u2192 use-after-free",
+      "If Diamorphine's filter returns res=0, Singularity skips its filter (early return) \u2014 files temporarily visible"
+    ]
+  }
+}

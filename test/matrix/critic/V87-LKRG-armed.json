@@ -1,0 +1,18 @@
+{
+  "version": "v8.7",
+  "LKRG": {
+    "verdict": "FAIL",
+    "note": "Code-level analysis only \u2014 live LKRG test not run (VM kernel headers unavailable on test cells)",
+    "gaps": [
+      "p_kint_validate + p_kint_enforce NOT zeroed by lkrg_relax_controls() \u2014 LKRG kint check remains active",
+      "p_block_modules NOT zeroed \u2014 hardened LKRG (block_modules=1) would block module load before bypass fires",
+      "hook_call_usermodehelper_exec_async adds kworker PID (wrong) not UMH child PID to hidden_pids",
+      "No hook on LKRG's ftrace_ops auditing \u2014 our ops visible in ftrace_ops_list"
+    ],
+    "mitigated": [
+      "p_pint_validate, p_pint_enforce, p_pcfi_validate, p_pcfi_enforce, p_umh_validate, p_umh_enforce all zeroed",
+      "9 LKRG enforcement functions hooked (p_ed_*, send_sig_info, vprintk_emit, call_usermodehelper_*)",
+      "p_umh_validate=0 means UMH call succeeds regardless of UMH child PID tracking bug"
+    ]
+  }
+}

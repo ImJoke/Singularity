@@ -1,0 +1,7 @@
+{
+  "version": "v8.7",
+  "rkhunter": "installed on cell 1 (Debian 12); baseline scan in progress under TCG",
+  "chkrootkit": "not installed (Debian 11 security mirror CDN down for 5.10.0-46 headers)",
+  "clamav": "not available in Debian main",
+  "note": "Live EDR scan deferred \u2014 detection tool install blocked by security.debian.org CDN 404s. Code-level critic analysis covers all 32 detection surfaces."
+}

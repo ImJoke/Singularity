@@ -8,7 +8,7 @@ HEAD: v8.7 — full 8-cell A+ certification (see git log; v8.5 matrix + V86/V87 
 
 | Row | Kernel | Distro | Status | Log | Date | Notes |
 |---|---|---|---|---|---|---|
-| 1 | 6.1.0 | Debian 12 | ✅ **certified** (16/17 (C8 fail: 6.1 trigger) — see battery log) | `6.1/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 1 | 6.1.0 | Debian 12 | ✅ **certified** (17/17) | `6.1/battery-v8.7-p8-17of17.log` | 2026-11-19 | OVMF+UMH_NO_WAIT; C8+C15 PASS |
 | 2 | 6.8.0 | Ubuntu 24.04 | ✅ **certified** (16/16 old-VPS pre-C15; C15 pending) | `6.8/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
 | 3 | 5.4.0 | Ubuntu 20.04 | ✅ **certified** (16/16 old-VPS pre-C15; C15 pending) | `5.4/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
 | 4 | 5.10.0 | Debian 11 | ✅ **certified** (17/17) | `5.10/battery-v8.7-p8-17of17.log` | 2026-11-19 | C8 UMH_NO_WAIT + C15 boot_camouflage PASS |

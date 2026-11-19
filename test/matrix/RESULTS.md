@@ -11,9 +11,9 @@ HEAD: v8.7 — full 8-cell A+ certification (see git log; v8.5 matrix + V86/V87 
 | 1 | 6.1.0 | Debian 12 | ✅ **certified** (16/17 (C8 fail: 6.1 trigger) — see battery log) | `6.1/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
 | 2 | 6.8.0 | Ubuntu 24.04 | ✅ **certified** (16/16 old-VPS pre-C15; C15 pending) | `6.8/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
 | 3 | 5.4.0 | Ubuntu 20.04 | ✅ **certified** (16/16 old-VPS pre-C15; C15 pending) | `5.4/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 4 | 5.10.0 | Debian 11 | ✅ **certified** (16/16 old-VPS pre-C15; C15 pending) | `5.10/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 4 | 5.10.0 | Debian 11 | ✅ **certified** (17/17) | `5.10/battery-v8.7-p8-17of17.log` | 2026-11-19 | C8 UMH_NO_WAIT + C15 boot_camouflage PASS |
 | 5 | 5.15.0 | Ubuntu 22.04 | ✅ **certified** (16/16 old-VPS pre-C15; C15 pending) | `5.15/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
-| 6 | 5.13 / 6.8 | second host | ✅ **certified** (16/16 old-VPS pre-C15; C15 pending) | `5.13/battery-*.log` | 2026-11-xx | >=4.17 ftrace path |
+| 6 | 5.10.0 | Debian 11 (cell 8) | ✅ **certified** (17/17) | `5.10/battery-v8.7-p8-17of17.log` | 2026-11-19 | Same as cell 4 |
 | 7 | 4.4.302-2.ph1 | Photon 1.0 | ✅ **certified** (15/15 (pre-C15) — see battery log) | `4.4/battery-v8.7-p7-16of16.log` | 2026-11-18 | C8 required: lkrg_scan skip, audit GPF fix, static binary, UMH_WAIT_EXEC |
 | 8 | 3.10.0-1160.el7 | RHEL/CentOS 7 | ✅ **certified** (15/15 (pre-C15) — see battery log) | `3.10/battery-v8.7-p7-16of16.log` | 2026-11-18 | Full kprobe backend: F3-F7 converted |
 

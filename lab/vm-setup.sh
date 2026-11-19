@@ -136,7 +136,7 @@ do_cell() { # $1=N
     [ -f "$IMGDIR/$BASE" ] || { echo "missing image $BASE — run '$0 images' first"; exit 1; }
 
     # overlay disk (idempotent)
-    [ -f "$dir/disk.qcow2" ] || qemu-img create -f qcow2 -b "$IMGDIR/$BASE" -F qcow2 "$dir/disk.qcow2" 20G
+    rm -f "$dir/disk.qcow2"; qemu-img create -f qcow2 -b "$IMGDIR/$BASE" -F qcow2 "$dir/disk.qcow2" 20G
 
     # cloud-init seed — package manager is distro-specific:
     #   debian/ubuntu: apt + build-essential
@@ -198,7 +198,6 @@ packages:
   - python3
   - git
 runcmd:
-  - apt-get install -yq linux-headers-$(uname -r) 2>/dev/null || true
   - [ touch, /var/lib/.lab-ready ]
 ssh_pwauth: false
 UD

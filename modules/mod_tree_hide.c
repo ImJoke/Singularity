@@ -82,9 +82,11 @@ notrace static bool mod_tree_remove_self(void)
         }
 
         /* v8.8 (MP-Q1b): on kernels with CONFIG_ARCH_WANTS_MODULES_DATA_IN_VMALLOC
-         * (most x86_64 distro kernels 5.15/6.1), data_layout.mtn lives in a
-         * separate mod_data_tree rbtree. Erase it too so __module_address()
-         * walking mod_data_tree doesn't reveal us. */
+         * (distro 5.15/6.1 that separate data into vmalloc), data_layout.mtn
+         * lives in a separate mod_data_tree rbtree. Guard with ifdef: on 5.10
+         * Debian (x86, no CONFIG_ARCH_WANTS_MODULES_DATA_IN_VMALLOC), the
+         * data_layout field does not exist and would cause a compile error. */
+#ifdef CONFIG_ARCH_WANTS_MODULES_DATA_IN_VMALLOC
         if (!mod_data_tree_ptr)
             mod_data_tree_ptr = (struct latch_tree_root *)resolve_sym("mod_data_tree");
         if (mod_data_tree_ptr) {
@@ -96,6 +98,7 @@ notrace static bool mod_tree_remove_self(void)
                 rb_erase(n, root);
             }
         }
+#endif /* CONFIG_ARCH_WANTS_MODULES_DATA_IN_VMALLOC */
     }
 #elif LINUX_VERSION_CODE == KERNEL_VERSION(4,4,255)
     /* 4.4.302 (clamped 4,4,255): mtn_core/mtn_init, latch nodes inside */

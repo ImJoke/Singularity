@@ -55,9 +55,6 @@ echo "=== C12: tracing readable ==="
 lines=$(sudo -n cat /sys/kernel/tracing/trace 2>/dev/null | wc -l)
 [ "$lines" -gt 0 ] && ok "trace readable ($lines lines)" || bad "trace unreadable"
 
-echo "=== C13: hidden port ==="
-n=$(sudo -n cat /proc/net/tcp | awk 'NR>1 {print $2}' | grep -c ':4E1F' || true)
-[ "$n" = "0" ] && ok "port 19999 hidden" || bad "port visible: $n"
 
 echo "=== C8: ICMP→PTY root shell ==="
 sudo -n pkill -f listen.py 2>/dev/null; sleep 1
@@ -89,6 +86,11 @@ sudo -n kill $LPID 2>/dev/null; wait 2>/dev/null
 r=$(cat /tmp/result.txt)
 echo "$r" | grep -q SHELL_ROOT_OK && ok "SHELL_ROOT_OK" || bad "$r"
 rm -f /tmp/listen.py /tmp/result.txt
+
+echo "=== C13: C2 port hidden after C8 ==="
+sleep 2
+n=$(sudo -n cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk 'NR>1 {print $3}' | grep -ci ':20FB' || true)
+[ "$n" = "0" ] && ok "port 8443 hidden" || bad "port visible: $n"
 echo "=== C14: ftrace liveness + tracefs plausibility (v8.6) ==="
 # F1/SD-2: enabling a tracer flips recs — with the stale-snapshot bug this
 # ftrace_kills the host. SD-1: AFF must be non-empty. F4: tracing_on

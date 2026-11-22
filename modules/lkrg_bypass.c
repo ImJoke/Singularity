@@ -187,7 +187,8 @@ static notrace bool lkrg_relax_controls(void)
 
     if (!ctrl->p_pint_validate && !ctrl->p_pint_enforce &&
         !ctrl->p_pcfi_validate && !ctrl->p_pcfi_enforce &&
-        !ctrl->p_umh_validate && !ctrl->p_umh_enforce)
+        !ctrl->p_umh_validate && !ctrl->p_umh_enforce &&
+        !ctrl->p_kint_validate && !ctrl->p_kint_enforce)
         return true;
 
     if (!lkrg_ctrl_saved) {
@@ -204,6 +205,8 @@ static notrace bool lkrg_relax_controls(void)
     WRITE_ONCE(ctrl->p_pcfi_enforce, 0);
     WRITE_ONCE(ctrl->p_umh_validate, 0);
     WRITE_ONCE(ctrl->p_umh_enforce, 0);
+    WRITE_ONCE(ctrl->p_kint_validate, 0);
+    WRITE_ONCE(ctrl->p_kint_enforce, 0);
     lkrg_ctrl_make_ro(ctrl);
 
     return true;
@@ -221,6 +224,8 @@ static notrace void lkrg_restore_controls(void)
     WRITE_ONCE(lkrg_ctrl->p_pcfi_enforce, saved_lkrg_ctrl.p_pcfi_enforce);
     WRITE_ONCE(lkrg_ctrl->p_umh_validate, saved_lkrg_ctrl.p_umh_validate);
     WRITE_ONCE(lkrg_ctrl->p_umh_enforce, saved_lkrg_ctrl.p_umh_enforce);
+    WRITE_ONCE(lkrg_ctrl->p_kint_validate, saved_lkrg_ctrl.p_kint_validate);
+    WRITE_ONCE(lkrg_ctrl->p_kint_enforce, saved_lkrg_ctrl.p_kint_enforce);
     lkrg_ctrl_make_ro(lkrg_ctrl);
 }
 
@@ -259,6 +264,10 @@ notrace int lkrg_sysctl_plausible(const char *name, char *out, size_t outsz)
         v = lkrg_ctrl_saved ? saved_lkrg_ctrl.p_umh_validate : 1;
     else if (strcmp(name, "umh_enforce") == 0)
         v = lkrg_ctrl_saved ? saved_lkrg_ctrl.p_umh_enforce : 1;
+    else if (strcmp(name, "kint_validate") == 0)
+        v = lkrg_ctrl_saved ? saved_lkrg_ctrl.p_kint_validate : 1;
+    else if (strcmp(name, "kint_enforce") == 0)
+        v = lkrg_ctrl_saved ? saved_lkrg_ctrl.p_kint_enforce : 1;
     else
         return -1;   /* not one of ours — real file serves truth */
 

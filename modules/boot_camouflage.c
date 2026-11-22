@@ -1,25 +1,22 @@
-/* boot_camouflage.c — intercept stat and read on /boot/initrd* so that
- * FIM tools (AIDE, Tripwire, auditd hash checks) cannot detect the
- * LKM payload injected into the initrd by inject_initrd.sh.
+/* boot_camouflage.c — hide injected initrd content from FIM/hash tools.
  *
- * Hook context: ftrace IPMODIFY on __x64_sys_read — called from
- * PROCESS context (the syscall path), never from softirq or atomic context.
+ * v8.8 implementation (CP-4):
+ *   bc_load_hash()      — reads pre-inject sha256 from /var/lib/.cache_hash
+ *   bc_try_hash_subst() — called from hooks_write.c's hooked_write(); when
+ *                         sha256sum/aide/tripwire writes the hash of an initrd
+ *                         file to stdout, substitutes the pre-inject hash.
+ *   bc_is_initrd_dentry() — helper: checks if a dentry refers to /boot/initrd*.
+ *                           Available for future read-hook integration.
  *
- * Fix note: the original implementation used d_path() to resolve the
- * full path of the file being read/stat'd.  d_path() calls
- * prepend_path() which acquires mnt_lock + rename_lock; on a contended
- * dcache rename those locks are held by another CPU executing a rename,
- * and the hook fires on that CPU's read syscall — instant deadlock /
- * BUG_ON(lock already held).
+ * Note: bc_is_initrd_dentry() was designed for a merged read-hook approach
+ * (using clear_taint_dmesg.c's existing __x64_sys_read IPMODIFY slot) but
+ * the initrd is a full CPIO repack — original bytes are not available at
+ * offsets 0..orig_size, making content substitution impractical without
+ * append-only injection. The write-hook approach (intercepting sha256sum
+ * stdout) achieves the same user-visible result with minimal memory footprint.
  *
- * Replacement: dentry_path_raw(dentry, buf, PATH_MAX).
- *   • Walks dentry->d_parent chain using d_name.name under RCU only.
- *   • Takes NO vfsmount lock and NO rename_lock.
- *   • Safe from any process context, including ftrace hooks.
- *   • Returns a path relative to the filesystem root (not the mount
- *     point), so "/boot/initrd*" on the root FS shows as "/boot/initrd*"
- *     and an initrd on a separate /boot partition shows as "/initrd*".
- *     Both are matched by the prefix checks below.
+ * See also: persist/install.sh (stores pre-inject hash to .cache_hash)
+ *           modules/hooks_write.c (calls bc_try_hash_subst in hooked_write)
  */
 
 #include "../include/core.h"

@@ -761,18 +761,19 @@ static int sd_kret_module_addr_active = 0;
 static int sd_kallsyms_ret_handler(struct kretprobe_instance *ri,
                                     struct pt_regs *regs)
 {
-    unsigned long ret = regs_return_value(regs);
+    /* regs_return_value/regs_set_return_value absent on 3.10/4.4 */
+    unsigned long ret = regs->ax;
     if (ret && nch_self(ret))
-        regs_set_return_value(regs, 0);
+        regs->ax = 0;
     return 0;
 }
 
 static int sd_module_addr_ret_handler(struct kretprobe_instance *ri,
                                        struct pt_regs *regs)
 {
-    unsigned long ret = regs_return_value(regs);
+    unsigned long ret = regs->ax;
     if (ret && nch_self(ret))
-        regs_set_return_value(regs, 0);
+        regs->ax = 0;
     return 0;
 }
 

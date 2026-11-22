@@ -2,6 +2,7 @@
 #include "../include/trace.h"
 #include "../include/hidden_pids.h"
 #include "../ftrace/hook_helper.h"
+#include <linux/binfmts.h>
 
 
 static struct tracepoint *tp_sched_exec;

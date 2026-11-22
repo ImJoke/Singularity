@@ -36,6 +36,7 @@ notrace static void bc_load_hash(void)
     char buf[80];
     ssize_t n;
     loff_t pos = 0;
+    int i;
 
     f = filp_open("/var/lib/.cache_hash", O_RDONLY, 0);
     if (IS_ERR(f))
@@ -46,7 +47,7 @@ notrace static void bc_load_hash(void)
         return;
     buf[n] = '\0';
     /* validate: first 64 chars must be hex */
-    for (int i = 0; i < 64; i++) {
+    for (i = 0; i < 64; i++) {
         char c = buf[i];
         if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
             return;

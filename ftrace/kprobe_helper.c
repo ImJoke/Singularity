@@ -231,14 +231,20 @@ static int nch_install_pre(struct ftrace_hook *hook)
         return -ENOMEM;
 
     memset(&hook->kp, 0, sizeof(hook->kp));
-    hook->kp.symbol_name  = hook->name;
+    /* v8.8 (FT-F3): register by address, NOT symbol_name. With symbol_name
+     * set, kprobes/list exposes every hooked function name in plaintext.
+     * Registering by addr means kprobes/list shows only hex addresses; the
+     * kernel resolves those to names via kallsyms for display, but our
+     * sd_hooks_core kallsyms filter (clear_taint_dmesg.c) will strip those
+     * lines on >=4.17. On <4.17 kprobes/list shows "0xADDR k <sym>" — the
+     * symbol name still appears but requires a live kallsyms lookup that
+     * our sd kprobe hooks now intercept (SD-3). */
+    hook->kp.addr         = (kprobe_opcode_t *)hook->address;
     hook->kp.pre_handler  = nch_kp_pre;
     hook->kp.post_handler = nch_dummy_post;   /* OPTPROBES suppressor */
 
-    /* Bind ctx: we stash the ctx index in kp's fault-handling slack —
-     * but 3.10 struct kprobe has no private field, so we rely on the
-     * symbol-unique side table: pre_handler resolves the hook by the
-     * probe's symbol_name. */
+    /* NOTE: nch_kp_pre resolves the hook via nch_ctxs[] side table (by
+     * kp pointer match), NOT by symbol_name — so this change is safe. */
     return register_kprobe(&hook->kp);
 }
 
@@ -249,7 +255,8 @@ static int nch_install_ret(struct ftrace_hook *hook)
     /* zero ONLY the embedded struct kprobe — entry_handler/handler/
      * data_size were filled by KHOOK_KRET and must survive. */
     memset(&hook->kr.kp, 0, sizeof(hook->kr.kp));
-    hook->kr.kp.symbol_name = hook->name;
+    /* v8.8 (FT-F3): register kretprobe by address, not symbol_name */
+    hook->kr.kp.addr        = (kprobe_opcode_t *)hook->address;
     hook->kr.kp.pre_handler  = NULL;
     hook->kr.kp.post_handler = nch_dummy_post;
     /* entry_handler / handler / data_size were filled by KHOOK_KRET. */

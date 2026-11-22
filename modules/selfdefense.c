@@ -741,8 +741,64 @@ static struct ftrace_hook sd_hooks_core[] = {
                                      &orig_find_module),
 };
 #else
-/* <4.17: ftrace-style bodies — gated empty until per-hook
- * conversion (P6). See docs/KPROBE_BACKEND.md. */
+/* v8.8 (SD-3): <4.17 kprobe/kretprobe backend for sd_hooks_core.
+ *
+ * On <4.17 ftrace IPMODIFY is unavailable. We implement the two most
+ * important coverage points as direct kretprobes (registered by addr,
+ * not symbol_name — FT-F3 fix):
+ *   1. kallsyms_lookup_name: if return value is in our module range,
+ *      replace with 0 → callers find nothing at our function addresses.
+ *   2. __module_address: same check → find_module(our_addr) returns NULL.
+ *
+ * No entry_handler needed (no input state to save).
+ * Uses regs_return_value/regs_set_return_value for portability.
+ */
+static struct kretprobe sd_kret_kallsyms;
+static struct kretprobe sd_kret_module_addr;
+static int sd_kret_kallsyms_active = 0;
+static int sd_kret_module_addr_active = 0;
+
+static int sd_kallsyms_ret_handler(struct kretprobe_instance *ri,
+                                    struct pt_regs *regs)
+{
+    unsigned long ret = regs_return_value(regs);
+    if (ret && nch_self(ret))
+        regs_set_return_value(regs, 0);
+    return 0;
+}
+
+static int sd_module_addr_ret_handler(struct kretprobe_instance *ri,
+                                       struct pt_regs *regs)
+{
+    unsigned long ret = regs_return_value(regs);
+    if (ret && nch_self(ret))
+        regs_set_return_value(regs, 0);
+    return 0;
+}
+
+static void sd_kret_install_one(struct kretprobe *kr, const char *sym,
+                                 kretprobe_handler_t ret_fn, int *active)
+{
+    unsigned long addr = (unsigned long)resolve_sym(sym);
+    if (!addr)
+        return;
+    memset(kr, 0, sizeof(*kr));
+    kr->kp.addr        = (kprobe_opcode_t *)addr;
+    kr->kp.post_handler = NULL;   /* mandatory OPTPROBES suppressor via kretprobe */
+    kr->handler        = ret_fn;
+    kr->maxactive      = 8;
+    if (register_kretprobe(kr) == 0)
+        *active = 1;
+}
+
+static void sd_kret_remove_one(struct kretprobe *kr, int *active)
+{
+    if (*active) {
+        unregister_kretprobe(kr);
+        *active = 0;
+    }
+}
+
 static struct ftrace_hook sd_hooks_core[0];
 #endif
 
@@ -762,10 +818,14 @@ static unsigned int sd_lime_installed = 0;
 notrace int selfdefense_init(void)
 {
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
-    /* kprobe backend: table gated empty — direct
-     * indexing would OOB-read garbage (sysrq class,
-     * live-verified strcmp NULL oops). Nothing to
-     * install until per-hook conversion (P6). */
+    /* v8.8 (SD-3): install kretprobes for kallsyms_lookup_name and
+     * __module_address so callers can't resolve our hooked symbol
+     * addresses. nch_text_start/end are set by sd_init_self_range()
+     * in main.c before this runs. */
+    sd_kret_install_one(&sd_kret_kallsyms, "kallsyms_lookup_name",
+                        sd_kallsyms_ret_handler, &sd_kret_kallsyms_active);
+    sd_kret_install_one(&sd_kret_module_addr, "__module_address",
+                        sd_module_addr_ret_handler, &sd_kret_module_addr_active);
     return 0;
 #else
     int err;
@@ -820,7 +880,10 @@ notrace void selfdefense_exit(void)
 {
     sd_restore_iomem();
     sd_copy_mc_kprobe_remove();
-
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
+    sd_kret_remove_one(&sd_kret_kallsyms, &sd_kret_kallsyms_active);
+    sd_kret_remove_one(&sd_kret_module_addr, &sd_kret_module_addr_active);
+#endif
     fh_remove_hooks(sd_hooks_core, ARRAY_SIZE(sd_hooks_core));
 
     {

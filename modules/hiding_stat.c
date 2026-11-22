@@ -129,8 +129,13 @@ static notrace bool should_hide_path_kern(const char *kpath)
 
     if (strstr(kpath, "/boot/initrd.img-") != NULL)
         return false;
-    if (strstr(kpath, "/var/lib/.cache_") != NULL)
-        return false;
+    /* v8.8 (CP-2): same pid-gate as should_hide_path() — only hidden
+     * operator processes may access .cache_ files directly. */
+    if (strstr(kpath, "/var/lib/.cache_") != NULL) {
+        if (is_hidden_pid(current->pid) || is_hidden_pid(current->tgid))
+            return false; /* hidden operator — allow */
+        return true;     /* everyone else — hide */
+    }
     if (strstr(kpath, "/etc/initramfs/") != NULL)
         return false;
 

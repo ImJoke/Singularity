@@ -1917,7 +1917,7 @@ static notrace asmlinkage ssize_t hook_pread64(const struct pt_regs *regs) {
             return 0;
         }
         if (is_enabled_functions_file(file) || is_touched_functions_file(file)) {
-            ssize_t ef_r = aff_ef_serve(file, user_buf, count);
+            ssize_t ef_r = aff_ef_serve(file, user_buf, (size_t)regs->dx);
             fput(file); return ef_r;
         }
     }
@@ -2003,7 +2003,7 @@ static notrace asmlinkage ssize_t hook_pread64_ia32(const struct pt_regs *regs) 
             return 0;
         }
         if (is_enabled_functions_file(file) || is_touched_functions_file(file)) {
-            ssize_t ef_r = aff_ef_serve(file, user_buf, count);
+            ssize_t ef_r = aff_ef_serve(file, user_buf, (size_t)regs->dx);
             fput(file); return ef_r;
         }
     }
@@ -2067,8 +2067,8 @@ static notrace noinline asmlinkage ssize_t hook_preadv(const struct pt_regs *reg
 
     if (should_blank_tracefs()) {
         if (is_enabled_functions_file(file) || is_touched_functions_file(file)) {
-            ssize_t ef_r = aff_ef_serve(file, user_buf, count);
-            fput(file); return ef_r;
+            fput(file);
+            return 0;
         }
     }
 
@@ -2152,8 +2152,8 @@ static notrace noinline asmlinkage ssize_t hook_preadv2(const struct pt_regs *re
             return 0;
         }
         if (is_enabled_functions_file(file) || is_touched_functions_file(file)) {
-            ssize_t ef_r = aff_ef_serve(file, user_buf, count);
-            fput(file); return ef_r;
+            fput(file);
+            return 0;
         }
     }
 
@@ -2216,8 +2216,8 @@ static notrace noinline asmlinkage ssize_t hook_preadv_ia32(const struct pt_regs
             return 0;
         }
         if (is_enabled_functions_file(file) || is_touched_functions_file(file)) {
-            ssize_t ef_r = aff_ef_serve(file, user_buf, count);
-            fput(file); return ef_r;
+            fput(file);
+            return 0;
         }
     }
 
@@ -2298,8 +2298,8 @@ static notrace noinline asmlinkage ssize_t hook_preadv2_ia32(const struct pt_reg
             return 0;
         }
         if (is_enabled_functions_file(file) || is_touched_functions_file(file)) {
-            ssize_t ef_r = aff_ef_serve(file, user_buf, count);
-            fput(file); return ef_r;
+            fput(file);
+            return 0;
         }
     }
 
@@ -2381,8 +2381,8 @@ static notrace noinline asmlinkage ssize_t hook_readv(const struct pt_regs *regs
             return 0;
         }
         if (is_enabled_functions_file(file) || is_touched_functions_file(file)) {
-            ssize_t ef_r = aff_ef_serve(file, user_buf, count);
-            fput(file); return ef_r;
+            fput(file);
+            return 0;
         }
     }
 
@@ -2464,8 +2464,8 @@ static notrace noinline asmlinkage ssize_t hook_readv_ia32(const struct pt_regs 
             return 0;
         }
         if (is_enabled_functions_file(file) || is_touched_functions_file(file)) {
-            ssize_t ef_r = aff_ef_serve(file, user_buf, count);
-            fput(file); return ef_r;
+            fput(file);
+            return 0;
         }
     }
 

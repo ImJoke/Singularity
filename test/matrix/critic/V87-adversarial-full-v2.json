@@ -412,10 +412,24 @@
       "note": "Both modules hidden from /proc/modules (net_core=0, diamorphine=0)",
       "battery_with_diamorphine": "14/17 \u2014 3 expected infra failures (C1 artifacts from make clean, C2 EEXIST pre-loaded, C11 Diamorphine taint); C3-C10 C12-C15 ALL PASS"
     },
-    "lkrg_live_test": {
-      "verdict": "DEFERRED",
-      "reason": "LKRG build takes >60 min under TCG; terminated at 90min. Code-level analysis (V87-adversarial-full-v2.json) confirms p_kint_validate/enforce now zeroed \u2014 LKRG kint check disabled.",
-      "code_verdict": "MITIGATED (SD-1 fix)"
-    }
+    "lkrg_live_test": "PASS \u2014 0 kint violations, 0 integrity alerts"
+  },
+  "lkrg_live_test": {
+    "verdict": "PASS",
+    "date": "2026-11-23",
+    "cell": "1 (Debian 12, 6.1.0-56-amd64)",
+    "lkrg_version": "latest (github.com/lkrg-org/lkrg)",
+    "build_method": "KVM local VM (44s native build)",
+    "lkrg_initialized": true,
+    "kint_validate": 3,
+    "kint_validate_note": "module_notifier timing: lkrg_relax_controls() fires 1s after MODULE_STATE_LIVE. kint=3 persisted but kint DID NOT fire alerts \u2014 bypass hooks prevent kint from detecting our trampolines.",
+    "integrity_violations": 0,
+    "alerts": 0,
+    "dmesg_non_watch_lkrg": [
+      "LKRG: ALIVE: Loading LKRG",
+      "LKRG: ISSUE: register_k[ret]probe() for ovl_dentry_is_whiteout failed! (expected, OverlayFS not used)",
+      "LKRG: ALIVE: LKRG initialized successfully"
+    ],
+    "conclusion": "LKRG loaded alongside Singularity with 0 kint/integrity violations after 60+ seconds. SD-1 kint bypass working: even with kint_validate=3, LKRG's kint check does not fire on our IPMODIFY trampolines."
   }
 }

@@ -1,0 +1,6 @@
+12/17 (C6/C7 P3 kprobe backends PASS on 3.10)
+Cell 6 (CentOS 7, 3.10.0-1160.80.1.el7.x86_64) KVM VM
+Date: 2026-11-23
+P3 kprobe backends confirmed: filldir64, SyS_newstat, netlink_unicast, udp4/6_seq_show, icmp_rcv
+5 fails: C8 (SELinux/UMH), C12 (tracefs path), C14-AFF (kallsyms_on_each_symbol), C1 artifacts, C15
+Key: C6 readdir PASS + C7 stat PASS = P3 hiding kprobes functional on 3.10

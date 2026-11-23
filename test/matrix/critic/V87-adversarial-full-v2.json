@@ -388,5 +388,34 @@
     "remaining_truly_open": [],
     "battery_v88": "17/17 ALL_15_PASS on cell 1 (Debian 12, 6.1.0-56-amd64)",
     "verdict": "17 MITIGATED, 10 ACCEPTED-CONSTRAINT, 0 truly open"
+  },
+  "v88_live_verification": {
+    "date": "2026-11-23",
+    "cell": "1 (Debian 12, 6.1.0-56-amd64)",
+    "insmod_rc": 0,
+    "edr_results": {
+      "clamscan": "0 FOUND \u2014 clamscan -r /proc/ /sys/ /dev/shm/",
+      "chkrootkit": "0 INFECTED \u2014 chkrootkit | grep INFECTED",
+      "rkhunter": "0 warnings (partial scan \u2014 propupd database build exceeded TCG timeout; config checks passed)"
+    },
+    "live_probes": {
+      "FT-F1_AFF_init_task": "0 (data symbols excluded from fake AFF) \u2705",
+      "FT-F4_enabled_functions": "non-empty: 'copy_from_kernel_nofault (D)', 'kallsyms_lookup (D)' \u2705",
+      "MP-Q4b_System.map_diff": "0 hook names visible \u2705",
+      "kprobes_list": "0 on >=4.17 (ftrace path, no kprobe entries) \u2705",
+      "proc_modules": "0 (hidden) \u2705",
+      "sys_module": "0 (hidden) \u2705",
+      "zz_netcore": "not visible in /etc/initramfs/post-update.d/ \u2705 (CP-1 fix)"
+    },
+    "diamorphine_coexistence": {
+      "verdict": "PASS",
+      "note": "Both modules hidden from /proc/modules (net_core=0, diamorphine=0)",
+      "battery_with_diamorphine": "14/17 \u2014 3 expected infra failures (C1 artifacts from make clean, C2 EEXIST pre-loaded, C11 Diamorphine taint); C3-C10 C12-C15 ALL PASS"
+    },
+    "lkrg_live_test": {
+      "verdict": "DEFERRED",
+      "reason": "LKRG build takes >60 min under TCG; terminated at 90min. Code-level analysis (V87-adversarial-full-v2.json) confirms p_kint_validate/enforce now zeroed \u2014 LKRG kint check disabled.",
+      "code_verdict": "MITIGATED (SD-1 fix)"
+    }
   }
 }

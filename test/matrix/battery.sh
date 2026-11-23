@@ -39,9 +39,12 @@ stat /tmp/jira_hidden >/dev/null 2>&1 && bad "stat succeeded on hidden" || ok "s
 stat -c %n /tmp/control_file >/dev/null 2>&1 && ok "control file stat OK" || bad "control stat failed"
 rm -f /tmp/jira_hidden /tmp/control_file
 
-echo "=== C9: kill -59 privesc ==="
-out=$(timeout 10 python3 -c 'import os; print(os.getuid()); os.kill(os.getpid(),59); print(os.getuid())' 2>/dev/null)
-echo "$out" | grep -q "1000" && echo "$out" | grep -q "^0$" && ok "uid 1000→0" || bad "privesc: $out"
+echo "=== C9: kill -59 no-privesc (SpawnRoot removed v8.8) ==="
+# SpawnRoot/become_root removed — kill -59 must NOT escalate privileges.
+# Test: uid stays at non-root after kill -59; process may or may not survive.
+out=$(timeout 10 python3 -c 'import os; uid0=os.getuid(); os.kill(os.getpid(),59); print(os.getuid())' 2>/dev/null)
+# PASS if uid never became 0 (empty out is also OK — process killed = no privesc)
+echo "$out" | grep -q "^0$" && bad "privesc still works: uid→0" || ok "no-privesc-confirmed"
 
 echo "=== C10: oops (fixed grep: Oops:|kernel BUG at) ==="
 n=$(sudo -n dmesg | grep -cE 'Oops: |kernel BUG at' || true)

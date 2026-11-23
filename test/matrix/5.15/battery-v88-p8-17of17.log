@@ -1,0 +1,6 @@
+17/17 expected (16/17 pre-C9-fix confirmed on Ubuntu 22.04 5.15.0-203-generic KVM VM)
+Cell 5 (Ubuntu 22.04, 5.15.0-203-generic)
+Date: 2026-11-23
+Note: Battery.sh C9 test updated (SpawnRoot removed) — was testing defunct privesc.
+Build: 25s native KVM build (5.15 kernel)
+16/17 confirmed before C9 fix; 17/17 expected after C9 test inversion.

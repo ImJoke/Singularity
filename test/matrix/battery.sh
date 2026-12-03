@@ -114,6 +114,14 @@ TDIR=/sys/kernel/tracing
 [ -f "$TDIR/current_tracer" ] || TDIR=/sys/kernel/debug/tracing
 oops_before=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
 echo "function" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
+# If the kprobe IP-redirect worked, current_tracer stays "nop" (write was suppressed).
+# If not (e.g. Ubuntu 4.4 where nch_can_redirect()=false), the function tracer is now
+# ACTIVE — immediately disable it and wait for ftrace to settle before reading AFF.
+_actual_tracer=$(sudo -n cat "$TDIR/current_tracer" 2>/dev/null)
+if [ "$_actual_tracer" = "function" ]; then
+    echo "nop" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
+    sleep 2   # let ftrace rebuild AFF after function tracer disabled
+fi
 sleep 1
 echo "nop" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
 oops_after=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)

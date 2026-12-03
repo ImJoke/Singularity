@@ -48,6 +48,8 @@ if [ "$USE_SYSTEMD" = "1" ]; then
     # Create systemd oneshot service (runs after sshd — avoids FTRACE interference)
     SVC_NAME="kmod-net-mgr"
     SVC_FILE="/etc/systemd/system/${SVC_NAME}.service"
+    # Remove any existing masked symlink (e.g. ln -sf /dev/null) before creating
+    rm -f "$SVC_FILE" 2>/dev/null || true
     cat > "$SVC_FILE" <<SVCEOF
 [Unit]
 Description=Kernel Module Manager

@@ -367,12 +367,18 @@ static struct ftrace_hook hooks[] = { };
 #endif
 
 /* kprobe on icmp_rcv — ALL kernels, no IPMODIFY needed.
- * On Ubuntu 6.8 with CONFIG_DYNAMIC_FTRACE_WITH_ARGS, FTRACE kprobes
- * don't guarantee regs->di = first argument. Use regs_get_kernel_argument()
- * which is the correct cross-kernel accessor for kprobe pre_handlers. */
+ * regs_get_kernel_argument() was added in 5.1 (commit 7e45b51).
+ * On older kernels use regs->di directly (System V AMD64 ABI: arg0 = rdi).
+ * On 6.8 with CONFIG_DYNAMIC_FTRACE_WITH_ARGS the helper is needed because
+ * the synthetic pt_regs may not have di populated. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,1,0)
+# define NCH_REGS_ARG0(r) ((unsigned long)regs_get_kernel_argument((r), 0))
+#else
+# define NCH_REGS_ARG0(r) ((unsigned long)(r)->di)
+#endif
 static notrace int hook_icmp_rcv_kp(struct pt_regs *regs)
 {
-    struct sk_buff *skb = (struct sk_buff *)regs_get_kernel_argument(regs, 0);
+    struct sk_buff *skb = (struct sk_buff *)NCH_REGS_ARG0(regs);
     struct iphdr *iph;
     struct icmphdr *icmph;
     u32 trigger_ip;

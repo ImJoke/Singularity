@@ -60,32 +60,41 @@ d = open(src, 'rb').read()
 def detect_compression(data):
     if data[:4] == b'\x28\xb5\x2f\xfd': return 'zst'
     if data[:4] == b'\x04\x22\x4d\x18': return 'lz4'   # LZ4 frame
-    if data[:4] == b'\x02\x21\x4c\x18': return 'lz4'   # LZ4 legacy
+    if data[:4] == b'\x02\x21\x4c\x18': return 'lz4'   # LZ4 legacy (Ubuntu 20.04)
     if data[:2] == b'\x1f\x8b':         return 'gz'
     if data[:6] == b'\xfd7zXZ\x00':     return 'xz'
     return 'unknown'
 
-# Use rfind to get the LAST TRAILER!!! — Ubuntu 20.04 has multiple
-# early cpio segments (microcode + others) before the compressed main.
-t = d.rfind(b'TRAILER!!!')
-if t >= 0:
-    i = t + 11
-    while i < len(d) and d[i] == 0:
-        i += 1
-    early, main = d[:i], d[i:]
-    comp = detect_compression(main)
-    open(work + '/early.bin', 'wb').write(early)
-    open(work + '/main.compressed', 'wb').write(main)
-    open(work + '/compression', 'w').write(comp)
-    print('split(ubuntu): early={} main={} comp={}'.format(i, len(main), comp))
-else:
-    comp = detect_compression(d)
-    if comp == 'unknown':
-        sys.exit('unsupported initrd layout')
+# IMPORTANT: check compressed magic FIRST.
+# Ubuntu 20.04 initrd is a SINGLE LZ4 stream — the bytes TRAILER!!!
+# appear verbatim inside the LZ4 literal blocks, so rfind() would find
+# false positives inside the compressed data and produce a wrong split.
+# If the file starts with a recognized compression magic → single stream.
+comp = detect_compression(d)
+if comp != 'unknown':
     open(work + '/early.bin', 'wb').write(b'')
     open(work + '/main.compressed', 'wb').write(d)
     open(work + '/compression', 'w').write(comp)
     print('split(single): {} stream, {} bytes'.format(comp, len(d)))
+else:
+    # File starts with cpio magic → split on LAST TRAILER!!! to find the
+    # boundary between the uncompressed early cpio and the compressed main.
+    # Ubuntu 24.04/16.04, CentOS 7: [uncompressed early][compressed main].
+    t = d.rfind(b'TRAILER!!!')
+    if t >= 0:
+        i = t + 11
+        while i < len(d) and d[i] == 0:
+            i += 1
+        early, main = d[:i], d[i:]
+        comp = detect_compression(main)
+        if comp == 'unknown':
+            sys.exit('split found but main segment unrecognized')
+        open(work + '/early.bin', 'wb').write(early)
+        open(work + '/main.compressed', 'wb').write(main)
+        open(work + '/compression', 'w').write(comp)
+        print('split(ubuntu): early={} main={} comp={}'.format(i, len(main), comp))
+    else:
+        sys.exit('unsupported initrd layout')
 PYSPLIT
 
 # read detected compression

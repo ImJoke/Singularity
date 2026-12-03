@@ -53,50 +53,52 @@ trap 'rm -rf "$WORK"' EXIT
 #   Ubuntu 24.04:       [uncompressed cpio early][zstd-compressed cpio main]
 #   Debian:             single zstd stream
 python3 - "$INITRD" "$WORK" <<'PYSPLIT'
-import sys, struct
+import sys
 src, work = sys.argv[1], sys.argv[2]
 d = open(src, 'rb').read()
 
 def detect_compression(data):
     if data[:4] == b'\x28\xb5\x2f\xfd': return 'zst'
-    if data[:4] == b'\x04\x22\x4d\x18': return 'lz4'   # LZ4 frame magic
-    if data[:4] == b'\x02\x21\x4c\x18': return 'lz4'   # LZ4 legacy magic
+    if data[:4] == b'\x04\x22\x4d\x18': return 'lz4'   # LZ4 frame
+    if data[:4] == b'\x02\x21\x4c\x18': return 'lz4'   # LZ4 legacy
     if data[:2] == b'\x1f\x8b':         return 'gz'
     if data[:6] == b'\xfd7zXZ\x00':     return 'xz'
     return 'unknown'
 
-t = d.find(b'TRAILER!!!')
+# Use rfind to get the LAST TRAILER!!! — Ubuntu 20.04 has multiple
+# early cpio segments (microcode + others) before the compressed main.
+t = d.rfind(b'TRAILER!!!')
 if t >= 0:
     i = t + 11
     while i < len(d) and d[i] == 0:
         i += 1
     early, main = d[:i], d[i:]
     comp = detect_compression(main)
-    open(f'{work}/early.bin', 'wb').write(early)
-    open(f'{work}/main.compressed', 'wb').write(main)
-    open(f'{work}/compression', 'w').write(comp)
-    print(f'split(ubuntu): early={i} main={len(main)} comp={comp}')
+    open(work + '/early.bin', 'wb').write(early)
+    open(work + '/main.compressed', 'wb').write(main)
+    open(work + '/compression', 'w').write(comp)
+    print('split(ubuntu): early={} main={} comp={}'.format(i, len(main), comp))
 else:
     comp = detect_compression(d)
     if comp == 'unknown':
         sys.exit('unsupported initrd layout')
-    open(f'{work}/early.bin', 'wb').write(b'')
-    open(f'{work}/main.compressed', 'wb').write(d)
-    open(f'{work}/compression', 'w').write(comp)
-    print(f'split(debian): single {comp} stream, {len(d)} bytes')
+    open(work + '/early.bin', 'wb').write(b'')
+    open(work + '/main.compressed', 'wb').write(d)
+    open(work + '/compression', 'w').write(comp)
+    print('split(single): {} stream, {} bytes'.format(comp, len(d)))
 PYSPLIT
 
 # read detected compression
 COMP=$(cat "$WORK/compression")
 echo "[*] initrd compression: $COMP"
 
-# unpack main segment (auto-detect compression)
+# unpack main segment — use subshell cd instead of -D (cpio -D not available on CentOS 7)
 mkdir -p "$WORK/main"
 case "$COMP" in
-    zst) zstd -dc "$WORK/main.compressed" | cpio --quiet -id -D "$WORK/main" ;;
-    lz4) lz4 -dc  "$WORK/main.compressed" | cpio --quiet -id -D "$WORK/main" ;;
-    gz)  gzip -dc  "$WORK/main.compressed" | cpio --quiet -id -D "$WORK/main" ;;
-    xz)  xz -dc    "$WORK/main.compressed" | cpio --quiet -id -D "$WORK/main" ;;
+    zst) zstd -dc "$WORK/main.compressed" | (cd "$WORK/main" && cpio --quiet -id) ;;
+    lz4) lz4 -dc  "$WORK/main.compressed" | (cd "$WORK/main" && cpio --quiet -id) ;;
+    gz)  gzip -dc  "$WORK/main.compressed" | (cd "$WORK/main" && cpio --quiet -id) ;;
+    xz)  xz -dc    "$WORK/main.compressed" | (cd "$WORK/main" && cpio --quiet -id) ;;
     *)   echo "unsupported compression: $COMP"; exit 1 ;;
 esac
 # initramfs-tools layout check

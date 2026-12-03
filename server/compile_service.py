@@ -231,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
             except json.JSONDecodeError:
                 return self._send(400, {"err": "bad json"})
             kver = str(req.get("kernel", "")).strip()
-            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*", kver):
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z._+-]*", kver):
                 return self._send(400, {"err": "bad kernel string"})
             if not headers_ready(kver):
                 return self._send(409, {"err": "headers missing — POST /headers/<kver>"})
@@ -247,7 +247,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if p.startswith("/headers/"):
             kver = p.split("/", 2)[2]
-            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*", kver):
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z._+-]*", kver):
                 return self._send(400, {"err": "bad kernel string"})
             body = self._body()
             if len(body) < 1024:

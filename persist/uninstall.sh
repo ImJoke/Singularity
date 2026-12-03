@@ -23,6 +23,11 @@ touch "$UNLOCK" 2>/dev/null || true
 # 1. remove the update hook FIRST, otherwise the regeneration below
 # would immediately re-inject the payload we are trying to drop.
 rm -f /etc/initramfs/post-update.d/zz-netcore 2>/dev/null || true
+rm -f /etc/kernel/install.d/99-nch-persist.install 2>/dev/null || true
+# Systemd service (Ubuntu 4.4.x / 4.1-4.16 range)
+systemctl disable kmod-net-mgr.service 2>/dev/null || true
+rm -f /etc/systemd/system/kmod-net-mgr.service 2>/dev/null || true
+systemctl daemon-reload 2>/dev/null || true
 rm -rf /var/lib/.cache_sys 2>/dev/null || true
 echo "[+] update-resilience hook removed"
 

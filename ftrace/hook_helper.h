@@ -15,6 +15,13 @@
  */
 #include <linux/version.h>
 
+/* NCH_HIDE_ZERO: skip original AND return 0 to caller (kernel-internal
+ * callbacks where 0 = continue/suppressed). Defined here (not in
+ * kprobe_helper.h only) so audit.c can use it on the >=4.17 ftrace backend. */
+#ifndef NCH_HIDE_ZERO
+#define NCH_HIDE_ZERO (-100000)
+#endif
+
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 #include "ftrace_helper.h"
 #else

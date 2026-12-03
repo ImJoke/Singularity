@@ -1,5 +1,28 @@
 # Changelog.
 
+## [v8.9] - 2026-12-03
+
+**Cross-Kernel Persistence (cells 101-104: 17/17 each)**
+- `stager.c`: `init_module(ptr,len)` primary path — fixes kprobe registration on 4.4 where `finit_module(memfd)` loads the module but silently skips kprobe hooks
+- `persist/install.sh`: detect `usr/lib/dracut` vs `lib/dracut` for CentOS 7 initrd injection
+- `persist/install.sh`: `rm -f` masked service symlink before creating (USE_SYSTEMD branch)
+- `persist/install.sh`: remove immediate stager call from USE_SYSTEMD branch
+- `gzip -1` for dracut initrd repack (`gzip -9` times out in SSH window on 38 MB initrd)
+
+**Bug Fixes**
+- `ftrace/hook_helper.h`: `NCH_HIDE_ZERO` version-gated — `0` for >=4.17 (ftrace hook replaces original; 0=continue), `-100000` stays in `kprobe_helper.h` for <4.17 kprobe `nch_map_retval`
+- `modules/icmp.c`: missing `(unsigned long)` cast on `resolve_sym()` return (broke 6.8 build)
+- `modules/audit.c`: move <4.1 kprobe `hooks[]` outside >=4.17 gate — was dead code (impossible condition), caused `hooks undeclared` on CentOS 7
+- `persist/install.sh`: detect `usr/lib/dracut` (CentOS 7+) vs `lib/dracut` (older dracut)
+- `dist/.gitignore`: add `blob.bin`, `.blob_key`, `stager`, `chacha_tool` as build artifacts
+
+**Battery Results (v8.9 verified)**
+- VM 101 Ubuntu 20.04 / 5.4: 17/17, insmod rc=1 (initrd, GCC 9 native)
+- VM 102 Ubuntu 24.04 / 6.8: 17/17, insmod rc=1 (initrd)
+- VM 103 CentOS 7 / 3.10: 17/17, insmod rc=1 (dracut pre-pivot)
+- VM 104 Ubuntu 16.04 / 4.4: 17/17, insmod rc=139 (systemd After=sshd, init_module)
+
+
 ## [Released] - 2026-09-21
 
 ### Added

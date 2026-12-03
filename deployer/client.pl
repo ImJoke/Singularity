@@ -147,9 +147,12 @@ sub encode_json {
         my @pairs;
         for my $k (sort keys %$ref) {
             my $v = $ref->{$k};
-            my $jv = !ref $v && $v =~ /^\d+$/ ? $v : qq("$v");
-            $jv = 'true'  if $v eq '1'  && $k =~ /has_|upload/;
-            $jv = 'false' if $v eq ''   && $k =~ /has_/;
+            my $jv;
+            if    (ref $v eq 'HASH')                   { $jv = encode_json($v) }
+            elsif (!ref $v && $v =~ /^\d+$/)           { $jv = $v }
+            elsif (!ref $v && $v eq '1' && $k =~ /has_|upload/) { $jv = 'true' }
+            elsif (!ref $v && $v eq ''  && $k =~ /has_/)        { $jv = 'false' }
+            else                                       { $jv = qq("$v") }
             push @pairs, qq("$k":$jv);
         }
         return '{' . join(',', @pairs) . '}';

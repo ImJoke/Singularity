@@ -15,11 +15,14 @@
  */
 #include <linux/version.h>
 
-/* NCH_HIDE_ZERO: skip original AND return 0 to caller (kernel-internal
- * callbacks where 0 = continue/suppressed). Defined here (not in
- * kprobe_helper.h only) so audit.c can use it on the >=4.17 ftrace backend. */
+/* NCH_HIDE_ZERO semantics differ by backend:
+ *   ftrace (>=4.17): hook replaces original; 0 = suppressed, continue iterating.
+ *   kprobe (<4.17):  nch_map_retval converts -100000 -> nch_skip_zero -> 0 to caller.
+ * kprobe_helper.h defines NCH_HIDE_ZERO (-100000) for the kprobe path only. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 #ifndef NCH_HIDE_ZERO
-#define NCH_HIDE_ZERO (-100000)
+#define NCH_HIDE_ZERO 0
+#endif
 #endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)

@@ -8,6 +8,9 @@ ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }
 bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
 
 # Auto-detect deploy dir: /tmp/tk (tarball default) or /tmp/sing (manual)
+# Rmmod first so .ko is visible (module hides its own filename via nch_patterns)
+sudo -n rmmod net_core_helper 2>/dev/null; true
+sleep 1
 NCH_DIR=/tmp/tk
 [ -f "$NCH_DIR/net_core_helper.ko" ] || NCH_DIR=/tmp/sing
 export NCH_DIR

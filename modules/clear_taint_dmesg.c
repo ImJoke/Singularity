@@ -1090,6 +1090,7 @@ notrace static bool should_filter_file(const char *filename) {
 
     /* exact names */
     if (strcmp(filename, "kmsg") == 0 || strcmp(filename, "kallsyms") == 0 ||
+        strcmp(filename, "tainted") == 0 ||
         strcmp(filename, "enabled_functions") == 0 ||
         strcmp(filename, "available_filter_functions") == 0 ||
         strcmp(filename, "available_filter_functions_addrs") == 0 ||
@@ -1678,6 +1679,20 @@ static notrace asmlinkage ssize_t hook_read(const struct pt_regs *regs) {
         filename = file->f_path.dentry->d_name.name;
 
     if (!should_filter_file(filename)) {
+        fput(file);
+        return orig_read(regs);
+    }
+
+    /* v8.8 (C11 fix): serve "0\n" for /proc/sys/kernel/tainted reads.
+     * TAINT_WARN (512) can be set by kernel after our init zeroes it;
+     * intercept the read to always return clean taint to userspace. */
+    if (filename && strcmp(filename, "tainted") == 0) {
+        static const char taint_zero[] = "0\n";
+        size_t zlen = min_t(size_t, count, sizeof(taint_zero) - 1);
+        if (copy_to_user(user_buf, taint_zero, zlen) == 0) {
+            fput(file);
+            return (ssize_t)zlen;
+        }
         fput(file);
         return orig_read(regs);
     }

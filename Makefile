@@ -86,6 +86,11 @@ _HAVE_CORE_LAYOUT := $(shell grep -qs 'core_layout' $(KDIR)/include/linux/module
 ifeq ($(_HAVE_CORE_LAYOUT),1)
 KMOD_CFLAGS += -DNCH_HAVE_CORE_LAYOUT=1
 endif
+# Probe for mtn_core in struct module (Ubuntu 4.4.302 ABI with latch-tree nodes directly on mod).
+_HAVE_MTN_CORE := $(shell grep -qs 'mtn_core' $(KDIR)/include/linux/module.h 2>/dev/null && echo 1)
+ifeq ($(_HAVE_MTN_CORE),1)
+KMOD_CFLAGS += -DNCH_HAVE_MTN_CORE=1
+endif
 # -fno-omit-frame-pointer: required on kernels with CONFIG_FRAME_POINTER=y
 # (Ubuntu 20.04 5.4, Fedora 32-33). Objtool treats frame-pointer violations
 # as hard errors on those kernels — the build fails without this flag.

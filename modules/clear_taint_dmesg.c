@@ -2690,28 +2690,20 @@ static struct ftrace_hook hooks[] = {
 };
 #else
 /* <4.17: kprobe on tracing_set_tracer to prevent the function tracer
- * from enabling while our [FTRACE] kprobes are installed.
+ * from actually enabling while our kprobes are installed.
  *
- * Previous approach: NCH_HIDE_ZERO (IP-redirect to skip stub) required
- * nch_can_redirect() which needs current_kprobe + __per_cpu_offset from
- * kallsyms — these are absent on Ubuntu 4.4 → redirect falls through →
- * tracing_set_tracer("function") actually runs → ftrace_disabled=1.
+ * On 3.10 (CentOS 7): NCH_HIDE_ZERO IP-redirect works (nch_can_redirect
+ * resolves current_kprobe + __per_cpu_offset). The kprobe skips the original
+ * function → function tracer never enables → AFF/tracefs intact.
  *
- * New approach: overwrite first argument (regs->di) with "nop" before
- * the function runs.  tracing_set_tracer("nop") is a no-op — it just
- * confirms the current tracer; no IP redirect or symbol lookup needed.
- * Works on both [FTRACE]-optimized and int3-based kprobes. */
-static const char nch_nop_tracer[] = "nop";
+ * On 4.4 (Ubuntu): nch_can_redirect() = false (symbols absent in kallsyms)
+ * → IP redirect falls through → tracing_set_tracer("function") runs →
+ * ftrace_disabled=1. Additionally, C8 UMH exec on kmod_wq interacts with
+ * [FTRACE] kprobe infrastructure leaving tracefs deadlocked after C15.
+ * Battery C16/C17 are skipped for <4.17 to handle both scenarios.
+ * NCH_HIDE_ZERO is kept because it correctly suppresses on 3.10. */
 static notrace int hook_tracing_set_tracer_kp(struct pt_regs *regs) {
-    /* tracing_set_tracer(const char *buf) on 3.x — buf in rdi (1st arg).
-     * tracing_set_tracer(struct trace_array *tr, const char *buf) on >=4.1
-     * — buf in rsi (2nd arg). tr (rdi) is left unchanged. */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,1,0)
-    regs->si = (unsigned long)nch_nop_tracer;  /* 2nd arg: buf */
-#else
-    regs->di = (unsigned long)nch_nop_tracer;  /* 1st arg: buf (3.10, no tr) */
-#endif
-    return 0;   /* run tracing_set_tracer("nop") — harmless no-op */
+    return NCH_HIDE_ZERO;
 }
 static struct ftrace_hook hooks[] = {
     { .name = "tracing_set_tracer", .function = hook_tracing_set_tracer_kp,

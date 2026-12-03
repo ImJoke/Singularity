@@ -54,15 +54,11 @@ static notrace bool is_ftrace_fake_disabled(void)
  * fake "0" value only drives the ftrace_enabled read reply. */
 static notrace bool should_blank_tracefs(void)
 {
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
-    /* No ftrace IPMODIFY hooks on <4.17 (kprobe-only backend) — nothing
-     * to hide in AFF/enabled_functions; pass through real kernel data.
-     * Blanking here would serve empty AFF (aff_cache_build fails when
-     * kallsyms_on_each_symbol is unexported on RHEL7 3.10). */
-    return false;
-#else
+    /* Always serve from aff_cache (built at init by aff_cache_build).
+     * On <4.17, aff_cache_build() succeeds via resolve_sym bootstrap.
+     * Returning false would pass through to the real (possibly unmounted
+     * or empty) tracefs file — causing AFF empty/short: 0 on 3.10/4.4. */
     return true;
-#endif
 }
 
 /* v8.6 (SD-1/F2): a 0-byte available_filter_functions is impossible on a

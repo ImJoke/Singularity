@@ -29,6 +29,9 @@
 #   3   = close(fd)
 #   8   = lseek(fd, offset, whence)
 #   1   = write(fd, buf, count)
+$SIG{PIPE} = 'IGNORE';     # prevent SIGPIPE from killing process on broken SSH pipe
+$| = 1;                     # autoflush STDOUT
+
 use strict;
 use warnings;
 use Socket qw(AF_INET SOCK_STREAM inet_aton pack_sockaddr_in);

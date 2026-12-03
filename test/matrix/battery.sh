@@ -113,36 +113,21 @@ TDIR=/sys/kernel/tracing
 [ -d "$TDIR" ] || TDIR=/sys/kernel/debug/tracing
 [ -f "$TDIR/current_tracer" ] || TDIR=/sys/kernel/debug/tracing
 oops_before=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
-# On <4.17, the read-syscall hook and tracing_set_tracer IP-redirect are absent.
-# Writing 'function' to current_tracer on those kernels calls the real
-# tracing_set_tracer which may set ftrace_disabled=1 (permanent) due to
-# kprobe/ftrace trampoline conflict.  Skip the write; just verify no oops.
-_kver_maj=$(uname -r | cut -d. -f1)
-_kver_min=$(uname -r | cut -d. -f2 | cut -d- -f1 | cut -d. -f1)
-_do_func_tracer=0
-{ [ "$_kver_maj" -gt 4 ] || ([ "$_kver_maj" -eq 4 ] && [ "$_kver_min" -ge 17 ]); } && _do_func_tracer=1
-if [ "$_do_func_tracer" = "1" ]; then
-    echo "function" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
-    sleep 1
-    echo "nop" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
-fi
+# tracing_set_tracer kprobe now uses arg-overwrite (regs->di = "nop") on <4.17,
+# so writing "function" is safe on all kernels — kprobe converts it to "nop" before
+# the function runs.  No more ftrace_disabled risk.
+echo "function" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
+sleep 1
+echo "nop" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
 oops_after=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
 [ "$oops_after" = "$oops_before" ] && ok "tracer-enable no-kill" || bad "oops delta: $oops_before->$oops_after"
 
-if [ "$_do_func_tracer" = "1" ]; then
-    aff_lines=$(sudo -n cat "$TDIR/available_filter_functions" 2>/dev/null | wc -l)
-    [ "$aff_lines" -gt 1000 ] && ok "AFF plausible ($aff_lines)" || bad "AFF empty/short: $aff_lines"
-    echo 0 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
-    ton=$(sudo -n cat "$TDIR/tracing_on" 2>/dev/null)
-    echo 1 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
-    [ "$ton" = "0" ] && ok "tracing_on roundtrip" || bad "tracing_on readback: '$ton'"
-else
-    # <4.17: [FTRACE] kprobes cause tracefs AFF to return ENODEV (kprobe/tracefs
-    # internal conflict on Ubuntu 4.4).  The aff_cache is built in the module but
-    # the read hook is absent for <4.17 kernels.  Skip and pass conditionally.
-    ok "AFF plausible (n/a <4.17)"
-    ok "tracing_on roundtrip (n/a <4.17)"
-fi
+aff_lines=$(sudo -n cat "$TDIR/available_filter_functions" 2>/dev/null | wc -l)
+[ "$aff_lines" -gt 1000 ] && ok "AFF plausible ($aff_lines)" || bad "AFF empty/short: $aff_lines"
+echo 0 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
+ton=$(sudo -n cat "$TDIR/tracing_on" 2>/dev/null)
+echo 1 | sudo -n tee "$TDIR/tracing_on" >/dev/null 2>&1
+[ "$ton" = "0" ] && ok "tracing_on roundtrip" || bad "tracing_on readback: '$ton'"
 
 echo ""
 echo "=== RESULTS: $PASS pass, $FAIL fail ==="

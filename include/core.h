@@ -29,17 +29,18 @@
 #endif
 
 /* Text-range accessors. struct module gained mod->mem[MOD_TEXT] in 6.4;
- * earlier kernels keep the range in core_layout.base/size. */
+ * core_layout landed in upstream 4.5 but was backported to Ubuntu 4.4.x.
+ * The Makefile probes include/linux/module.h and sets -DNCH_HAVE_CORE_LAYOUT
+ * when the struct field exists regardless of version number. */
 #if LINUX_VERSION_CODE >= 393728   /* 6.4.0 */
 #define NCH_HAVE_MOD_MEM 1
 #define NCH_TEXT_BASE(m) ((unsigned long)(m)->mem[MOD_TEXT].base)
 #define NCH_TEXT_SIZE(m) ((unsigned long)(m)->mem[MOD_TEXT].size)
-#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,5,0)
+#elif defined(NCH_HAVE_CORE_LAYOUT)
 #define NCH_TEXT_BASE(m) ((unsigned long)(m)->core_layout.base)
 #define NCH_TEXT_SIZE(m) ((unsigned long)(m)->core_layout.size)
 #else
-/* <4.5 (3.10 AND 4.4): module struct has module_core/core_size
- * (core_layout union landed in 4.5) */
+/* upstream <4.5 without backport (e.g. CentOS 7 / vanilla RHEL 3.10) */
 #define NCH_TEXT_BASE(m) ((unsigned long)(m)->module_core)
 #define NCH_TEXT_SIZE(m) ((unsigned long)(m)->core_size)
 #endif

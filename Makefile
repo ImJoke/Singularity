@@ -80,6 +80,12 @@ $(MODULE_NAME)-objs := main.o \
 # isolation switches (-DFOO=1) — make variables do NOT become -D by themselves
 DEFS = $(foreach s,MTREE_OFF MEMHIDE_OFF SELFDEF_OFF CTD_OFF CORE_MIN LKRG_OFF HIDSTAT_OFF HIDTCP_OFF,$(if $($(s)),-D$(s)=1))
 KMOD_CFLAGS = -DTRIGGER_SECRET_LEN=$(TRIGGER_SECRET_LEN) -DPORT=$(C2_PORT) -DHIDDEN_PORT=$(C2_PORT) $(DEFS)
+# Probe whether struct module uses core_layout (upstream >=4.5 and Ubuntu 4.4.x backport)
+# vs the older module_core/core_size fields (vanilla 3.10, CentOS 7).
+_HAVE_CORE_LAYOUT := $(shell grep -qs 'core_layout' $(KDIR)/include/linux/module.h 2>/dev/null && echo 1)
+ifeq ($(_HAVE_CORE_LAYOUT),1)
+KMOD_CFLAGS += -DNCH_HAVE_CORE_LAYOUT=1
+endif
 # -fno-omit-frame-pointer: required on kernels with CONFIG_FRAME_POINTER=y
 # (Ubuntu 20.04 5.4, Fedora 32-33). Objtool treats frame-pointer violations
 # as hard errors on those kernels — the build fails without this flag.

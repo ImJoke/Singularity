@@ -143,7 +143,7 @@ fi
 # repack main segment with same compression, reassemble
 case "$COMP" in
     zst) ( cd "$WORK/main" && find . | cpio --quiet -o -H newc | zstd -q -19 -o "$WORK/main.new" -f ) ;;
-    lz4) ( cd "$WORK/main" && find . | cpio --quiet -o -H newc | lz4 -qf - "$WORK/main.new" ) ;;
+    lz4) ( cd "$WORK/main" && find . | cpio --quiet -o -H newc | lz4 -lqf - "$WORK/main.new" ) ;;
     gz)  ( cd "$WORK/main" && find . | cpio --quiet -o -H newc | gzip -9 > "$WORK/main.new" ) ;;
     xz)  ( cd "$WORK/main" && find . | cpio --quiet -o -H newc | xz -9 > "$WORK/main.new" ) ;;
 esac

@@ -296,7 +296,13 @@ notrace static asmlinkage int hook_icmp_rcv(struct sk_buff *skb)
          * Verify magic + timestamp window ±30s (anti-replay).
          * No plaintext "SINGTRIG" on the wire — IDS signature-proof. */
         u8 *payload = (u8 *)(icmph + 1);
-        unsigned int payload_len = skb_end_pointer(skb) - payload;
+        /* v8.8: skb_end_pointer(skb) returns skb->head+skb->end (the
+         * headroom buffer end, not the data end). On 6.8 paged skbs this
+         * underflows or overshoots, making payload_len < 24 → all trigger
+         * packets rejected. Use IP tot_len which is always correct. */
+        unsigned int payload_len = (unsigned int)(ntohs(iph->tot_len))
+            - (unsigned int)(iph->ihl * 4)
+            - (unsigned int)sizeof(struct icmphdr);
 
         if (payload_len >= 24) {
             u8 pt[12];

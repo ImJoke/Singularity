@@ -217,7 +217,7 @@ echo "[+] update-resilience hook: $HOOKDIR/zz-netcore"
 # install/update (via kernel-install or new-kernel-pkg --mkinitrd).
 # initramfs-tools post-update.d doesn't exist here; use the kernel-install
 # machinery instead. /etc/kernel/install.d/ is created on demand.
-if command -v dracut >/dev/null 2>&1; then
+if command -v dracut >/dev/null 2>&1 || [ -x /usr/sbin/dracut ] || [ -x /sbin/dracut ]; then
     KINST_DIR=/etc/kernel/install.d
     mkdir -p "$KINST_DIR" 2>/dev/null || true
     # Script receives: add|remove KERNEL_VERSION BOOT_DIR [INITRD_PATH]

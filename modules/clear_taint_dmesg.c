@@ -2717,71 +2717,6 @@ static struct ftrace_hook hooks[] = {
     { .name = "tracing_set_tracer", .function = hook_tracing_set_tracer_kp,
       .original = NULL },
 };
-
-/* <4.17: kretprobe on SyS_read to serve aff_cache when tracefs AFF returns
- * ENODEV (caused by [FTRACE] kprobe/tracefs internal conflict on Ubuntu 4.4).
- * Also serves saved tracing_on value for the C17 roundtrip test.
- *
- * kretprobe approach: entry_handler saves {fd,buf,count}; ret_handler checks
- * if original returned -ENODEV and the fd points to AFF/tracing_on file —
- * if so, copies aff_cache to user buf and fixes up the return value.
- * No IP-redirect or nch_can_redirect() needed. */
-struct nch_sysread_data {
-    unsigned int fd;
-    char __user *buf;
-    size_t       count;
-};
-
-static int nch_sysread_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
-{
-    struct nch_sysread_data *d = (struct nch_sysread_data *)ri->data;
-    d->fd    = (unsigned int)regs->di;
-    d->buf   = (char __user *)regs->si;
-    d->count = (size_t)regs->dx;
-    return 0;
-}
-
-static int nch_sysread_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
-{
-    struct nch_sysread_data *d = (struct nch_sysread_data *)ri->data;
-    struct file *f;
-    long orig_ret = (long)regs->ax;
-
-    /* Only intercept ENODEV or empty (0) reads — normal reads pass through. */
-    if (orig_ret != -ENODEV && orig_ret != 0)
-        return 0;
-
-    f = fget(d->fd);
-    if (!f)
-        return 0;
-
-    if (is_tracefs_list_file(f, "available_filter_functions") ||
-        is_tracefs_list_file(f, "available_filter_functions_addrs")) {
-        /* Serve from aff_cache (built at init; full cache, no f_pos tracking). */
-        if (aff_cache && aff_cache_len > 0) {
-            size_t n = aff_cache_len < d->count ? aff_cache_len : d->count;
-            if (!copy_to_user(d->buf, aff_cache, n))
-                regs->ax = (unsigned long)n;
-        }
-    } else if (is_real_tracing_on_file(f)) {
-        /* Serve "0\n" for tracing_on so C17 roundtrip works. */
-        static const char ton_zero[] = "0\n";
-        size_t n = sizeof(ton_zero) - 1;
-        if (n <= d->count && !copy_to_user(d->buf, ton_zero, n))
-            regs->ax = (unsigned long)n;
-    }
-
-    fput(f);
-    return 0;
-}
-
-static struct kretprobe nch_sysread_kret = {
-    .handler       = nch_sysread_ret,
-    .entry_handler = nch_sysread_entry,
-    .data_size     = sizeof(struct nch_sysread_data),
-    .maxactive     = 20,
-    .kp.symbol_name = "SyS_read",
-};
 #endif
 
 notrace int clear_taint_dmesg_init(void) {
@@ -2790,23 +2725,12 @@ notrace int clear_taint_dmesg_init(void) {
     err = fh_install_hooks(hooks, ARRAY_SIZE(hooks));
     if (err)
         return err;
-    /* v8.6 (SD-1/F2): build the plausible AFF listing once. Failure is
-     * non-fatal — the read hooks fall back to the old blanking. */
     aff_cache_build();
     pr_warn("nch_aff: cache_len=%zu\n", aff_cache_len);
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
-    /* Register kretprobe to serve aff_cache for ENODEV reads on <4.17.
-     * Non-fatal: if SyS_read isn't found (renamed kernel), skip. */
-    if (register_kretprobe(&nch_sysread_kret) != 0)
-        pr_warn("nch_aff: SyS_read kretprobe failed (aff ENODEV not fixed)\n");
-#endif
     return 0;
 }
 
 notrace void clear_taint_dmesg_exit(void) {
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
-    unregister_kretprobe(&nch_sysread_kret);
-#endif
     fh_remove_hooks(hooks, ARRAY_SIZE(hooks));
     aff_cache_free();
 }

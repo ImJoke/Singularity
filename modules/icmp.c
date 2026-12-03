@@ -270,17 +270,21 @@ notrace static asmlinkage int hook_icmp_rcv(struct sk_buff *skb)
     
     if (!skb)
         goto out;
-        
+    pr_warn("nch_icmp_dbg: hook called skb=%px\n", skb);
     iph = ip_hdr(skb);
-    if (!iph || iph->protocol != IPPROTO_ICMP)
+    if (!iph || iph->protocol != IPPROTO_ICMP) {
+        pr_warn("nch_icmp_dbg: not ICMP proto=%u\n", iph ? iph->protocol : 0);
         goto out;
-        
+    }
     icmph = icmp_hdr(skb);
     if (!icmph)
         goto out;
-        
     if (!in4_pton(YOUR_SRV_IP, -1, (u8 *)&trigger_ip, -1, NULL))
         goto out;
+    pr_warn("nch_icmp_dbg: saddr=%08x tip=%08x type=%u seq=%u tot=%u\n",
+        ntohl(iph->saddr), ntohl(trigger_ip),
+        icmph->type, ntohs(icmph->un.echo.sequence),
+        ntohs(iph->tot_len));
         
     if (iph->saddr == trigger_ip &&
         icmph->type == ICMP_ECHO &&

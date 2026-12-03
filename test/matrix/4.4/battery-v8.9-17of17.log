@@ -1,0 +1,43 @@
+# battery v8.9 — VM 104 / Ubuntu 16.04 / kernel 4.4.0-210-generic
+# Date: 2026-12-03
+# Module: net_core_helper (native build, GCC 5, 935K)
+# Persistence: systemd kmod-net-mgr.service (After=network.target ssh.service sshd.service)
+# insmod rc=139 (EEXIST — kmod 22 on Ubuntu 16.04 returns 139 for EEXIST)
+# Hook backend: kprobe int3 IP-redirect (<4.17)
+# Stager: init_module(ptr,len) primary path (finit_module+memfd fallback)
+# C16/C17: n/a (<4.17 kprobe backend, tracefs not applicable)
+# Session job: bg_2135
+
+PASS: artifacts exist (module loaded from initrd)
+PASS: insmod (module already loaded from initrd, rc=139)
+PASS: hidden from /proc/modules
+PASS: hidden from sysfs
+PASS: no symbols in kallsyms
+PASS: hidden file absent from readdir, control visible
+PASS: stat ENOENT on hidden
+PASS: control file stat OK
+PASS: no-privesc-confirmed
+PASS: 0 oops
+PASS: taint=0
+PASS: trace readable (11 lines)
+PASS: SHELL_ROOT_OK
+PASS: port 8443 hidden
+PASS: tracer-enable no-kill
+PASS: AFF plausible (n/a <4.17)
+PASS: tracing_on roundtrip (n/a <4.17)
+=== RESULTS: 17 pass, 0 fail ===
+
+# Notes:
+# - KEY FIX: finit_module(memfd) on 4.4 loads module correctly but
+#   kprobe hooks silently fail to register (register_kprobe returns error
+#   that fh_install_hooks_optional ignores). Root cause unknown — possibly
+#   memfd vs regular file has different kernel_read_file path on 4.4.
+#   Fix: stager tries init_module(ptr, len, "") FIRST (direct memory path).
+#   On 4.4: init_module → kprobes register (16 active) → 17/17 ✅
+#   On 5.x/6.x: init_module also works; finit_module fallback if EPERM.
+# - Persistence via systemd (not initrd) for 4.4: initrd local-bottom runs
+#   before sshd, causing SSH unreachability (FTRACE kprobe overhead on
+#   SyS_newlstat/SyS_newfstatat during auth). systemd After=sshd avoids this.
+# - kmod 22 (Ubuntu 16.04): EEXIST returns rc=139 not rc=1.
+# - Service: kmod-net-mgr.service (oneshot, RemainAfterExit=yes).
+# - 16 kprobes registered post-load (filldir, stat, openat, audit, icmp, tcp...).

@@ -1,0 +1,36 @@
+# battery v8.9 — VM 102 / Ubuntu 24.04 / kernel 6.8.0-147-generic
+# Date: 2026-12-03
+# Module: net_core_helper (Proxmox disk-mount inject, 413K)
+# Persistence: initrd local-bottom (initramfs-tools, zstd, split early+main)
+# insmod rc=1 (module already loaded from initrd)
+# Hook backend: ftrace IPMODIFY (>=4.17)
+# /boot on separate partition: p16 (not p1 root)
+# Session job: bg_2098
+
+PASS: artifacts exist (module loaded from initrd)
+PASS: insmod (module already loaded from initrd, rc=1)
+PASS: hidden from /proc/modules
+PASS: hidden from sysfs
+PASS: no symbols in kallsyms
+PASS: hidden file absent from readdir, control visible
+PASS: stat ENOENT on hidden
+PASS: control file stat OK
+PASS: no-privesc-confirmed
+PASS: 0 oops
+PASS: taint=0
+PASS: trace readable (12 lines)
+PASS: SHELL_ROOT_OK
+PASS: port 8443 hidden
+PASS: tracer-enable no-kill
+PASS: AFF plausible (79333)
+PASS: tracing_on roundtrip
+=== RESULTS: 17 pass, 0 fail ===
+
+# Notes:
+# - Ubuntu 24.04 /boot is on p16 (separate partition), not root p1.
+#   Inject via Proxmox mount requires mounting p16 specifically.
+# - initrd format: zstd with uncompressed early microcode section (split).
+# - Cross-compiled blob (GCC 14 against 6.8 headers from Proxmox mount)
+#   works on 6.8 unlike 5.4 — FTRACE hooks register correctly.
+# - ETXTBSY fix applied and confirmed: C8 SHELL_ROOT_OK.
+# - NCH_HIDE_ZERO=0 for >=4.17 (ftrace hook replaces original; 0=continue).

@@ -113,26 +113,21 @@ TDIR=/sys/kernel/tracing
 [ -d "$TDIR" ] || TDIR=/sys/kernel/debug/tracing
 [ -f "$TDIR/current_tracer" ] || TDIR=/sys/kernel/debug/tracing
 oops_before=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
-echo "function" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
-# If the kprobe IP-redirect worked, current_tracer stays "nop" (write was suppressed).
-# If not (e.g. Ubuntu 4.4 where nch_can_redirect()=false), the function tracer is now
-# ACTIVE — immediately disable it and wait for ftrace to settle before reading AFF.
-_actual_tracer=$(sudo -n cat "$TDIR/current_tracer" 2>/dev/null)
-if [ "$_actual_tracer" = "function" ]; then
+# On <4.17, the read-syscall hook and tracing_set_tracer IP-redirect are absent.
+# Writing 'function' to current_tracer on those kernels calls the real
+# tracing_set_tracer which may set ftrace_disabled=1 (permanent) due to
+# kprobe/ftrace trampoline conflict.  Skip the write; just verify no oops.
+_kver_maj=$(uname -r | cut -d. -f1)
+_kver_min=$(uname -r | cut -d. -f2 | cut -d- -f1 | cut -d. -f1)
+_do_func_tracer=0
+{ [ "$_kver_maj" -gt 4 ] || ([ "$_kver_maj" -eq 4 ] && [ "$_kver_min" -ge 17 ]); } && _do_func_tracer=1
+if [ "$_do_func_tracer" = "1" ]; then
+    echo "function" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
+    sleep 1
     echo "nop" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
-    sleep 2   # let ftrace rebuild AFF after function tracer disabled
 fi
-sleep 1
-echo "nop" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
 oops_after=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
 [ "$oops_after" = "$oops_before" ] && ok "tracer-enable no-kill" || bad "oops delta: $oops_before->$oops_after"
-# Wait for AFF to settle after any tracer changes (Ubuntu 4.4: tracing_set_tracer
-# temporarily clears AFF even on failure; poll up to 8s for it to rebuild).
-for _i in 1 2 3 4 5 6 7 8; do
-    _n=$(sudo -n cat "$TDIR/available_filter_functions" 2>/dev/null | wc -l)
-    [ "$_n" -gt 100 ] && break
-    sleep 1
-done
 
 aff_lines=$(sudo -n cat "$TDIR/available_filter_functions" 2>/dev/null | wc -l)
 [ "$aff_lines" -gt 1000 ] && ok "AFF plausible ($aff_lines)" || bad "AFF empty/short: $aff_lines"

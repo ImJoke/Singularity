@@ -9,6 +9,20 @@
 
 
 #define PATH_BUF_SIZE 256
+/* v8.8 (upstream sync): match patterns against basename only, not full
+ * path — prevents false positives like /var/lib/jira/config.xml matching
+ * the "jira" pattern when checking stat for /var/lib/jira/ parent. */
+static notrace bool basename_matches_pattern(const char *path, const char *pattern)
+{
+    const char *base;
+    size_t plen;
+    base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    plen = strlen(pattern);
+    return (strncmp(base, pattern, plen) == 0 &&
+            (base[plen] == '\0' || base[plen] == '/'));
+}
+
 /*
  * HARDENED_USERCOPY on Ubuntu 5.4/5.15 panics in strncpy_from_user() when
  * the destination is a stack buffer that the frame-based object-size check
@@ -72,7 +86,7 @@ bool should_hide_path(const char __user *pathname)
     }
 
     for (i = 0; nch_patterns[i] != NULL; i++) {
-        if (ci_contains(buf, nch_patterns[i])) {
+        if (basename_matches_pattern(buf, nch_patterns[i])) {
             ret = true;
             goto out;
         }

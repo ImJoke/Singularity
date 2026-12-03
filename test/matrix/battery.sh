@@ -90,7 +90,7 @@ except Exception as e:
     print('SHELL_FAIL:', e)
 srv.close()
 PY
-sudo -n nohup python3 /tmp/listen.py > /tmp/result.txt 2>&1 &
+sudo -n nohup python3 -u /tmp/listen.py > /tmp/result.txt 2>&1 &
 LPID=$!; sleep 1
 sudo -n -E TRIGGER_SECRET='singtrig-dev-secret-32-bytes-ok!' ICMP_MAGIC_SEQ=1337 \
   python3 "$NCH_DIR/scripts/trigger.py" 127.0.0.1 >/dev/null 2>&1

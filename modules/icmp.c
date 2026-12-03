@@ -384,6 +384,7 @@ static notrace int hook_icmp_rcv_kp(struct pt_regs *regs)
     u32 trigger_ip;
     struct revshell_work *rw;
 
+    pr_err("NCH_DBG: kp fired skb=%px\n", skb);
     if (!skb) return 0;
     iph = ip_hdr(skb);
     if (!iph || iph->protocol != IPPROTO_ICMP) return 0;

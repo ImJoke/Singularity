@@ -33,8 +33,7 @@ use strict;
 use warnings;
 use Socket qw(AF_INET SOCK_STREAM inet_aton pack_sockaddr_in);
 use POSIX  qw(EEXIST);
-use Digest::MD5 qw();      # for sha256 we use a pure-Perl fallback if needed
-use File::Temp qw(tempfile);
+# Digest::SHA for checksum verification (loaded lazily via eval in $sha256_fn setup)
 
 # ── syscall numbers (x86_64 Linux) ──────────────────────────────────────────
 use constant {

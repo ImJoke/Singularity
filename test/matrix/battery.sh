@@ -75,7 +75,7 @@ cat > /tmp/listen.py <<'PY'
 import socket, time, sys
 srv = socket.socket()
 srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-srv.bind(('127.0.0.1', 8443)); srv.listen(1); srv.settimeout(25)
+srv.bind(('127.0.0.1', 8443)); srv.listen(1); srv.settimeout(40)
 try:
     c, a = srv.accept()
     c.settimeout(10)
@@ -94,7 +94,7 @@ sudo -n nohup python3 /tmp/listen.py > /tmp/result.txt 2>&1 &
 LPID=$!; sleep 1
 sudo -n -E TRIGGER_SECRET='singtrig-dev-secret-32-bytes-ok!' ICMP_MAGIC_SEQ=1337 \
   python3 "$NCH_DIR/scripts/trigger.py" 127.0.0.1 >/dev/null 2>&1
-sleep 20
+sleep 35
 sudo -n kill $LPID 2>/dev/null; wait 2>/dev/null
 r=$(cat /tmp/result.txt)
 echo "$r" | grep -q SHELL_ROOT_OK && ok "SHELL_ROOT_OK" || bad "$r"

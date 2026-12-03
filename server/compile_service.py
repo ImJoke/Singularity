@@ -158,7 +158,7 @@ def vermagic_of(kver):
 
 
 class Handler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+    protocol_version = "HTTP/1.0"
 
     def _auth(self):
         if not TOKEN:

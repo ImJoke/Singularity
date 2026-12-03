@@ -111,7 +111,8 @@ sub http_request {
                . ($token ? "X-Token: $token\r\n" : '')
                . ($body   ? "Content-Type: $ctype\r\nContent-Length: ".length($body)."\r\n" : '')
                . "\r\n";
-    print $sock $hdr . $body;
+    my $req = $hdr . $body;
+    syswrite($sock, $req, length($req));   # syswrite bypasses Perl IO buffering
     shutdown($sock, 1);
 
     my $resp = '';

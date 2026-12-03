@@ -158,8 +158,10 @@ static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
      * owning hook by matching the probe's breakpoint address against
      * the installed side table (kp.addr == hook->address). */
     for (i = 0; i < nch_nctx; i++) {
-        if (nch_ctxs[i].hook && nch_ctxs[i].hook->address ==
-            (unsigned long)p->addr) {
+        unsigned long kp_base = (unsigned long)p->addr;
+        /* 4.1-4.16: probe registered at address+5 to force int3; match both */
+        if (nch_ctxs[i].hook && (kp_base == nch_ctxs[i].hook->address ||
+                                  kp_base == nch_ctxs[i].hook->address + 5)) {
             hook = nch_ctxs[i].hook;
             break;
         }
@@ -239,10 +241,19 @@ static int nch_install_pre(struct ftrace_hook *hook)
      * lines on >=4.17. On <4.17 kprobes/list shows "0xADDR k <sym>" — the
      * symbol name still appears but requires a live kallsyms lookup that
      * our sd kprobe hooks now intercept (SD-3). */
-    hook->kp.addr         = (kprobe_opcode_t *)hook->address;
     hook->kp.pre_handler  = nch_kp_pre;
     hook->kp.post_handler = nch_dummy_post;   /* OPTPROBES suppressor */
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,1,0) && \
+    LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
+    /* 4.1-4.16 (Ubuntu 4.4.x): [FTRACE] kprobes on SyS_* fire for every
+     * SSH lstat/fstatat call causing SSH to be unreachable. Force int3 mode
+     * by probing at function+5 (after the 5-byte FTRACE nop sled at entry).
+     * The function arguments (rdi/rsi/rdx) are still in registers at +5. */
+    hook->kp.addr = (kprobe_opcode_t *)(hook->address + 5);
+#else
+    hook->kp.addr         = (kprobe_opcode_t *)hook->address;
+#endif
     /* NOTE: nch_kp_pre resolves the hook via nch_ctxs[] side table (by
      * kp pointer match), NOT by symbol_name — so this change is safe. */
     return register_kprobe(&hook->kp);

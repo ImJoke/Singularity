@@ -10,6 +10,14 @@ bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
 # Auto-detect deploy dir: /tmp/tk (tarball default) or /tmp/sing (manual).
 # When module is loaded from initrd persistence, it hides its own .ko via
 # stat hooks — but trigger.py (not in nch_patterns) remains accessible.
+# Pre-flight: Ubuntu /tmp is tmpfs — wiped on reboot. If taint=0 (module
+# loaded from initrd) but /tmp/tk missing, auto-extract from /tmp/tk.tar.gz
+# so trigger.py and scripts are available for C8 and NCH_DIR detection.
+if [ "$(cat /proc/sys/kernel/tainted 2>/dev/null)" = "0" ] && \
+   [ ! -d /tmp/tk ] && [ -f /tmp/tk.tar.gz ]; then
+    python3 -c "import tarfile; tarfile.open('/tmp/tk.tar.gz','r:gz').extractall('/tmp/')" 2>/dev/null
+fi
+
 # Try rmmod first so a fresh load works; if already loaded, that's fine too.
 sudo -n rmmod net_core_helper 2>/dev/null; true
 sleep 1

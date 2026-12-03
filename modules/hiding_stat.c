@@ -12,15 +12,12 @@
 /* v8.8 (upstream sync): match patterns against basename only, not full
  * path — prevents false positives like /var/lib/jira/config.xml matching
  * the "jira" pattern when checking stat for /var/lib/jira/ parent. */
-static notrace bool basename_matches_pattern(const char *path, const char *pattern)
+static notrace bool basename_contains_pattern(const char *path, const char *pattern)
 {
     const char *base;
-    size_t plen;
     base = strrchr(path, '/');
     base = base ? base + 1 : path;
-    plen = strlen(pattern);
-    return (strncmp(base, pattern, plen) == 0 &&
-            (base[plen] == '\0' || base[plen] == '/'));
+    return ci_contains(base, pattern);
 }
 
 /*
@@ -86,7 +83,7 @@ bool should_hide_path(const char __user *pathname)
     }
 
     for (i = 0; nch_patterns[i] != NULL; i++) {
-        if (basename_matches_pattern(buf, nch_patterns[i])) {
+        if (basename_contains_pattern(buf, nch_patterns[i])) {
             ret = true;
             goto out;
         }

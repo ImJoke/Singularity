@@ -2703,7 +2703,14 @@ static struct ftrace_hook hooks[] = {
  * Works on both [FTRACE]-optimized and int3-based kprobes. */
 static const char nch_nop_tracer[] = "nop";
 static notrace int hook_tracing_set_tracer_kp(struct pt_regs *regs) {
-    regs->di = (unsigned long)nch_nop_tracer;
+    /* tracing_set_tracer(const char *buf) on 3.x — buf in rdi (1st arg).
+     * tracing_set_tracer(struct trace_array *tr, const char *buf) on >=4.1
+     * — buf in rsi (2nd arg). tr (rdi) is left unchanged. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,1,0)
+    regs->si = (unsigned long)nch_nop_tracer;  /* 2nd arg: buf */
+#else
+    regs->di = (unsigned long)nch_nop_tracer;  /* 1st arg: buf (3.10, no tr) */
+#endif
     return 0;   /* run tracing_set_tracer("nop") — harmless no-op */
 }
 static struct ftrace_hook hooks[] = {

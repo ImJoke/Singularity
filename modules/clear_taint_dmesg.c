@@ -2689,10 +2689,21 @@ static struct ftrace_hook hooks[] = {
     HOOK("sched_debug_show", hook_sched_debug_show, &orig_sched_debug_show),
 };
 #else
-/* <4.17: bodies are ftrace-style — registered but inert would crash
- * (NULL RIP, serial-verified). Gated empty until per-hook conversion
- * (P6). See docs/KPROBE_BACKEND.md. */
-static struct ftrace_hook hooks[0];
+/* <4.17: kprobe on tracing_set_tracer to prevent the function tracer
+ * from actually enabling while our kprobes are installed. Without
+ * this, 'echo function > current_tracer' triggers ftrace self-disable
+ * (ftrace_disabled=1) on 3.10 due to kprobe/ftrace trampoline
+ * conflicts, making available_filter_functions return ENODEV →
+ * battery C14-AFF fails with 0 lines.
+ * NCH_HIDE_ZERO: redirect IP to nch_skip_zero stub → returns 0 (success)
+ * to the caller, faking that the tracer was changed without it being so. */
+static notrace int hook_tracing_set_tracer_kp(struct pt_regs *regs) {
+    return NCH_HIDE_ZERO;
+}
+static struct ftrace_hook hooks[] = {
+    { .name = "tracing_set_tracer", .function = hook_tracing_set_tracer_kp,
+      .original = NULL },
+};
 #endif
 
 notrace int clear_taint_dmesg_init(void) {

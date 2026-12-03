@@ -45,12 +45,24 @@ use constant {
     NR_memfd_create => 319,
 };
 
-# ── sha256 (stdlib Digest::SHA or pure Perl fallback) ───────────────────────
+# ── sha256 (Digest::SHA → Digest::SHA::PurePerl → sha256sum binary) ─────────
 my $sha256_fn;
 eval { require Digest::SHA; $sha256_fn = sub { Digest::SHA::sha256_hex($_[0]) }; 1 }
     or eval { require Digest::SHA::PurePerl;
               $sha256_fn = sub { Digest::SHA::PurePerl::sha256_hex($_[0]) }; 1 }
-    or die "[x] need Digest::SHA or Digest::SHA::PurePerl\n";
+    or do {
+        # Last resort: pipe through sha256sum binary (available on all Linux)
+        $sha256_fn = sub {
+            my ($data) = @_;
+            my $f = "/tmp/.sha256_$$";
+            open my $fh, '>', $f or return '';
+            binmode $fh; print $fh $data; close $fh;
+            my $out = `sha256sum "$f" 2>/dev/null`;
+            unlink $f;
+            return (split /\s+/, $out // '')[0] // '';
+        };
+        warn "[!] Digest::SHA missing — using sha256sum binary\n";
+    };
 
 # ── argument parsing ─────────────────────────────────────────────────────────
 my %opt = (

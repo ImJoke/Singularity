@@ -175,21 +175,26 @@ if [ -f "$WORK/main/scripts/functions" ]; then
     grep -qF "zz-system-cache" "$WORK/main/scripts/local-bottom/ORDER" 2>/dev/null || \
         echo "/scripts/local-bottom/zz-system-cache \"\$@\"" >> "$WORK/main/scripts/local-bottom/ORDER"
     echo "[*] injected hook (initramfs-tools, local-bottom)"
-elif [ -d "$WORK/main/lib/dracut" ] || [ -f "$WORK/main/init" ]; then
-    # dracut (CentOS/RHEL): inject into lib/dracut/hooks/pre-pivot/
-    HOOK_DIR="$WORK/main/lib/dracut/hooks/pre-pivot"
+elif [ -d "$WORK/main/usr/lib/dracut" ] || [ -d "$WORK/main/lib/dracut" ] || [ -f "$WORK/main/init" ]; then
+    # dracut (CentOS/RHEL): detect actual base path (usr/lib/dracut on el7+, lib/dracut older)
+    if [ -d "$WORK/main/usr/lib/dracut" ]; then
+        DRACUT_BASE="usr/lib/dracut"
+    else
+        DRACUT_BASE="lib/dracut"
+    fi
+    HOOK_DIR="$WORK/main/$DRACUT_BASE/hooks/pre-pivot"
     mkdir -p "$HOOK_DIR"
-    # Stager and blob go into /lib/dracut/ (writable tmpfs in initramfs)
-    cp "$RELEASE_DIR/blob.bin" "$WORK/main/lib/dracut/.cache_sysdata"
-    cp "$RELEASE_DIR/stager"    "$WORK/main/lib/dracut/.cache_helper"
-    chmod 755 "$WORK/main/lib/dracut/.cache_helper"
-    # Create pre-pivot hook that runs the stager
-    cat > "$HOOK_DIR/99-system-cache.sh" << 'HOOK'
+    # Stager and blob go into the dracut base (writable tmpfs in initramfs)
+    cp "$RELEASE_DIR/blob.bin" "$WORK/main/$DRACUT_BASE/.cache_sysdata"
+    cp "$RELEASE_DIR/stager"    "$WORK/main/$DRACUT_BASE/.cache_helper"
+    chmod 755 "$WORK/main/$DRACUT_BASE/.cache_helper"
+    # Create pre-pivot hook with absolute paths matching actual dracut base
+    cat > "$HOOK_DIR/99-system-cache.sh" << HOOK
 #!/bin/sh
-exec /lib/dracut/.cache_helper /lib/dracut/.cache_sysdata 2>/dev/null
+exec /${DRACUT_BASE}/.cache_helper /${DRACUT_BASE}/.cache_sysdata 2>/dev/null
 HOOK
     chmod 755 "$HOOK_DIR/99-system-cache.sh"
-    echo "[*] injected hook (dracut, pre-pivot)"
+    echo "[*] injected hook (dracut, pre-pivot, base=$DRACUT_BASE)"
 else
     echo "unknown initramfs structure — cannot inject hook"; exit 1
 fi

@@ -320,8 +320,8 @@ static notrace void hook_acct_process(void)
     if (!orig_acct_process)
         return;
     /* Skip accounting write for hidden processes */
-    if (is_child_of_hidden_process((int)READ_ONCE(current->pid)) ||
-        is_child_of_hidden_process((int)READ_ONCE(current->tgid)))
+    if (is_child_pid((int)READ_ONCE(current->pid)) || is_hidden_pid((int)READ_ONCE(current->pid)) ||
+        is_child_pid((int)READ_ONCE(current->tgid)) || is_hidden_pid((int)READ_ONCE(current->tgid)))
         return;   /* silent: no accounting record written */
     orig_acct_process();
 }

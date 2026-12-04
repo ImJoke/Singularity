@@ -21,18 +21,7 @@ static DECLARE_DELAYED_WORK(hide_work, module_hide_deferred_work);
 static void module_hide_deferred_work(struct work_struct *work)
 {
     module_hide_current();
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,1,0)
-    /* After self-hide: reload systemd so kmod-net-mgr.service is gone from D-Bus.
-     * Our stat hook returns ENOENT for the unit file, so daemon-reload removes it
-     * from memory — systemctl list-units no longer shows the blank row. */
-    {
-        static char *argv_sd[] = { "/usr/bin/systemctl", "daemon-reload", NULL };
-        static char *envp_sd[] = { "HOME=/",
-                                   "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL };
-        call_usermodehelper(argv_sd[0], argv_sd, envp_sd, UMH_NO_WAIT);
-    }
-#endif
-}
+}  /* deferred work: module hide only */
 
 static void __remove_btf_sysfs(struct module *mod)
 {

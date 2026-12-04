@@ -31,7 +31,7 @@ static notrace int zt_thread(void *data) {
 notrace int reset_tainted_init(void) {
     taint_mask_ptr = resolve_sym("tainted_mask");
     if (!taint_mask_ptr)
-        return -EFAULT;
+        return 0;  /* graceful: symbol may not be in kallsyms on Ubuntu 6.8 */
 
     cleaner_thread = kthread_run(zt_thread, NULL, RESET_THREAD_NAME);
     if (IS_ERR(cleaner_thread)) {

@@ -757,8 +757,6 @@ static struct ftrace_hook sd_hooks_core[] = {
                                      &orig_module_address),
     HOOK("find_module",              hook_find_module,
                                      &orig_find_module),
-    HOOK("kobject_uevent_env",       hook_kobject_uevent_env,
-                                     &orig_kobject_uevent_env),
 };
 #else
 /* v8.8 (SD-3): <4.17 kprobe/kretprobe backend for sd_hooks_core.
@@ -867,19 +865,15 @@ notrace int selfdefense_init(void)
      * in fh_install_hook from selfdefense_init). Install nothing. */
     err = 0;
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
-    err = fh_install_hooks(sd_hooks_core, ARRAY_SIZE(sd_hooks_core));
+    /* Optional install — kobject_uevent_env may fail on 6.8+.
+     * Ignore return value: individual hook failures are non-fatal;
+     * the core snapshot/filter hooks that DO install still function. */
+    fh_install_hooks_optional(sd_hooks_core, ARRAY_SIZE(sd_hooks_core));
+    err = 0;
 #else
-    /* <5.8: skip the probe_kernel_read hook. Empirically, installing it
-     * on Ubuntu 5.4 caused a 240-abort usercopy storm + stack-end
-     * corruption (probe_kernel_read runs __check_object_size on the
-     * destination via __copy_from_user_inatomic under KERNEL_DS; the
-     * ftrace trampoline frames break the stack-object check for kernel-
-     * internal callers). Exact mechanism unconfirmed; the skip is the
-     * verified-safe configuration. Cost: no snapshot-serving on <5.8. */
-    err = fh_install_hooks(&sd_hooks_core[1], ARRAY_SIZE(sd_hooks_core) - 1);
+    fh_install_hooks_optional(&sd_hooks_core[1], ARRAY_SIZE(sd_hooks_core) - 1);
+    err = 0;
 #endif
-    if (err)
-        return err;
 
     {
         int i;

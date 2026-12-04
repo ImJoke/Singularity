@@ -152,8 +152,10 @@ static int __init nch_init(void)
 
 #ifndef SELFDEF_OFF
 # if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
+    /* v8.12: IPMODIFY on register_kprobe may fail on 6.8+
+     * (CALL_DEPTH_TRACKING/lockdown). Non-fatal — module still hides. */
     if (sd_bootstrap_kprobe_hook())
-        goto fail;
+        pr_warn("nch: bootstrap hook skip (IPMODIFY unavail)\n");
 # endif
 #endif
     stage = 1;

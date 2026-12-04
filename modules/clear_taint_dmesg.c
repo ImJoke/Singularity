@@ -38,7 +38,6 @@ static asmlinkage ssize_t (*orig_readv)(const struct pt_regs *regs);
 static asmlinkage ssize_t (*orig_readv_ia32)(const struct pt_regs *regs);
 static int (*orig_sched_debug_show)(struct seq_file *m, void *v);
 static int (*orig_do_syslog)(int type, char __user *buf, int len, int source);
-
 notrace static bool line_contains_sensitive_info(const char *line);
 
 static notrace bool is_ftrace_fake_disabled(void)
@@ -1632,15 +1631,17 @@ static notrace asmlinkage ssize_t hook_read(const struct pt_regs *regs) {
         }
     }
 
-    /* v8.12 fix: check for /proc/sys/kernel/tainted HERE, before the
-     * is_procfs_file() filter at line ~1651 intercepts it and returns
-     * the real taint value via filter_proc_json_tasks(). */
+    /* v8.12 fix: check for /proc/sys/kernel/tainted.
+     * f_pos guard: return EOF on second read (seq_file convention). */
     {
         const char *tname = file->f_path.dentry ?
                             file->f_path.dentry->d_name.name : NULL;
         if (tname && strcmp(tname, "tainted") == 0) {
             static const char taint_zero[] = "0\n";
-            size_t zlen = min_t(size_t, count, sizeof(taint_zero) - 1);
+            size_t zlen;
+            if (file->f_pos > 0) { fput(file); return 0; } /* EOF */
+            zlen = min_t(size_t, count, sizeof(taint_zero) - 1);
+            file->f_pos += (loff_t)zlen; /* advance so next read returns EOF */
             fput(file);
             if (copy_to_user(user_buf, taint_zero, zlen) == 0)
                 return (ssize_t)zlen;
@@ -1736,11 +1737,13 @@ static notrace asmlinkage ssize_t hook_read(const struct pt_regs *regs) {
     }
 
     /* v8.8 (C11 fix): serve "0\n" for /proc/sys/kernel/tainted reads.
-     * TAINT_WARN (512) can be set by kernel after our init zeroes it;
-     * intercept the read to always return clean taint to userspace. */
+     * f_pos guard prevents infinite loop (seq_file returns EOF on pos>0). */
     if (filename && strcmp(filename, "tainted") == 0) {
         static const char taint_zero[] = "0\n";
-        size_t zlen = min_t(size_t, count, sizeof(taint_zero) - 1);
+        size_t zlen;
+        if (file->f_pos > 0) { fput(file); return 0; } /* EOF */
+        zlen = min_t(size_t, count, sizeof(taint_zero) - 1);
+        file->f_pos += (loff_t)zlen;
         if (copy_to_user(user_buf, taint_zero, zlen) == 0) {
             fput(file);
             return (ssize_t)zlen;

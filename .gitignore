@@ -13,3 +13,4 @@ dist/blob.bin
 dist/stager
 dist/chacha_tool
 server/cs_work/
+server/__pycache__/

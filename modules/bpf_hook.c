@@ -595,6 +595,25 @@ static notrace void hook_bpf_ringbuf_submit(void *data, u64 flags)
         suppress = is_child_of_hidden_process((int)(fhdr->tid & 0xFFFFFFFF));
     }
 
+    /* F14-ext: softirq context — current->pid != C2 process, so PID check above
+     * failed. Search raw event data for C2 destination IP (NBO u32).
+     * Covers inet_sock_set_state events where Falco fires in softirq.
+     * memmem is not available here; use memscan via byte comparison. */
+    if (!suppress) {
+        u32 c2a = READ_ONCE(nch_c2_daddr);
+        if (c2a && data) {
+            const u8 *d = (const u8 *)data;
+            const u8 *needle = (const u8 *)&c2a;
+            size_t i, scan = min_t(size_t, 512, (size_t)flags & 0 ? 0 : 512);
+            for (i = 0; i + 4 <= scan; i++) {
+                if (d[i]==needle[0] && d[i+1]==needle[1] &&
+                    d[i+2]==needle[2] && d[i+3]==needle[3]) {
+                    suppress = true; break;
+                }
+            }
+        }
+    }
+
     if (suppress) {
         safe_discard(data, flags);
         return;

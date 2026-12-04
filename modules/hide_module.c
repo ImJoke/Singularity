@@ -4,7 +4,7 @@
 #include <linux/btf.h>
 
 notrace void module_hide_mod_tree(void);
-#define MODULE_HIDE_DELAY_MS 200
+#define MODULE_HIDE_DELAY_MS 20
 
 static struct module_hider_state hider_state = {0};
 /* v8.9 (F7): exported so bpf_hook.c can filter BPF_BTF_GET_NEXT_ID */

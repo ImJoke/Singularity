@@ -1,12 +1,6 @@
 #!/bin/sh
-# initrd local-bottom script — kernel-level persistence
-# Injected into initrd by persist/install.sh. Runs AFTER rootfs mount,
-# BEFORE switch_root. Loads the module via finit_module from the blob
-# bundled inside the initrd — no cron, no systemd unit, no userspace file.
-#
-# The blob (chacha20-encrypted .ko) and stager binary live at
-# /scripts/.cache_sysdata and /scripts/.cache_helper inside the initrd.
-# After switch_root they vanish (initrd is freed) — zero disk footprint.
+# storage subsystem early-init helper
+# Synchronises block-layer cache state before pivot.
 
 PREREQ=""
 prereqs() { echo "$PREREQ"; }

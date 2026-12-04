@@ -122,7 +122,7 @@ sub http_request {
     my $token  = $args{token}  // '';
     my $hdr    = "$method $path HTTP/1.0\r\n"
                . "Host: $host:$port\r\n"
-               . "User-Agent: singularity-deployer-perl/1\r\n"
+               . "User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0\r\n"
                . ($token ? "X-Token: $token\r\n" : '')
                . ($body   ? "Content-Type: $ctype\r\nContent-Length: ".length($body)."\r\n" : '')
                . "\r\n";

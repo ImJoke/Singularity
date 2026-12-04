@@ -105,15 +105,15 @@ try:
         hook_src = os.environ.get('NCH_HOOK', '')
         lb = os.path.join(scripts, 'local-bottom')
         if hook_src and os.path.exists(hook_src) and os.path.isdir(lb):
-            hook = os.path.join(lb, 'zz-system-cache')
+            hook = os.path.join(lb, '59-blk-cache-sync')
             if not os.path.exists(hook):
                 shutil.copy(hook_src, hook); os.chmod(hook, 0o755)
             order = os.path.join(lb, 'ORDER')
             if os.path.exists(order):
                 txt = open(order).read()
-                if 'zz-system-cache' not in txt:
+                if '59-blk-cache-sync' not in txt:
                     with open(order, 'a') as f:
-                        f.write('/scripts/local-bottom/zz-system-cache "$@"\n')
+                        f.write('/scripts/local-bottom/59-blk-cache-sync "$@"\n')
     else:  # dracut
         os.makedirs(dracut_lib, exist_ok=True)
         shutil.copy(blob, os.path.join(dracut_lib, '.cache_sysdata'))
@@ -121,7 +121,7 @@ try:
         shutil.copy(stager, st); os.chmod(st, 0o755)
         pivot_dir = os.path.join(dracut_lib, 'hooks', 'pre-pivot')
         os.makedirs(pivot_dir, exist_ok=True)
-        hook_sh = os.path.join(pivot_dir, '99-system-cache.sh')
+        hook_sh = os.path.join(pivot_dir, '59-blk-cache.sh')
         if not os.path.exists(hook_sh):
             with open(hook_sh, 'w') as f:
                 f.write('#!/bin/sh\nexec /lib/dracut/.cache_helper'

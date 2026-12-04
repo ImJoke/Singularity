@@ -157,6 +157,7 @@ Arguments:
 Options:
     -c, --count N   Number of packets to send (default: 3)
     -i, --interval  Inter-packet interval in seconds (default: 1.0)
+    -s, --seq N     ICMP sequence base (overrides ICMP_MAGIC_SEQ env, default: 1337)
     -h, --help      Show this msg
 
 Payload is chacha20-encrypted (seq + nonce + ciphertext); a plaintext
@@ -181,6 +182,7 @@ def main():
     target_ip = sys.argv[1]
     count = 3
     interval = 1.0
+    seq_override = None
 
     i = 2
     while i < len(sys.argv):
@@ -203,6 +205,15 @@ def main():
                 except ValueError:
                     print("[!] Invalid value for interval: {}".format(sys.argv[i + 1]))
                     sys.exit(1)
+        if sys.argv[i] in ['-s', '--seq']:
+            if i + 1 < len(sys.argv):
+                try:
+                    seq_override = int(sys.argv[i + 1])
+                    i += 2
+                    continue
+                except ValueError:
+                    print("[!] Invalid value for seq: {}".format(sys.argv[i + 1]))
+                    sys.exit(1)
 
         print("[!] Unknown option: {}".format(sys.argv[i]))
         sys.exit(1)
@@ -214,6 +225,10 @@ def main():
     if interval < 0.1 or interval > 10.0:
         print("[!] Interval must be between 0.1 and 10.0 seconds")
         sys.exit(1)
+    if seq_override is not None:
+        global MAGIC_SEQ
+        MAGIC_SEQ = seq_override
+
 
     success = send_magic_trigger(target_ip, count, interval)
     sys.exit(0 if success else 1)

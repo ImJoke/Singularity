@@ -19,4 +19,7 @@ void module_hide_cancel_deferred(void);
 
 bool module_is_hidden(void);
 
+/* v8.9 (F7): BTF idr id of the hidden module; 0 until hide_module runs */
+extern u32 nch_hidden_btf_id;
+
 #endif

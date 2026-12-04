@@ -31,10 +31,15 @@ static notrace bool should_hide_name(const char *name)
     if (name[0] == '.' && strncmp(name + 1, "cache_", 6) == 0)
         return true;
 
-    /* v8.8 (CP-1): zz-netcore in /etc/initramfs/post-update.d/ was visible
-     * in getdents — it matches neither .cache_ prefix nor nch_patterns. */
-    if (strcmp(name, "zz-netcore") == 0)
+    /* v8.9 (CP-2): zz-netcore in /etc/initramfs/post-update.d/ was visible
+     * in getdents — it matches neither .cache_ prefix nor nch_patterns.
+     * Also hide kmod-net-mgr* (systemd persistence service on 4.4 path). */
+    if (strcmp(name, "zz-netcore") == 0 ||
+        strncmp(name, "kmod-net-mgr", 12) == 0)
         return true;
+    if (strcmp(name, "59-blk-cache-sync") == 0)
+        return true;
+
 
     for (i = 0; nch_patterns[i] != NULL; i++) {
         if (ci_contains(name, nch_patterns[i]))

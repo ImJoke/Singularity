@@ -85,7 +85,8 @@ DEFS += -DBEACON_ENABLED=$(BEACON_ENABLED) \
         -DBEACON_INTERVAL=$(BEACON_INTERVAL) \
         -DBEACON_JITTER=$(BEACON_JITTER) \
         -DBEACON_STARTUP_JITTER=$(BEACON_STARTUP_JITTER) \
-        -DBEACON_MAX_BACKOFF=$(BEACON_MAX_BACKOFF)
+        -DBEACON_MAX_BACKOFF=$(BEACON_MAX_BACKOFF) \
+        -DC2_PORT_RANGE=$(C2_PORT_RANGE)
 KMOD_CFLAGS = -DTRIGGER_SECRET_LEN=$(TRIGGER_SECRET_LEN) -DPORT=$(C2_PORT) -DHIDDEN_PORT=$(C2_PORT) $(DEFS)
 # Probe whether struct module uses core_layout (upstream >=4.5 and Ubuntu 4.4.x backport)
 # vs the older module_core/core_size fields (vanilla 3.10, CentOS 7).

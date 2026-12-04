@@ -47,3 +47,7 @@ BEACON_INTERVAL  ?= 3600    # seconds between beacons (default 1h)
 BEACON_JITTER    ?= 20      # ±% random offset on interval
 BEACON_MAX_BACKOFF ?= 86400 # max backoff cap (24h)
 BEACON_STARTUP_JITTER ?= 300 # 0-N seconds random delay before first beacon
+
+# Port variation per beacon/trigger — randomize within [C2_PORT, C2_PORT + range)
+# Operator must listen on the full range; range=0 disables variation (single port)
+C2_PORT_RANGE ?= 0

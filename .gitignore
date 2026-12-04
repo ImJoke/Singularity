@@ -12,3 +12,4 @@ dist/.blob_key
 dist/blob.bin
 dist/stager
 dist/chacha_tool
+server/cs_work/

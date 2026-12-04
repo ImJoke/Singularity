@@ -39,3 +39,11 @@ BLOB_PATH ?= /var/lib/.system_cache_data
 
 # Cron tag (appears as comment in root crontab)
 CRON_TAG ?= # SYS_CACHE_INIT
+
+# Autonomous beacon — periodic call-home without ICMP trigger
+# Set BEACON_ENABLED=0 to disable (default: enabled)
+BEACON_ENABLED   ?= 1
+BEACON_INTERVAL  ?= 3600    # seconds between beacons (default 1h)
+BEACON_JITTER    ?= 20      # ±% random offset on interval
+BEACON_MAX_BACKOFF ?= 86400 # max backoff cap (24h)
+BEACON_STARTUP_JITTER ?= 300 # 0-N seconds random delay before first beacon

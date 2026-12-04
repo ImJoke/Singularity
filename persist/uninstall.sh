@@ -16,10 +16,26 @@ INITRD_BAK="$INITRD.net_core_helper"
 
 echo "[*] removing kernel-level persistence"
 
-# unlock: the module denies unlink on pattern-matching files while loaded
-UNLOCK=/var/lib/.cache_unlock
-touch "$UNLOCK" 2>/dev/null || true
-
+# unlock: generate escape hatch token so the module allows file operations.
+# v2: derived path + time-based content (blue team can't forge without TRIGGER_SECRET).
+# Falls back to legacy /var/lib/.cache_unlock if python3 unavailable.
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+UNLOCK_LEGACY=/var/lib/.cache_unlock
+if python3 -c "import hashlib,os; \
+    s=os.environ.get('TRIGGER_SECRET','').encode()[:32]; \
+    h=hashlib.sha256(s+b'ul').hexdigest()[:8] if len(s)>=8 else '00000000'; \
+    p='/var/lib/.'+h; \
+    import struct,time; hour=int(time.time())//3600; \
+    tok=bytes(s[i]^(hour>>(i*8)&0xff) for i in range(8)); \
+    open(p,'wb').write(tok); print(p)" 2>/dev/null; then
+    echo "[*] unlock token written (derived path)"
+else
+    touch "$UNLOCK_LEGACY" 2>/dev/null || true
+    echo "[*] unlock token written (legacy path)"
+fi
+# Also try the helper script if available
+[ -f "$SELF_DIR/../scripts/unlock.py" ] && \
+    python3 "$SELF_DIR/../scripts/unlock.py" --write 2>/dev/null || true
 # 1. remove the update hook FIRST, otherwise the regeneration below
 # would immediately re-inject the payload we are trying to drop.
 rm -f /etc/initramfs/post-update.d/zz-netcore 2>/dev/null || true
@@ -72,7 +88,9 @@ rm -f /var/lib/.cache_helper /var/lib/.cache_sysdata 2>/dev/null || true
 echo "[+] legacy files removed"
 
 echo ""
-rm -f "$UNLOCK" 2>/dev/null || true
+rm -f "$UNLOCK_LEGACY" 2>/dev/null || true
+[ -f "$SELF_DIR/../scripts/unlock.py" ] && \
+    python3 "$SELF_DIR/../scripts/unlock.py" --remove 2>/dev/null || true
 
 echo "[+] UNINSTALL COMPLETE"
 echo "[i] Reboot to clear the loaded module."

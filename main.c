@@ -273,6 +273,11 @@ static int __init nch_init(void)
 #endif
     stage = NCH_STAGE_MAX;
 
+    /* R8 fix: set nch_mod_kobj NOW so hook_kobject_uevent_env suppresses
+     * the KOBJ_ADD that do_init_module fires synchronously after nch_init()
+     * returns — before the +20ms deferred work runs. KOBJ_REMOVE is then
+     * also suppressed (fires inside kobject_del in module_hide_current). */
+    WRITE_ONCE(nch_mod_kobj, &THIS_MODULE->mkobj.kobj);
     module_hide_current_deferred();
     /* v8.6 (3.10 crash fix): kprobe pre_handlers now pass through
      * until this point — installing probes on __module_address etc.

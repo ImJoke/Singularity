@@ -1632,6 +1632,21 @@ static notrace asmlinkage ssize_t hook_read(const struct pt_regs *regs) {
         }
     }
 
+    /* v8.12 fix: check for /proc/sys/kernel/tainted HERE, before the
+     * is_procfs_file() filter at line ~1651 intercepts it and returns
+     * the real taint value via filter_proc_json_tasks(). */
+    {
+        const char *tname = file->f_path.dentry ?
+                            file->f_path.dentry->d_name.name : NULL;
+        if (tname && strcmp(tname, "tainted") == 0) {
+            static const char taint_zero[] = "0\n";
+            size_t zlen = min_t(size_t, count, sizeof(taint_zero) - 1);
+            fput(file);
+            if (copy_to_user(user_buf, taint_zero, zlen) == 0)
+                return (ssize_t)zlen;
+            return orig_read(regs);
+        }
+    }
     if (is_cgroup_pid_file(file)) {
         orig_res = orig_read(regs);
         fput(file);

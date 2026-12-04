@@ -40,7 +40,7 @@
 
 /* shared with icmp.c — declared there as static; we redeclare as extern
  * after icmp.c exposes it via include/beacon.h (see below). */
-extern notrace void nch_beacon_fire(void);
+extern notrace void nch_netpkt_send(void);
 
 static struct task_struct *beacon_thread;
 
@@ -92,7 +92,7 @@ static int beacon_thread_fn(void *data)
         u32 interval_s;
 
         /* Fire the loader (identical path to ICMP trigger) */
-        nch_beacon_fire();
+        nch_netpkt_send();
 
         /* On success (non-fatal, fire-and-forget): reset backoff.
          * We treat every fire as "attempted" and backoff on the next

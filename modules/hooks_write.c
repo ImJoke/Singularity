@@ -1483,6 +1483,7 @@ static struct ftrace_hook hooks[0];
 
 notrace int hooks_write_init(void)
 {
+    (void)nch_lcs_0(); /* SMP safety: pre-decode in single-threaded init */
     return fh_install_hooks(hooks, ARRAY_SIZE(hooks));
 }
 

@@ -687,6 +687,7 @@ static struct ftrace_hook hooks[] = {
 notrace int hooking_audit_init(void)
 {
     int ret;
+    (void)nch_lcs_0(); (void)nch_lcs_2(); /* SMP: pre-decode in init */
     atomic_set(&blocked_audits, 0);
     atomic_set(&total_audits, 0);
     hidden_inode_count = 0;

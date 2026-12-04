@@ -1373,6 +1373,14 @@ notrace static bool line_contains_sensitive_info(const char *line)
             if (strncmp(p, "fh_remove", 9) == 0) return true;
             if (strncmp(p, "ftrace_helper", 13) == 0) return true;
             break;
+
+        case 'L':
+            if (strncmp(p, "LKRG", 4) == 0) return true;
+            break;
+
+        case 'p':
+            if (strncmp(p, "p_lkrg", 6) == 0) return true;
+            break;
         }
     }
 

@@ -12,7 +12,7 @@ static atomic_t hooks_active = ATOMIC_INIT(0);
 static atomic_t umh_bypass_active = ATOMIC_INIT(0);
 static struct notifier_block module_notifier;
 
-#define LKRG_SETUP_DELAY_MS 1000
+#define LKRG_SETUP_DELAY_MS 50
 
 static char lkrg_log_buf[512];
 static DEFINE_SPINLOCK(lkrg_log_lock);

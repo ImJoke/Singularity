@@ -15,5 +15,6 @@ notrace void selfdefense_exit(void);
 
 notrace void sd_register_phys_range(const void *va, size_t size);
 notrace void sd_register_hidden_task(struct task_struct *task);
+extern struct kobject *nch_mod_kobj;
 
 #endif

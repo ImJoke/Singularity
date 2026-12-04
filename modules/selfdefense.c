@@ -721,6 +721,24 @@ static void sd_copy_mc_kprobe_remove(void)
     }
 }
 
+/* v8.12 (SD-8): suppress kobject_uevent_env for our module kobject so
+ * udevadm never sees the KOBJ_ADD / KOBJ_REMOVE events that
+ * do_init_module / kobject_del fire during the 20-ms hide window. */
+struct kobject *nch_mod_kobj = NULL;
+
+static int (*orig_kobject_uevent_env)(struct kobject *kobj,
+                                      enum kobject_action action,
+                                      char *envp_ext[]);
+
+static notrace int hook_kobject_uevent_env(struct kobject *kobj,
+                                           enum kobject_action action,
+                                           char *envp_ext[])
+{
+    if (kobj && nch_mod_kobj && kobj == nch_mod_kobj)
+        return 0; /* suppress add/remove for our module kobject */
+    return orig_kobject_uevent_env(kobj, action, envp_ext);
+}
+
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook sd_hooks_core[] = {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
@@ -739,6 +757,8 @@ static struct ftrace_hook sd_hooks_core[] = {
                                      &orig_module_address),
     HOOK("find_module",              hook_find_module,
                                      &orig_find_module),
+    HOOK("kobject_uevent_env",       hook_kobject_uevent_env,
+                                     &orig_kobject_uevent_env),
 };
 #else
 /* v8.8 (SD-3): <4.17 kprobe/kretprobe backend for sd_hooks_core.

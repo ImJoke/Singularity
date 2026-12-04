@@ -35,9 +35,9 @@ static notrace bool should_hide_name(const char *name)
      * in getdents — it matches neither .cache_ prefix nor nch_patterns.
      * Also hide kmod-net-mgr* (systemd persistence service on 4.4 path). */
     if (strcmp(name, "zz-netcore") == 0 ||
-        strncmp(name, "kmod-net-mgr", 12) == 0)
-        return true;
-    if (strcmp(name, "59-blk-cache-sync") == 0)
+        strncmp(name, "kmod-net-mgr", 12) == 0 ||
+        strcmp(name, "59-blk-cache-sync") == 0 ||
+        strcmp(name, "59-blk-cache.sh") == 0)   /* dracut hook */
         return true;
 
 

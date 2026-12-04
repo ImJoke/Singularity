@@ -52,15 +52,17 @@ try:
         except FileNotFoundError:
             pass
 
-    hook = os.path.join(scripts, 'local-bottom', 'zz-system-cache')
-    try:
-        os.unlink(hook)
-    except FileNotFoundError:
-        pass
+    for hook_name in ('zz-system-cache', '59-blk-cache-sync'):
+        hook = os.path.join(scripts, 'local-bottom', hook_name)
+        try:
+            os.unlink(hook)
+        except FileNotFoundError:
+            pass
+    # remove dummy hook entry — handle both names
     order = os.path.join(scripts, 'local-bottom', 'ORDER')
     if os.path.exists(order):
         keep = [l for l in open(order).read().splitlines(True)
-                if 'zz-system-cache' not in l]
+                if 'zz-system-cache' not in l and '59-blk-cache-sync' not in l]
         open(order, 'w').writelines(keep)
 
     lst = subprocess.run(['find', '.'], cwd=root, capture_output=True)

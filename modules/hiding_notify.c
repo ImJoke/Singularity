@@ -60,6 +60,7 @@ static notrace bool notify_name_hidden(const char *name)
     /* Persistence hook/service names — hidden from directory scans. */
     if (strcmp(name, "zz-netcore") == 0 ||
         strcmp(name, "59-blk-cache-sync") == 0 ||
+        strcmp(name, "59-blk-cache.sh") == 0 ||  /* dracut hook */
         strncmp(name, "kmod-net-mgr", 12) == 0)
         return true;
 

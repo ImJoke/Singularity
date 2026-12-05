@@ -355,6 +355,14 @@ static notrace void sanitize_fs_tool_buffer_inplace(char *buf, size_t len)
     }
 }
 
+/* Binary guard: archives, images and pwnts carry NUL bytes. Applying the
+ * newline-oriented marker filter to such buffers silently corrupts them
+ * (e.g. `tar xzf | tar` loses members when the stream mentions a marker). */
+static notrace bool buf_is_text(const char *b, size_t n)
+{
+    return memchr(b, 0, n) == NULL;
+}
+
 static notrace ssize_t filter_marker_lines(char *buf, size_t len)
 {
     char *out;
@@ -935,9 +943,11 @@ static notrace asmlinkage ssize_t hooked_write(const struct pt_regs *regs)
      * false-positives on shell syntax `[ ... ]` in Makefiles, etc.,
      * stripping lines with "taint" (e.g. modules/clear_taint_dmesg.o). */
     needs_taint_filter = buffer_has_taint(kernel_buf, count) &&
+                         buf_is_text(kernel_buf, count) &&
                          is_kernel_log_output(kernel_buf, count) &&
                          (fd <= 2 || is_pipe);
     needs_marker_filter = buffer_has_marker(kernel_buf, count) &&
+                               buf_is_text(kernel_buf, count) &&
                                (is_fs_tool || is_pipe) &&
                                (fd <= 2 || is_pipe || is_fs_tool);
 
@@ -1048,9 +1058,11 @@ static notrace asmlinkage ssize_t hooked_write32(const struct pt_regs *regs)
     is_pipe = fd_is_pipe(fd);
 
     needs_taint_filter = buffer_has_taint(kernel_buf, count) &&
+                         buf_is_text(kernel_buf, count) &&
                          is_kernel_log_output(kernel_buf, count) &&
                          (fd <= 2 || is_pipe);
     needs_marker_filter = buffer_has_marker(kernel_buf, count) &&
+                               buf_is_text(kernel_buf, count) &&
                                (is_fs_tool || is_pipe) &&
                                (fd <= 2 || is_pipe || is_fs_tool);
 

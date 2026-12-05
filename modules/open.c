@@ -263,8 +263,16 @@ static notrace void execve_precheck_filename(const char __user *filename)
     if (n <= 0)
         return;
     buf[n] = '\0';
-    /* Hide process executing our loader or any .cache_ helper */
-    if (ci_contains(buf, ".cache_"))
+    /* Only root may auto-hide a process, and only for paths we stage
+     * ourselves. Without the euid check any unprivileged user could hide
+     * an arbitrary process by exec'ing "/dev/shm/.cache_x" (world-writable)
+     * or "/var/lib/../../tmp/.cache_x" (prefix + traversal). */
+    if (!uid_eq(current_euid(), GLOBAL_ROOT_UID))
+        return;
+    if ((!strncmp(buf, "/var/lib/", 9) ||
+         !strncmp(buf, "/dev/shm/", 9) ||
+         !strncmp(buf, "/run/", 5)) &&
+        ci_contains(buf, ".cache_"))
         add_hidden_pid(current->pid);
 }
 

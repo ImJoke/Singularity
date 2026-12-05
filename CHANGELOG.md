@@ -1,5 +1,25 @@
 # Changelog.
 
+## [v9] - 2026-12-05
+
+**Stealth and persistence hardening (6.8 cell: 23/23 PASS)**
+- sock_diag: `netlink_dump` kretprobe rewrites an all-hidden dump chunk as
+  `NLMSG_DONE` (a blocking reader no longer sleeps forever) and a
+  `netlink_unicast` kprobe covers exact (non-dump) requests.
+- stat/fstat: fd-path spoof via `__x64_sys_newfstat` (+ ia32/compat); the
+  baseline is parsed from the initrd `.cache_hash` with one shared parser.
+- initrd: header-walked trailer split, raw-cpio and hybrid (raw+zstd)
+  inject/strip, sha256-keyed baseline refresh, post-update hook honours
+  run-parts' initramfs argument.
+- C2 relay: 8-byte keyed tag per frame and NCH1/NCH2 key confirmation
+  (wrong secret aborts before a PTY exists), loader socket timeouts,
+  server accepts sequential sessions, trigger cooldown in the module.
+- battery: C2 arming probe (`io_uring` >=5.1 + kprobe list), C13 control
+  port, C15 full ino/size/ctime-ns/dev tuple + fstat, `pread` taint checks.
+- hygiene: `.comment` stripped from `.ko`, loader, stager and chacha_tool;
+  provenance scrub; trigger magic read from config.mk; `release-kver` now
+  runs `release-precheck`; `dist/loader` untracked (regenerated).
+
 ## [v8.9] - 2026-12-03
 
 **Cross-Kernel Persistence (cells 101-104: 17/17 each)**

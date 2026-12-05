@@ -279,7 +279,9 @@ static notrace int sd_ksym_cb(void *data, const char *name, unsigned long addr)
         return 0;
     /* .init.text/.exit.text sections are freed after module init completes;
      * their addresses then fall outside nch_self() range but the names
-     * remain in kallsyms. Filter by name prefix for our own init/exit. */
+     * remain in kallsyms. Filter by name prefix for our own init/exit.
+     * Note: release-strip's --strip-unneeded removes these locals, so in
+     * shipped .ko files this guard does not fire (rebuild-specific). */
     if (name && (strncmp(name, "nch_init", 8) == 0 ||
                  strncmp(name, "nch_exit", 8) == 0))
         return 0;

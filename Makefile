@@ -332,10 +332,11 @@ release: clean release-precheck
 	$(MAKE) all
 	@# release-strip drops debug/unneeded locals, scrubs the absolute build
 	@# path, the compiler identification and the source paths embedded by
-	@# WARN sites, and removes .comment. Internal symbol names are kept on
-	@# purpose: the dmesg filter (clear_taint_dmesg.c) and the kallsyms
-	@# filter (selfdefense.c) match our frames by name, so renaming them
-	@# post-compile would silently disable that hiding.
+	@# WARN sites, and removes .comment. The dmesg and kallsyms filters match
+	@# the names the kernel reports at runtime (module name, freed
+	@# .init/.exit symbols), not our stripped locals — strip --strip-unneeded
+	@# removes local symbols such as nch_init, so the name-prefix guard in
+	@# selfdefense.c only fires on builds whose locals survive.
 	$(MAKE) release-strip
 	$(MAKE) release-artifacts
 	@echo ""

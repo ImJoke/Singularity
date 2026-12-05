@@ -132,7 +132,9 @@ def run_build(job):
         with open(cfg_path, "a") as f:
             for k, v in job.cfg.items():
                 if re.fullmatch(r"[A-Z0-9_]+", k):
-                    f.write(f"{k} ?= {v}\n")
+                    # `:=` overrides config.mk defaults; `?=` would silently
+                    # keep the repo default secret/IP/module name.
+                    f.write(f"{k} := {v}\n")
 
         kdir_ = kdir(job.kver)
         cmd = ["make", "-C", src, "release",

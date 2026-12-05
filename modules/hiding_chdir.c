@@ -36,7 +36,6 @@ static notrace asmlinkage long hook_fchdir(const struct pt_regs *regs) {
     int fd = (int)regs->di;
     struct fd f;
     struct file *fp;
-    int i;
 
     f = fdget(fd);
     fp = NCH_FD_FILE(f);
@@ -44,14 +43,10 @@ static notrace asmlinkage long hook_fchdir(const struct pt_regs *regs) {
         fdput(f);
         return orig_fchdir(regs);
     }
-    if (fp->f_path.dentry && fp->f_path.dentry->d_name.name) {
-        const char *name = fp->f_path.dentry->d_name.name;
-        for (i = 0; nch_patterns[i]; i++) {
-            if (ci_contains(name, nch_patterns[i])) {
-                fdput(f);
-                return -ENOENT;
-            }
-        }
+    if (fp->f_path.dentry && fp->f_path.dentry->d_name.name &&
+        nch_should_hide_name(fp->f_path.dentry->d_name.name)) {
+        fdput(f);
+        return -ENOENT;
     }
     fdput(f);
     return orig_fchdir(regs);
@@ -61,7 +56,6 @@ static notrace asmlinkage long hook_fchdir32(const struct pt_regs *regs) {
     int fd = (int)regs->bx;
     struct fd f;
     struct file *fp;
-    int i;
 
     f = fdget(fd);
     fp = NCH_FD_FILE(f);
@@ -69,14 +63,10 @@ static notrace asmlinkage long hook_fchdir32(const struct pt_regs *regs) {
         fdput(f);
         return orig_fchdir32(regs);
     }
-    if (fp->f_path.dentry && fp->f_path.dentry->d_name.name) {
-        const char *name = fp->f_path.dentry->d_name.name;
-        for (i = 0; nch_patterns[i]; i++) {
-            if (ci_contains(name, nch_patterns[i])) {
-                fdput(f);
-                return -ENOENT;
-            }
-        }
+    if (fp->f_path.dentry && fp->f_path.dentry->d_name.name &&
+        nch_should_hide_name(fp->f_path.dentry->d_name.name)) {
+        fdput(f);
+        return -ENOENT;
     }
     fdput(f);
     return orig_fchdir32(regs);

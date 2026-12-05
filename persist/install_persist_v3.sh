@@ -36,7 +36,8 @@ echo "[+] stager: $(stat -c %s "$STAGER_BIN") bytes"
 
 # ---- 2. encrypt .ko into blob ----
 CHACHA_TOOL="$SCRIPT_DIR/../dist/chacha_tool"
-BLOB_KEY_FILE="$SCRIPT_DIR/../dist/.blob_key"
+BLOB_KEY_FILE="$SCRIPT_DIR/../.blob_key"
+[ -f "$BLOB_KEY_FILE" ] || BLOB_KEY_FILE="$SCRIPT_DIR/../dist/.blob_key"
 if [ ! -x "$CHACHA_TOOL" ] || [ ! -f "$BLOB_KEY_FILE" ]; then
     echo "[-] dist/chacha_tool or dist/.blob_key not found — run 'make release' first" >&2
     exit 1

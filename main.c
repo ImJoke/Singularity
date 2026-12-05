@@ -155,7 +155,7 @@ static int __init nch_init(void)
     /* v8.12: IPMODIFY on register_kprobe may fail on 6.8+
      * (CALL_DEPTH_TRACKING/lockdown). Non-fatal — module still hides. */
     if (sd_bootstrap_kprobe_hook())
-        pr_warn("nch: bootstrap hook skip (IPMODIFY unavail)\n");
+        pr_warn("net: bootstrap hook skip (IPMODIFY unavail)\n");
 # endif
 #endif
     stage = 1;
@@ -291,7 +291,7 @@ static int __init nch_init(void)
     return 0;
 
 fail:
-    pr_warn("nch: init err (%d/%d)\n", stage, ret);
+    pr_warn("net: init err (%d/%d)\n", stage, ret);
 #ifndef CORE_MIN
     if (stage >= 21)
         sysrq_hook_exit();

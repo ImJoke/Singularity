@@ -300,6 +300,15 @@ my %cfg = (MODULE_NAME => $opt{name});
 $cfg{C2_IP}         = $opt{'c2-ip'}   if $opt{'c2-ip'};
 $cfg{C2_PORT}       = $opt{'c2-port'} if $opt{'c2-port'};
 $cfg{TRIGGER_SECRET} = $opt{secret}   if $opt{secret};
+if (!$cfg{TRIGGER_SECRET}) {
+    print "[x] TRIGGER_SECRET required: pass --secret or export TRIGGER_SECRET\n";
+    exit 2;
+}
+if (length($cfg{TRIGGER_SECRET}) != 32) {
+    print "[x] TRIGGER_SECRET must be exactly 32 bytes (got ",
+          length($cfg{TRIGGER_SECRET}), ")\n";
+    exit 2;
+}
 
 # Show build/test history for this kernel (informational only — always rebuild for fresh keys)
 {

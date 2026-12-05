@@ -44,7 +44,9 @@ rm -f /etc/kernel/install.d/99-nch-persist.install 2>/dev/null || true
 systemctl disable kmod-net-mgr.service 2>/dev/null || true
 rm -f /etc/systemd/system/kmod-net-mgr.service 2>/dev/null || true
 systemctl daemon-reload 2>/dev/null || true
-rm -rf /var/lib/.cache_sys 2>/dev/null || true
+# /var/lib/.cache_sys is the staged copy of strip_initrd.sh and the payload;
+# keep it until the strip below has run (see 2.), then remove.
+rm -f /var/lib/.cache_hash 2>/dev/null || true
 echo "[+] update-resilience hook removed"
 
 # 2. strip the payload out of the initrd by repacking it. Preferred over
@@ -66,6 +68,8 @@ else
     update-initramfs -u >/dev/null 2>&1 && echo "[+] initrd regenerated" \
         || echo "[!] update-initramfs failed — reboot then re-run"
 fi
+rm -rf /var/lib/.cache_sys 2>/dev/null || true
+echo "[+] staged payload dir removed"
 
 # 2b. legacy on-disk backups / camouflage copy
 rm -f "$INITRD.net_core_helper" "$INITRD.pre-nch" \

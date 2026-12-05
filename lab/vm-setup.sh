@@ -418,7 +418,7 @@ sudo -n cat /proc/1/cmdline >/tmp/.c15out 2>/tmp/.c15e; _rc=$?
 _oa=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
 [ "$_oa" = "$_ob" ] && ok "no-oops-after-cmdline" || bad "oops-after-cmdline-read"
 echo; echo "=== RESULTS: $P pass, $F fail ==="
-[ $F -eq 0 ] && echo ALL_15_PASS || echo FAILED
+[ $F -eq 0 ] && echo "ALL_PASS ($P checks)" || echo FAILED
 '
 }
 

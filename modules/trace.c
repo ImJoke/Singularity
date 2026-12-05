@@ -113,7 +113,6 @@ notrace int trace_pid_init(void)
 
     return 0;
 }
-EXPORT_SYMBOL(trace_pid_init);
 
 notrace void trace_pid_cleanup(void)
 {
@@ -126,4 +125,3 @@ notrace void trace_pid_cleanup(void)
     if (tp_inet_sock_set_state && _probe_unregister)
         _probe_unregister(tp_inet_sock_set_state, on_inet_sock_state, NULL);
 }
-EXPORT_SYMBOL(trace_pid_cleanup);

@@ -1,0 +1,44 @@
+=== C1: decode ===
+PASS: artifacts exist (module loaded from initrd)
+=== C2: insmod ===
+PASS: insmod skipped (module already armed from initrd)
+=== C3: /proc/modules ===
+PASS: hidden from /proc/modules
+=== C4: /sys/module ===
+PASS: hidden from sysfs
+=== C5: kallsyms ===
+PASS: no symbols in kallsyms
+=== C6: readdir hide ===
+PASS: hidden file absent from readdir, control visible
+=== C7: stat hide ===
+PASS: stat ENOENT on hidden
+PASS: control file stat OK
+=== C9: kill -59 no-privesc (SpawnRoot removed v8.8) ===
+PASS: no-privesc-confirmed
+=== C10: oops (fixed grep: Oops:|kernel BUG at) ===
+PASS: 0 oops (724 log lines)
+=== C11: taint ===
+PASS: taint=0
+=== C12: tracing readable ===
+PASS: trace readable (12 lines)
+=== C8: ICMP→PTY root shell (encrypted relay) ===
+PASS: SHELL_ROOT_OK (encrypted relay)
+=== C15: initrd stat camouflage (ino/size/ctime + fstat) ===
+PASS: stat camouflaged: ino/size/ctime match baseline
+PASS: fstat path agrees (no fd leak)
+=== C16: io_uring disabled while armed ===
+PASS: io_uring_setup -> ENOSYS
+=== C17: unlock token exposes artifacts ===
+PASS: artifacts visible with token
+PASS: hidden again without token
+=== C13: hidden C2 port filtered from /proc/net/tcp and ss ===
+PASS: live listener on 8443 hidden from /proc/net/tcp and ss
+=== C14: ftrace liveness + tracefs plausibility (v8.6) ===
+PASS: tracer-enable no-kill
+PASS: AFF plausible (79333)
+PASS: tracing_on roundtrip
+=== C18: taint after late phases ===
+PASS: untainted after C8/C13/C15/C16/C17
+
+=== RESULTS: 23 pass, 0 fail ===
+ALL_15_PASS

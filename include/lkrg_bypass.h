@@ -7,4 +7,9 @@ notrace bool lkrg_hooked(void);
 notrace void enable_umh_bypass(void);
 notrace void disable_umh_bypass(void);
 
+/* XOR-decoded "lkrg"/"LKRG"/"p_lkrg" tags (no plaintext in .rodata). */
+notrace const char *nch_lkrg_name(void);
+notrace const char *nch_lkrg_upper(void);
+notrace const char *nch_lkrg_pfx(void);
+
 #endif

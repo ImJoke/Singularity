@@ -15,7 +15,7 @@ static __be32 hidden_ip_cached = 0;
 static inline void init_hidden_ip(void)
 {
     if (unlikely(hidden_ip_cached == 0))
-        hidden_ip_cached = in_aton(YOUR_SRV_IP);
+        hidden_ip_cached = in_aton(nch_c2_ip());
 }
 
 struct bpf_iter_ctx_generic { struct bpf_iter_meta *meta; void *obj; };

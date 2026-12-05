@@ -9,6 +9,8 @@ modules.order
 include/trigger_secret.h
 include/loader_blob.h
 dist/.blob_key
+dist/c2_session.py
+.blob_key
 dist/blob.bin
 dist/stager
 dist/chacha_tool

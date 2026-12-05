@@ -47,7 +47,6 @@ DEFINE_PER_CPU(int, nch_kp_active);
  * during our OWN init (sd_protect_addr -> resolve_sym chain). Until
  * nch_init() completes, every pre_handler passes through. */
 atomic_t nch_kp_init_done = ATOMIC_INIT(0);
-EXPORT_SYMBOL(nch_kp_init_done);
 
 /* current_kprobe base + __per_cpu_offset, resolved at init (unexported). */
 static unsigned long nch_ck_base;          /* &current_kprobe */

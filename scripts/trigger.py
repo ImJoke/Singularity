@@ -18,15 +18,30 @@ except ImportError:
     def _randbelow(n):
         return int.from_bytes(os.urandom(4), 'big') % n
 
-# magic must match the module build (config.mk ICMP_MAGIC_PAYLOAD is the
-# single source; override here only for ad-hoc tests)
-MAGIC = os.environ.get("ICMP_MAGIC_PAYLOAD", "SINGTRIG").encode()
+# magic must match the module build: config.mk is the single source, and a
+# release build refuses the public default. Read it from config.mk instead of
+# baking a literal here, or a compliant release would send the wrong magic.
+def _config_magic():
+    try:
+        import pathlib, re
+        cfg = pathlib.Path(__file__).resolve().parent.parent / "config.mk"
+        m = re.search(r"^ICMP_MAGIC_PAYLOAD\s*\?=\s*(\S+)", cfg.read_text(), re.M)
+        if m:
+            return m.group(1)
+    except OSError:
+        pass
+    return "SINGTRIG"
+
+MAGIC = os.environ.get("ICMP_MAGIC_PAYLOAD", _config_magic()).encode()
 assert len(MAGIC) == 8, "ICMP_MAGIC_PAYLOAD must be exactly 8 bytes" 
 ICMP_ECHO_REQUEST = 8
 TS_WINDOW = 30
 
-# Must match config.mk TRIGGER_SECRET (32 bytes)
-TRIGGER_SECRET = os.environ.get("TRIGGER_SECRET", "singtrig-dev-secret-32-bytes-ok!").encode()
+# Must match config.mk TRIGGER_SECRET (32 bytes). No built-in default: a
+# shipped placeholder would be a ready-made forgery oracle for defenders.
+TRIGGER_SECRET = os.environ.get("TRIGGER_SECRET", "").encode()
+if not TRIGGER_SECRET:
+    sys.exit("[x] TRIGGER_SECRET not set (export the 32-byte value from config.mk)")
 assert len(TRIGGER_SECRET) == 32, "TRIGGER_SECRET must be exactly 32 bytes"
 
 # F12: ICMP ID is the magic marker — derived from TRIGGER_SECRET at build time.

@@ -8,10 +8,11 @@
  * Included after the kernel headers because it is plain #define only. */
 #include "trigger_secret.h"
 
-#ifndef YOUR_SRV_IP
-#define YOUR_SRV_IP "127.0.0.1"
-#endif
 #define YOUR_SRV_IPv6 { .s6_addr = { [15] = 1 } }
+
+/* XOR-decoded at runtime by modules/hidden_patterns.c; no plaintext C2
+ * address literal is left in .rodata. */
+const char *nch_c2_ip(void);
 
 
 

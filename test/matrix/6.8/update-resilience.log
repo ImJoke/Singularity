@@ -1,0 +1,6 @@
+# update-resilience E2E — VM 102 only, tree v9.5 (2a006ed)
+# 1) with the module armed, a non-hidden run-parts child ran the visible hook
+# 2) sudo update-initramfs -u -k 6.8.0-147-generic rc=0 (backup rotation no longer EPERM)
+# 3) the new /boot image contains the payload (real bytes, python splitter):
+real_size 27223085 has_blob True has_stager True has_boot_hook True
+# 4) after reboot: taint=0, io_uring ENOSYS (armed), kprobes/list filtered; battery 23/23

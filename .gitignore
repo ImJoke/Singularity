@@ -17,3 +17,5 @@ dist/chacha_tool
 server/cs_work/
 server/__pycache__/
 /dist/loader
+__pycache__/
+*.pyc

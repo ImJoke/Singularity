@@ -1258,6 +1258,16 @@ notrace static bool line_contains_sensitive_info(const char *line)
                     tmp[tl] = '\0';
                     if (sd_is_hooked_symbol(tmp))
                         return true;
+                    /* kprobes/list resolves addr-only probes with %pS:
+                     * our ICMP hook and the two netlink filters would
+                     * otherwise print icmp_rcv+/netlink_dump+/netlink_unicast+. */
+                    if ((strncmp(tmp, "icmp_rcv", 8) == 0 &&
+                         (tmp[8] == '\0' || tmp[8] == '+')) ||
+                        (strncmp(tmp, "netlink_dump", 12) == 0 &&
+                         (tmp[12] == '\0' || tmp[12] == '+')) ||
+                        (strncmp(tmp, "netlink_unicast", 15) == 0 &&
+                         (tmp[15] == '\0' || tmp[15] == '+')))
+                        return true;
                 }
                 tok = st + tl;
                 tokens++;

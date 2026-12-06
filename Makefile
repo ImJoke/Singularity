@@ -340,7 +340,7 @@ release:
 	@# removes local symbols such as nch_init, so the name-prefix guard in
 	@# selfdefense.c only fires on builds whose locals survive.
 	$(MAKE) release-strip
-	$(MAKE) release-artifacts
+	$(MAKE) release-artifacts ICMP_MAGIC_SEQ=$(ICMP_MAGIC_SEQ)
 	@echo ""
 	@echo "=== RELEASE BUILD COMPLETE ==="
 	@echo "Module:  $(KO)"

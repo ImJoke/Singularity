@@ -21,6 +21,7 @@ import os
 import select
 import hashlib
 import hmac as hmac_mod
+import time
 import socket
 import struct
 import sys
@@ -60,9 +61,14 @@ def chacha20_xor(buf, key, nonce, counter):
     return bytes(out)
 
 
-def recv_exact(sock, n):
+def recv_exact(sock, n, deadline=None):
     buf = b""
     while len(buf) < n:
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise socket.timeout("handshake deadline")
+            sock.settimeout(left)
         c = sock.recv(n - len(buf))
         if not c:
             raise EOFError
@@ -106,8 +112,8 @@ class Session:
         return chacha20_xor(ct, self.key, frame_nonce(0, ctr), 0)
 
 
-def handshake(sock, secret):
-    cn = recv_exact(sock, 16)
+def handshake(sock, secret, deadline=None):
+    cn = recv_exact(sock, 16, deadline)
     sn = os.urandom(16)
     sock.sendall(sn)
     buf = cn + sn
@@ -167,6 +173,8 @@ def main():
 
     if not a.secret:
         sys.exit("--secret or TRIGGER_SECRET required")
+    if a.auto_cmd is not None and len(a.auto_cmd.encode()) > 4096:
+        sys.exit("--auto-cmd must be <= 4096 bytes (frame cap)")
     if os.environ.get("TRIGGER_SECRET", "") != a.secret:
         print("[!] --secret is visible in argv; prefer TRIGGER_SECRET",
               file=sys.stderr)
@@ -188,10 +196,16 @@ def main():
                 return 0
             continue
         conn.settimeout(a.timeout)
+        conn.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        for _opt, _val in (("TCP_KEEPIDLE", 10), ("TCP_KEEPINTVL", 5),
+                           ("TCP_KEEPCNT", 3)):
+            if hasattr(socket, _opt):
+                conn.setsockopt(socket.IPPROTO_TCP, getattr(socket, _opt), _val)
         print("[+] connection from %s:%d" % addr, file=sys.stderr)
+        deadline = time.monotonic() + a.timeout   # absolute handshake budget
         try:
-            recv_exact(conn, 29)              # fake TLS record header
-            sess = handshake(conn, secret)
+            recv_exact(conn, 29, deadline)    # fake TLS record header
+            sess = handshake(conn, secret, deadline)
         except (EOFError, OSError, socket.timeout) as e:
             print("[!] handshake failed: %s" % e, file=sys.stderr)
             conn.close()

@@ -4,7 +4,7 @@ Sends a 56-byte ICMP echo that is indistinguishable from a standard Linux ping.
 Trigger marker: ICMP ID == NCH_ICMP_ID (sha256(TRIGGER_SECRET+"id")[:2] uint16).
 Payload: [8B timestamp][12B nonce][12B ct][24B random pad]
   ct = chacha20("SINGTRIG" + ts_low32, TRIGGER_SECRET, nonce).
-No plaintext signature, no fixed seq range — IDS-safe. Timestamp window ±30s (anti-replay).
+No plaintext signature, no fixed seq range — IDS-safe. Timestamp window: one-sided, ts <= now && now-ts <= 30 (anti-replay).
 
 Secret and ID come from config.mk TRIGGER_SECRET (must match module build).
 """

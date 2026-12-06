@@ -1,5 +1,5 @@
 #!/bin/bash
-# 17-check E2E battery for Singularity LKM
+# 23-assertion E2E battery (C1-C19) for Singularity LKM
 # Run on target VM as lab user with sudo.
 # Build: C2_PORT=8443, HIDDEN_PORT=19999 (decoupled for listener bind)
 set -u
@@ -46,8 +46,9 @@ echo "=== C2: insmod ==="
 # loader (observed: VM freeze). Only exercise insmod when the module is not
 # already armed.
 # io_uring_setup only exists on >=5.1; below that ENOSYS says nothing about
-# our module. Add a version-agnostic signal: the netlink_dump kretprobe is
-# visible in the kernel's kprobe list only while the module is loaded.
+# our module. The module now filters its kprobes out of debugfs/list, so there
+# is no version-agnostic armed signal below 5.1: don't risk a duplicate
+# finit_module there (boot a clean initrd for a fresh-insmod cell instead).
 _armed_io=0
 _kver12=$(uname -r | cut -d. -f1-2)
 if [ "$(printf '%s\n5.1\n' "$_kver12" | sort -V | head -1)" = "5.1" ]; then
@@ -60,7 +61,7 @@ print(1 if ctypes.get_errno() == 38 else 0)
 PY
 )
 fi
-_armed_kp=$(sudo -n grep -q 'netlink_dump+0x0' /sys/kernel/debug/kprobes/list 2>/dev/null && echo 1 || echo 0)
+_armed_kp=0
 armed=$(( _armed_io || _armed_kp ))
 if [ "$armed" = "1" ]; then
     ok "insmod skipped (module already armed from initrd)"

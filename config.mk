@@ -24,9 +24,8 @@ TRIGGER_SECRET_LEN ?= 32
 # Must not contain "singularity" or other identifying strings
 MODULE_NAME ?= net_core_helper
 
-# Loader path on target (where the revshell loader binary is staged)
-# This path is baked into the .ko — the module execs this path on ICMP trigger
-# Must be writable by root, not in /tmp (cleared on reboot)
+# The revshell loader is embedded in the module (loader_blob.h): at trigger
+# time it is written to a root-only tmpfs memfd and exec'd, never staged on disk.
 
 # Stager path on target (the persistence stager binary)
 # Deployed as a wrapper script with a system-plausible name; the cron

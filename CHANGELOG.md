@@ -11,7 +11,7 @@
 - initrd: header-walked trailer split, raw-cpio and hybrid (raw+zstd)
   inject/strip, sha256-keyed baseline refresh, post-update hook honours
   run-parts' initramfs argument.
-- C2 relay: 8-byte keyed tag per frame and NCH1/NCH2 key confirmation
+- C2 relay: 16-byte HMAC-SHA256 tag per frame and NCH1/NCH2 key confirmation
   (wrong secret aborts before a PTY exists), loader socket timeouts,
   server accepts sequential sessions, trigger cooldown in the module.
 - battery: C2 arming probe (`io_uring` >=5.1 + kprobe list), C13 control

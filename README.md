@@ -230,7 +230,7 @@ confirmation frames before any command is decrypted. Use the script above.
 sudo -E python3 scripts/trigger.py <target_ip>   # TRIGGER_SECRET must be exported
 ```
 
-**3. Receive root shell** (automatically hidden with all child processes, SELinux enforcing mode bypassed if active). The session is ChaCha20-framed with an 8-byte keyed tag per frame and a key-confirmation handshake, so a wrong `TRIGGER_SECRET` aborts before any plaintext reaches the PTY.
+**3. Receive root shell** (automatically hidden with all child processes, SELinux enforcing mode bypassed if active). The session is ChaCha20-framed with a 16-byte HMAC-SHA256 tag per frame and a key-confirmation handshake, so a wrong `TRIGGER_SECRET` aborts before any plaintext reaches the PTY.
 
 <p align="center">
 <img src="https://i.imgur.com/4bmbmwY.png">

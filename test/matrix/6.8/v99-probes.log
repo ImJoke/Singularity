@@ -1,0 +1,9 @@
+# v9.9 OR raw+canonical acceptance probes — VM 102 only, armed module
+# tree: v9.9 (143724ad), kernel 6.8.0-147-generic
+
+# /tmp/.cache_sym -> /tmp/visible_target (pattern name, visible target):
+hidden /tmp/.cache_sym errno 2   # raw name rule preserved
+# /var/lib//.cache_hash (double slash):
+hidden /var/lib//.cache_hash errno 2   # canonical
+# /tmp/neutral_sym -> /var/lib/.cache_hash (neutral name, hidden target):
+hidden /tmp/neutral_sym errno 2   # canonical

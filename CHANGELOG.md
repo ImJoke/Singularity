@@ -1,3 +1,69 @@
+## v9.14 — round-3 critic fixes (2026-12-06)
+
+### Kernel
+- ICMP loader staging: keep the exec-capable /dev/shm path (a /run staging
+  dir is noexec on Ubuntu) but create with `O_EXCL|O_NOFOLLOW`, mode 0700,
+  and require a root-owned regular file (fstat) before the UMH exec; stale
+  entries are unlinked and retried. A pre-created FIFO/dir/symlink can no
+  longer leak the loader, corrupt root files, or wedge the channel.
+- 32-bit: ia32 `getdents`/`getdents64` now pass the buffer register (cx, not
+  bx), parse the compat dirent layout (32-bit fields, d_name at offset 10),
+  and validate `d_reclen`/name bounds (no overread, no zero-reclen spin).
+- ia32 `stat64`/`lstat64`/`fstatat64` hooks registered; ia32 `getpriority`
+  reads its own ABI registers; `unlinkat`/ia32 `renameat2` honour the hidden
+  process-tree exemption like the other rename/unlink hooks.
+- The unlock worker reloads the `.cache_hash` baseline once per second, so
+  initrd camouflage follows an in-place `update-initramfs` without a reboot.
+
+### C2 server
+- One thread per connection with a 3 s absolute pre-auth budget: an
+  unauthenticated peer can no longer occupy the listener for the whole
+  handshake timeout. Partial writes are completed in a loop.
+
+### Persistence
+- `uninstall.sh`: the secondary-initrd strip loop no longer aborts on
+  `strip`'s rc=4 under `set -e`; a valid unlock token is removed on every
+  abort path (`trap`).
+- `strip_initrd.sh`: free-space guard, fsync, and a post-write self-check
+  that restores the original image if the repack does not parse or still
+  contains payload members.
+- `install.sh`: in-place rewrite verified by a read-based size (`wc -c`), not
+  the spoofed stat; the baseline is not re-recorded over an already-injected
+  image; the update hook is mode 0700.
+
+### Build / tests
+- `release-precheck` now requires `TRIGGER_SECRET` exactly 32 bytes without
+  shell-hostile characters, `TRIGGER_SECRET_LEN=32`, a non-identifying
+  `MODULE_NAME`, and a numeric `C2_PORT`.
+- Static selection follows `TARGET_KVER` (not the build host); the stager is
+  static for <6.x targets.
+- `setup.sh` gates before cleaning and installs via `release-kver` (stripped,
+  scrubbed); `config.mk` is untracked (example tracked); `STAGER_PATH`/
+  `BLOB_PATH` dead knobs removed; `e2e_test.sh` skips the relay check for a
+  remote C2; `clean` removes the generated loader header; `release-artifacts`
+  depends on `release-strip`; the legacy shred/install scripts were removed.
+- Battery: C17's relock check re-creates the probe (cannot pass vacuously);
+  C21 is version-gated; C2's armed probe is version-agnostic (hidden probe,
+  never a duplicate load); C9 accepts only the 128+59 outcome; C19's window
+  control verifies every staged artifact and an unparsable initrd fails;
+  C15 checks the decompressor rc and fails on a missing digest (fresh-insmod
+  cells report n/a); `CHECK_COUNT` is emitted.
+
+### Evidence
+- New logs with full host-side digests: `battery-v9.14-armed-28of28.log`,
+  `battery-v9.14-uninstall-39of39.log`, `battery-v9.14-fresh-insmod-36of36.log`
+  (C2 insmod), `update-resilience-v9.14.log` (window update, member scan, no
+  `.new`), `c2-negative-v9.14.log` (correct/wrong secret).
+- `scripts/evidence_header.py` generates the provenance block; the v9.13 logs
+  were removed — their header digests had been truncated/incorrect.
+
+### Docs
+- README drops the removed `kill -59`/`become_root` feature and its command,
+  marks cells without a v9 log unverified, documents the persistence step and
+  the required non-default config; OPERATOR documents the unlock-window update
+  flow, the secret-gated uninstall, seven artifact classes, the 39-check
+  battery, and the corrected port/key facts.
+
 ## v9.13 — round-2 critic fixes (2026-12-06)
 
 ### Kernel

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Emit the provenance header for a committed evidence log.
+
+Everything is computed host-side with hashlib (never through the guest's
+sha256sum, which the armed module camouflages): full 64-hex digests of the
+tested artifacts, the battery script, the git commit and the time.
+
+Usage:
+  scripts/evidence_header.py --what "battery 39/39, 6.8 cell" \
+      --file net_core_helper.ko dist/blob.bin dist/stager /tmp/vNN.inj \
+      > test/matrix/6.8/<log>.header
+
+The log is then `cat <log>.header <battery-output>`; keep the body verbatim.
+"""
+import argparse
+import datetime
+import hashlib
+import subprocess
+import sys
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError as exc:
+        return "MISSING (%s)" % exc
+    return h.hexdigest()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--what", required=True)
+    ap.add_argument("--file", nargs="*", default=[])
+    ap.add_argument("--repo", default=".")
+    a = ap.parse_args()
+
+    try:
+        head = subprocess.run(
+            ["git", "-C", a.repo, "rev-parse", "--short=12", "HEAD"],
+            capture_output=True, text=True, check=True).stdout.strip()
+        tag = subprocess.run(
+            ["git", "-C", a.repo, "describe", "--tags", "--exact-match", "HEAD"],
+            capture_output=True, text=True).stdout.strip()
+    except subprocess.CalledProcessError:
+        head, tag = "unknown", ""
+
+    print("# evidence: %s" % a.what)
+    print("# commit %s%s" % (head, (" (tag %s)" % tag) if tag else ""))
+    print("# generated %s" % datetime.datetime.now(datetime.timezone.utc)
+          .strftime("%Y-%m-%dT%H:%M:%SZ"))
+    for path in a.file:
+        print("# sha256 %s  %s" % (sha256(path), path))
+    print("# digests computed host-side with hashlib; in-guest sha256sum of the")
+    print("# live initrd is camouflaged by design (C15/C20), so never trust it.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

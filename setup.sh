@@ -185,19 +185,27 @@ export MODULE_NAME
 
 section "BUILD"
 
-info "Cleaning previous build..."
-make clean &>/dev/null || true
+if [ ! -f config.mk ]; then
+    info "No config.mk — creating one from config.mk.example (edit it and re-run)"
+    cp config.mk.example config.mk 2>/dev/null || true
+fi
 
+# Gate first: a refused build must not destroy the previous artifact.
 info "Checking release defaults..."
 if ! make release-precheck >/tmp/nch_precheck.log 2>&1; then
     cat /tmp/nch_precheck.log >&2
     die "Refusing to build with the public dev defaults (set config.mk secrets or RELEASE_ALLOW_DEFAULT=1)"
 fi
 
+info "Cleaning previous build..."
+make clean &>/dev/null || true
+
+# `release-kver` builds, strips local symbols, scrubs build paths and removes
+# .comment — the same hardening as `make release`, for this kernel.
 info "Compiling..."
-if ! make -j$(nproc) &>/dev/null; then
+if ! make release-kver TARGET_KVER="$(uname -r)" -j$(nproc) &>/dev/null; then
     echo ""
-    make -j$(nproc) 2>&1 | tail -10
+    make release-kver TARGET_KVER="$(uname -r)" -j$(nproc) 2>&1 | tail -10
     die "Compilation failed"
 fi
 ok "Build successful"

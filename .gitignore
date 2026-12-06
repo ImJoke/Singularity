@@ -22,3 +22,4 @@ __pycache__/
 server/.at_rest_key
 server/cache/
 server/ops.log
+config.mk

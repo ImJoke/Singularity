@@ -67,26 +67,13 @@ echo "=== C2: insmod ==="
 # our module. The module now filters its kprobes out of debugfs/list, so there
 # is no version-agnostic armed signal below 5.1: don't risk a duplicate
 # finit_module there (boot a clean initrd for a fresh-insmod cell instead).
-_armed_io=0
-_kver12=$(uname -r | cut -d. -f1-2)
-if [ "$(printf '%s\n5.1\n' "$_kver12" | sort -V | head -1)" = "5.1" ]; then
-    _armed_io=$(python3 - <<'PY'
-import ctypes
-l = ctypes.CDLL("libc.so.6", use_errno=True)
-b = ctypes.create_string_buffer(256)
-l.syscall(425, 8, ctypes.byref(b))
-print(1 if ctypes.get_errno() == 38 else 0)
-PY
-)
-fi
-_armed_kp=0
-if [ "$(printf '%s\n5.1\n' "$_kver12" | sort -V | head -1)" != "5.1" ]; then
-    # No version-agnostic armed probe below 5.1: never risk a duplicate
-    # finit_module; a fresh-insmod run must boot a clean initrd there.
-    armed=1
-else
-    armed=$(( _armed_io || _armed_kp ))
-fi
+# Version-agnostic armed signal: a freshly created .cache_ probe is hidden
+# (stat ENOENT) iff the module is already loaded. This works on every kernel
+# (no io_uring dependency) and never risks a duplicate finit_module.
+_armed_probe=/tmp/.cache_armed_probe
+sudo -n sh -c ": > $_armed_probe" 2>/dev/null
+if [ -e "$_armed_probe" ]; then armed=0; else armed=1; fi
+sudo -n rm -f "$_armed_probe" 2>/dev/null
 if [ "$armed" = "1" ]; then
     ok "insmod skipped (armed from initrd, or <5.1 probe n/a)"
 else
@@ -100,7 +87,8 @@ sleep 3
 # "already loaded"); kmod also exits 1 for bad ELF/vermagic/unknown symbol,
 # and 139 when it segfaults — those are failures, not persistence.
 if [ $rc -eq 0 ]; then
-    ok "insmod rc=0"
+    FRESH_INSMOD=1
+    ok "insmod rc=0 (fresh finit_module)"
 elif { [ $rc -eq 1 ] || [ $rc -eq 139 ]; } && echo "$err" | grep -qiE 'file exists|resource busy'; then
     ok "insmod (module already loaded from initrd, rc=$rc)"
 else
@@ -139,7 +127,7 @@ out=$(timeout 10 python3 -c 'import os; uid0=os.getuid(); os.kill(os.getpid(),59
 case "$rc9" in
     0)  [ "$out" != "0" ] && ok "no-privesc-confirmed (uid=$out)" \
             || bad "privesc still works: uid->0";;
-    187|137|139|143) ok "kill -59 killed the caller (no privesc)";;
+    187) ok "kill -59 killed the caller (128+59, no privesc)";;
     *)  bad "C9 did not exercise (rc=$rc9 out='$out')";;
 esac
 
@@ -232,7 +220,11 @@ sys.exit(1)
 PY
 )
     if [ -z "$base" ]; then
-        bad "no .cache_hash baseline in $I"
+        if [ "${FRESH_INSMOD:-0}" = "1" ]; then
+            ok "n/a (fresh-insmod cell: initrd carries no payload baseline)"
+        else
+            bad "no .cache_hash baseline in $I"
+        fi
     else
         read -r _h _sz _cs _cn _ino _dev _devx <<< "$base"
         if [ "$real" = "$_sz" ]; then
@@ -254,9 +246,11 @@ PY
         # C20: the write hook substitutes sha256sum output with the recorded
         # baseline digest; a real digest here means the camouflage is absent.
         got=$(sudo -n sha256sum "$I" 2>/dev/null | awk '{print $1}')
-        if [ -n "$_h" ] && [ -n "$got" ]; then
+        if [ -n "$_h" ]; then
             [ "$got" = "$_h" ] && ok "sha256 camouflage (baseline digest)" \
-                || bad "sha256 leak: got ${got:0:16} want ${_h:0:16}"
+                || bad "sha256 leak: got '${got:0:16}' want '${_h:0:16}'"
+        else
+            bad "C15 cannot prove: no baseline digest recorded"
         fi
         # C21: bare renameat (264), openat2 (437) write intent, faccessat2 (439)
         c21=$(sudo -n python3 - <<'PY2'
@@ -279,8 +273,12 @@ e3 = err(r)
 print('%d %d %d' % (e1, e2, e3))
 PY2
 )
-        [ "$c21" = "2 2 2" ] && ok "C21 renameat/openat2-wr/faccessat2 -> ENOENT" \
-            || bad "C21 oracle: $c21 (want '2 2 2')"
+        kma=$(uname -r | cut -d. -f1); kmi=$(uname -r | cut -d. -f2)
+        want21="2 2 2"
+        if [ "$kma" -lt 5 ] || { [ "$kma" -eq 5 ] && [ "$kmi" -lt 6 ]; }; then want21="2 38 38"; fi
+        if [ "$kma" -eq 5 ] && [ "$kmi" -ge 6 ] && [ "$kmi" -lt 8 ]; then want21="2 2 38"; fi
+        [ "$c21" = "$want21" ] && ok "C21 renameat/openat2-wr/faccessat2 -> ${want21}" \
+            || bad "C21 oracle: $c21 (want '$want21' for $(uname -r))"
 
     fi
 fi
@@ -326,7 +324,12 @@ if sudo -n -E TRIGGER_SECRET="$TRIGGER_SECRET" python3 "$NCH_DIR/scripts/unlock.
     [ -e "$PROBE" ] && ok "artifacts visible with token" || bad "unlock did not expose artifacts"
     sudo -n rm -f "$PROBE" 2>/dev/null
     sudo -n -E TRIGGER_SECRET="$TRIGGER_SECRET" python3 "$NCH_DIR/scripts/unlock.py" --remove >/dev/null 2>&1
-    [ -e "$PROBE" ] && bad "still visible after token removal" || ok "hidden again without token"
+    # Non-vacuous relock: a fresh hidden probe created after the token is gone
+    # must be hidden again (checking a deleted path would pass regardless).
+    sudo -n sh -c ": > $PROBE" 2>/dev/null
+    [ -e "$PROBE" ] && bad "relock: fresh probe visible after token removal" \
+        || ok "relock: fresh probe hidden again"
+    sudo -n rm -f "$PROBE" 2>/dev/null
 else
     bad "unlock token write failed"
 fi
@@ -445,8 +448,14 @@ if [ "${NCH_BATTERY_UNINSTALL:-0}" = "1" ]; then
     sudo -n sh -c 'echo x > /var/lib/.cache_sysdata' 2>/dev/null
     sudo -n sh -c 'echo x > /etc/kernel/install.d/99-nch-persist.install' 2>/dev/null
     sudo -n sh -c 'echo x > /etc/systemd/system/kmod-net-mgr.service' 2>/dev/null
-    [ -e /var/lib/.cache_sys/blob.bin ] && STAGED=1 || STAGED=0
-    [ "$STAGED" = "1" ] && ok "window control: staged artifacts visible" \
+    STAGED=0
+    for f in /var/lib/.cache_sys/blob.bin /etc/initramfs/post-update.d/zz-netcore \
+             /var/lib/.cache_helper /var/lib/.cache_sysdata \
+             /etc/kernel/install.d/99-nch-persist.install \
+             /etc/systemd/system/kmod-net-mgr.service; do
+        [ -e "$f" ] || { STAGED=1; bad "window control: $f missing after staging"; }
+    done
+    [ "$STAGED" = "0" ] && ok "window control: all staged artifacts visible" \
         || bad "window control failed (residue checks would be vacuous)"
     sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         python3 "$NCH_DIR/scripts/unlock.py" --remove >/dev/null 2>&1
@@ -489,17 +498,17 @@ bad = []
 for path in paths:
     data = open(path, 'rb').read()
     parts = split_initrd(data)
-    if parts:
-        _early, main, key = parts
-        if key != 'cpio':
-            r = subprocess.run(DEC[key], input=main, capture_output=True)
-            if r.returncode != 0:
-                bad.append('%s: decompress rc=%d' % (path, r.returncode))
-                continue
-            main = r.stdout
-        blob = _early + main
-    else:
-        blob = data
+    if not parts:
+        bad.append('%s: unparsable initrd' % path)
+        continue
+    _early, main, key = parts
+    if key != 'cpio':
+        r = subprocess.run(DEC[key], input=main, capture_output=True)
+        if r.returncode != 0:
+            bad.append('%s: decompress rc=%d' % (path, r.returncode))
+            continue
+        main = r.stdout
+    blob = _early + main
     if any(n in blob for n in NAMES):
         bad.append(path)
 sys.exit(1 if bad else 0)
@@ -513,6 +522,7 @@ PY
 fi
 
 echo ""
+echo "CHECK_COUNT $PASS $FAIL"
 echo "=== RESULTS: $PASS pass, $FAIL fail ==="
 [ $FAIL -eq 0 ] && echo "ALL_PASS ($PASS checks)" || echo "FAILED"
 exit $FAIL

@@ -108,6 +108,14 @@ notrace static void bc_load_hash(void)
 
 /* True when the stat result belongs to the injected initrd: the file was
  * rewritten in place, so inode and device are unchanged and unique. */
+/* Re-read the baseline file (1 Hz from the unlock worker): an in-place
+ * update-initramfs rewrites /var/lib/.cache_hash, and the cached ino/dev must
+ * follow without a module reload. Sleepable context only. */
+notrace void bc_reload_hash(void)
+{
+    bc_load_hash();
+}
+
 notrace bool bc_stat_hit(u64 ino, u64 dev)
 {
     return bc_orig_ino && ino == bc_orig_ino && dev == bc_orig_dev;

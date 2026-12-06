@@ -70,10 +70,42 @@ try:
     new = early + enc_out
     if len(new) < 1000000:
         sys.exit(3)
+    # Space guard: an in-place truncate+rewrite frees the old blocks first,
+    # but a recompressed image can grow (gzip -1) — refuse rather than risk a
+    # partial overwrite of the live initrd.
+    st = os.statvfs(os.path.dirname(initrd) or '.')
+    free = st.f_bavail * st.f_frsize
+    cur = os.path.getsize(initrd)
+    if len(new) > cur and free < (len(new) - cur) + 8 * 1024 * 1024:
+        sys.exit(3)
     # in-place: truncate and rewrite the same inode
     with open(initrd, 'r+b') as f:
         f.write(new)
         f.truncate()
+        f.flush()
+        os.fsync(f.fileno())
+    # Self-check the written image: it must parse, decompress and contain no
+    # payload member. On any doubt restore the original bytes (still in RAM).
+    ok = False
+    try:
+        d2 = open(initrd, 'rb').read()
+        p2 = split_initrd(d2)
+        if p2:
+            e2, m2, c2 = p2
+            if c2 != 'cpio':
+                r2 = subprocess.run(DEC[c2], input=m2, capture_output=True)
+                m2 = r2.stdout if r2.returncode == 0 else b''
+            blob2 = e2 + m2
+            ok = bool(m2) and b'.cache_sysdata' not in blob2 and b'.cache_helper' not in blob2
+    except OSError:
+        ok = False
+    if not ok:
+        with open(initrd, 'r+b') as f:
+            f.write(data)
+            f.truncate()
+            f.flush()
+            os.fsync(f.fileno())
+        sys.exit(3)
     sys.exit(0)
 finally:
     shutil.rmtree(work, ignore_errors=True)

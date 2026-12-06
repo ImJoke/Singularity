@@ -1,0 +1,76 @@
+# evidence: battery 28/28 armed, 6.8.0-147, VM 102
+# commit 4dfdccf62b62 (tag v9.13)
+# generated 2026-12-06T13:12:03Z
+# sha256 ce9cf8541e70fd1a93492f031ece81dce1e1f372aa8150925f34951af135a06c  net_core_helper.ko
+# sha256 b5c4f78b2c346b0d1e643089c31c43fa87b089dca81b63a79f9172ee4a856d9a  dist/blob.bin
+# sha256 32d49ea227adf6191c5bee4519e829602a6575c12f5bb40d14957a135ddb63bd  dist/stager
+# sha256 4ff4743947f5b75c7cc9db909aba072a9a5331fea5a47cab6ee6768c6a27873b  /tmp/v23.inj
+# sha256 f17b55e1127244c03eaf7fcbfe1801545441a6516928a42e3015295e0361853f  /tmp/inj_clean
+# digests computed host-side with hashlib; in-guest sha256sum of the
+# live initrd is camouflaged by design (C15/C20), so never trust it.
+# same boot image as the armed 28/28 log
+#   sha256 389ce32425f91842694c4c08af2e58fcc8c975c7c53983c7716e95202990c2ea
+# command: sudo -E TRIGGER_SECRET=<dev> NCH_BATTERY_UNINSTALL=1 bash test/matrix/battery.sh
+
+PASS: no stale unlock token
+=== C1: decode ===
+PASS: artifacts exist (module loaded from initrd)
+=== C2: insmod ===
+PASS: insmod skipped (armed from initrd, or <5.1 probe n/a)
+=== C3: /proc/modules ===
+PASS: hidden from /proc/modules
+=== C4: /sys/module ===
+PASS: hidden from sysfs
+=== C5: kallsyms ===
+PASS: no symbols in kallsyms
+=== C6: readdir hide ===
+PASS: hidden file absent from readdir, control visible
+=== C7: stat hide ===
+PASS: stat ENOENT on hidden
+PASS: control file stat OK
+=== C9: kill -59 no-privesc (SpawnRoot removed v8.8) ===
+PASS: kill -59 killed the caller (128+59, no privesc)
+=== C10: oops (fixed grep: Oops:|kernel BUG at) ===
+PASS: 0 oops (723 log lines)
+=== C11: taint ===
+PASS: taint=0
+=== C12: tracing readable ===
+PASS: trace readable (12 lines)
+=== C8: ICMP→PTY root shell (encrypted relay) ===
+PASS: SHELL_ROOT_OK (encrypted relay)
+=== C15: initrd stat camouflage (ino/size/ctime + fstat) ===
+PASS: stat camouflaged: ino/size/ctime(ns)/dev match baseline
+PASS: fstat path agrees (ino+size)
+PASS: sha256 camouflage (baseline digest)
+PASS: C21 renameat/openat2-wr/faccessat2 -> 2 2 2
+=== C16: io_uring disabled while armed ===
+PASS: io_uring_setup -> ENOSYS
+PASS: unarmed control: io_uring available with token
+=== C17: unlock token exposes artifacts ===
+PASS: probe hidden while armed
+PASS: artifacts visible with token
+PASS: relock: fresh probe hidden again
+=== C13: hidden C2 port filtered from /proc/net/tcp and ss ===
+PASS: 8443 hidden, control 9999 visible in both views
+=== C14: ftrace liveness + tracefs plausibility (v8.6) ===
+PASS: tracer-enable no-kill
+PASS: AFF plausible (79333)
+PASS: tracing_on roundtrip
+=== C18: taint after late phases ===
+PASS: untainted after C8/C13/C15/C16/C17
+=== C19: uninstall idempotency (opt-in) ===
+PASS: window control: all staged artifacts visible
+PASS: uninstall refuses without a token
+PASS: uninstall rc=0 on both runs
+PASS: baseline removed
+PASS: update hook removed
+PASS: payload dir removed
+PASS: .cache_helper removed
+PASS: .cache_sysdata removed
+PASS: kernel-install hook removed
+PASS: systemd unit absent
+PASS: initrd free of payload members
+
+CHECK_COUNT 39 0
+=== RESULTS: 39 pass, 0 fail ===
+ALL_PASS (39 checks)

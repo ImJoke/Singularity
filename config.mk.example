@@ -31,11 +31,9 @@ MODULE_NAME ?= net_core_helper
 # Stager path on target (the persistence stager binary)
 # Deployed as a wrapper script with a system-plausible name; the cron
 # line references the wrapper, so `crontab -l` shows no hidden-file paths.
-STAGER_PATH ?= /var/lib/.config_helper
 CRON_WRAPPER ?= /usr/local/sbin/system-cache-update
 
 # Blob path on target (the encrypted .ko blob)
-BLOB_PATH ?= /var/lib/.system_cache_data
 
 # Cron tag (appears as comment in root crontab)
 CRON_TAG ?= # SYS_CACHE_INIT

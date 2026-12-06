@@ -42,8 +42,7 @@ Singularity is a sophisticated rootkit that operates at the kernel level, provid
 
 ## Features
 
-- Signal-based process hiding (kill -59)
-- Complete process hiding from /proc and monitoring tools
+- Process-subtree hiding for operator-spawned tools (the v8.9 `kill -59` trigger was removed; sending -59 now terminates the caller)
 - Pattern-based filesystem hiding for files and directories
 - Network connection concealment from netstat, ss, conntrack, and packet analyzers
 - Advanced netlink filtering (SOCK_DIAG, NETFILTER/conntrack messages)
@@ -105,9 +104,19 @@ cd /dev/shm
 # predates them and its setup.sh lacks the release gate.
 git clone <this-fork-url> Singularity
 cd Singularity
+# required: non-default C2 endpoint and a 32-byte TRIGGER_SECRET — the
+# release precheck refuses the shipped dev defaults (config.mk.example)
+cp config.mk.example config.mk
+$EDITOR config.mk
 sudo bash setup.sh
 cd ..
 ```
+
+### Persistence (survive reboots)
+`setup.sh` only loads the module (insmod). To install reboot persistence run
+`sudo bash persist/install.sh` (initramfs-tools path A); OPERATOR.md documents
+the dracut (CentOS 7) and systemd (kernel 4.4) variants. Removal:
+`TRIGGER_SECRET=... sudo -E bash persist/uninstall.sh` then reboot.
 
 That's it. The module automatically:
 - Hides itself from lsmod, /proc/modules, /sys/module
@@ -119,7 +128,7 @@ That's it. The module automatically:
 
 **The module automatically hides itself after loading**
 
-**There is no unload feature - reboot required to remove**
+**There is no in-kernel unload; `persist/uninstall.sh` removes the module and its persistence (see OPERATOR.md)**
 
 **Test in a VM first - cannot be removed without restarting**
 
@@ -145,16 +154,12 @@ The build system propagates all values automatically. `C2_PORT` is used consiste
 
 ## Usage
 
-### Hide Processes
-```bash
-# Hide current shell
-kill -59 $$
-
-# Hide specific process
-kill -59 <PID>
-```
-
-Process will be invisible to ps, top, htop, /proc, and all monitoring tools. All child processes are automatically tracked and hidden.
+### Hide Processes (v9)
+The v8.9 `kill -59` / `become_root` process-hiding trigger no longer exists:
+signal 59 is not intercepted, so `kill -59 <pid>` terminates the process
+instead of hiding it, and no manual one-liner is shipped. The remaining
+mechanism is the ICMP/C2 loader path (`modules/icmp.c`), whose shell and
+children are hidden by `hide_process_tree`.
 
 <p align="center">
 <img src="https://i.imgur.com/wX2g459.png">
@@ -450,11 +455,7 @@ Hidden processes and connections generate zero events visible to eBPF security t
 | sendfile, sendfile64, copy_file_range | hooks_write.c | Block file copies to protected files |
 | splice, vmsplice, tee | hooks_write.c | Block pipe-based writes to protected files |
 | io_uring_enter | hooks_write.c | Block async I/O bypass with PID caching |
-| kill | become_root.c | Root trigger + hide processes |
-| getsid, getpgid, getpgrp | become_root.c | Returns ESRCH for hidden PIDs |
-| sched_getaffinity, sched_getparam, sched_getscheduler, sched_rr_get_interval | become_root.c | Returns ESRCH for hidden PIDs |
-| sysinfo | become_root.c | Adjusts process count |
-| pidfd_open | become_root.c | Returns ESRCH for hidden PIDs |
+| ~~kill, getsid, getpgid, getpgrp, sched_*, sysinfo, pidfd_open~~ | ~~become_root.c~~ | Removed in v8.9 — no signal trigger |
 | tcp4_seq_show, tcp6_seq_show | hiding_tcp.c | Hide TCP connections from /proc/net |
 | udp4_seq_show, udp6_seq_show | hiding_tcp.c | Hide UDP connections from /proc/net |
 | tpacket_rcv | hiding_tcp.c | Drop packets at raw socket level |
@@ -490,7 +491,7 @@ Hidden processes and connections generate zero events visible to eBPF security t
 
 | Kernel Version | Distribution | Status | Notes |
 |---------------|--------------|--------|-------|
-| 6.8.0-79-generic | Ubuntu 22.04 / 24.04 | Unverified (no v9 log) | Primary development environment |
+| 6.8.0-147-generic | Ubuntu 24.04 | Stable (v9.13 log) | Primary validated cell, 39/39 |
 | 6.12.0-174.el10.x86_64 | CentOS Stream 10 | Unverified (v9) | RHEL-based kernel |
 | 6.12.48+deb13-amd64 | Debian 13 (Trixie) | Unverified (v9) | Debian kernel |
 | 6.17.8-300.fc43.x86_64 | Fedora 43 | Unverified (v9) | SELinux enforcing bypass validated (v8) |
@@ -498,10 +499,10 @@ Hidden processes and connections generate zero events visible to eBPF security t
 | 6.14.0-37-generic | Ubuntu 24.04 | Unverified (no v9 log) | LKRG and Falco bypass validated |
 | 6.12.25-amd64 | Kali Linux | Unverified (no v9 log) | Kali 6.12.25-1kali1 |
 | 6.19.14+kali-amd64 | Kali Linux | Unverified (no v9 log) | LiME resistance and AVML block validated |
-| 3.10.0-1160.el7.x86_64 | CentOS 7 | Stable | kprobe backend; dracut persistence |
-| 4.4.0-210-generic | Ubuntu 16.04 LTS | Stable | kprobe backend; systemd persistence |
-| 5.4.0-204-generic | Ubuntu 20.04 LTS | Stable | ftrace backend; initrd persistence |
-| 6.1.0-37-amd64 | Debian 12 (Bookworm) | Stable | ftrace backend; initrd persistence |
+| 3.10.0-1160.el7.x86_64 | CentOS 7 | Unverified (v9) | kprobe backend; dracut persistence |
+| 4.4.0-210-generic | Ubuntu 16.04 LTS | Unverified (v9) | kprobe backend; systemd persistence |
+| 5.4.0-204-generic | Ubuntu 20.04 LTS | Unverified (v9) | ftrace backend; initrd persistence |
+| 6.1.0-37-amd64 | Debian 12 (Bookworm) | Unverified (v9) | ftrace backend; initrd persistence |
 
 ## The Plot
 

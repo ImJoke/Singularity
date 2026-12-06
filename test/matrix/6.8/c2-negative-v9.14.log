@@ -1,0 +1,15 @@
+# evidence: battery 28/28 armed, 6.8.0-147, VM 102
+# commit 4dfdccf62b62 (tag v9.13)
+# generated 2026-12-06T13:12:03Z
+# sha256 ce9cf8541e70fd1a93492f031ece81dce1e1f372aa8150925f34951af135a06c  net_core_helper.ko
+# sha256 b5c4f78b2c346b0d1e643089c31c43fa87b089dca81b63a79f9172ee4a856d9a  dist/blob.bin
+# sha256 32d49ea227adf6191c5bee4519e829602a6575c12f5bb40d14957a135ddb63bd  dist/stager
+# sha256 4ff4743947f5b75c7cc9db909aba072a9a5331fea5a47cab6ee6768c6a27873b  /tmp/v23.inj
+# sha256 f17b55e1127244c03eaf7fcbfe1801545441a6516928a42e3015295e0361853f  /tmp/inj_clean
+# digests computed host-side with hashlib; in-guest sha256sum of the
+# live initrd is camouflaged by design (C15/C20), so never trust it.
+# command: sudo -E TRIGGER_SECRET=<dev> NCH_DIR=/tmp/sing bash test/c2_negative_vm.sh
+
+PASS: correct secret -> root shell executed id -u (0)
+PASS: wrong secret -> handshake rejected, no command executed
+ALL_PASS

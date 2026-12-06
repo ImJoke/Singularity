@@ -154,7 +154,8 @@ def relay(conn, sess, a):
             r, _, _ = select.select([conn, sys.stdin.fileno()], [], [])
             if conn in r:
                 data = sess.recv()
-                os.write(1, data)
+                while data:
+                    data = data[os.write(1, data):]
             if sys.stdin.fileno() in r:
                 data = os.read(0, 4096)
                 if not data:
@@ -186,41 +187,60 @@ def main():
     srv = socket.socket()
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind((a.bind, a.listen))
-    srv.listen(4)
-    # Interactive mode accepts sessions one after another (a re-trigger after
-    # the shell exits gets a fresh connection); auto-cmd mode serves one.
-    srv.settimeout(a.timeout if a.auto_cmd else 0.5)
-    while True:
-        try:
-            conn, addr = srv.accept()
-        except socket.timeout:
-            if a.auto_cmd:
-                srv.close()
-                return 0
-            continue
-        conn.settimeout(a.timeout)
+    srv.listen(16)
+
+    # One thread per connection with a short absolute pre-auth budget: an
+    # unauthenticated peer can no longer occupy the listener for the whole
+    # handshake timeout (pre-auth DoS).
+    import threading
+    session_lock = threading.Lock()
+    done = threading.Event()
+    preauth = min(a.timeout, 3.0)
+
+    def handle(conn, addr):
+        conn.settimeout(preauth)
         conn.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         for _opt, _val in (("TCP_KEEPIDLE", 10), ("TCP_KEEPINTVL", 5),
                            ("TCP_KEEPCNT", 3)):
             if hasattr(socket, _opt):
                 conn.setsockopt(socket.IPPROTO_TCP, getattr(socket, _opt), _val)
         print("[+] connection from %s:%d" % addr, file=sys.stderr)
-        deadline = time.monotonic() + a.timeout   # absolute handshake budget
+        deadline = time.monotonic() + preauth
         try:
             recv_exact(conn, 29, deadline)    # fake TLS record header
             sess = handshake(conn, secret, deadline)
         except (EOFError, OSError, socket.timeout) as e:
             print("[!] handshake failed: %s" % e, file=sys.stderr)
             conn.close()
-            continue
+            return
+        if not session_lock.acquire(blocking=False):
+            print("[!] session already active — rejecting duplicate",
+                  file=sys.stderr)
+            conn.close()
+            return
         print("[+] session established", file=sys.stderr)
         try:
             relay(conn, sess, a)
         finally:
+            session_lock.release()
             conn.close()
+            done.set()
+
+    srv.settimeout(0.5)
+    total = time.monotonic() + a.timeout
+    while True:
+        try:
+            conn, addr = srv.accept()
+        except socket.timeout:
+            if a.auto_cmd and (done.is_set() or time.monotonic() > total):
+                break
+            continue
+        threading.Thread(target=handle, args=(conn, addr), daemon=True).start()
         if a.auto_cmd:
-            srv.close()
-            return 0
+            if done.wait(timeout=max(0.0, total - time.monotonic())):
+                break
+    srv.close()
+    return 0
 
 
 if __name__ == "__main__":

@@ -275,10 +275,24 @@ notrace static void nch_netpkt_process(void)
     unsigned int c2_port;   /* picked once; used for env + nch_c2_dport */
 
     /* write embedded loader to tmpfs (RAM — never touches disk) */
-    f = filp_open(tmp_path, O_WRONLY | O_CREAT | O_TRUNC, 0755);
+    /* Root-owned staging dir /run (no unprivileged create): never use a
+     * world-writable tmpfs path — a local user could pre-create a FIFO, dir
+     * or symlink there (loader leak / root write via symlink / DoS). */
+    f = filp_open(tmp_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0700);
+    if (IS_ERR(f) && PTR_ERR(f) == -EEXIST) {
+        nch_unlink_file(tmp_path);   /* stale from an aborted spawn */
+        f = filp_open(tmp_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0700);
+    }
     if (IS_ERR(f))
         return;
     inode = file_inode(f); /* save before close */
+    if (!S_ISREG(inode->i_mode) || !uid_eq(inode->i_uid, GLOBAL_ROOT_UID)) {
+        f->f_mode &= ~FMODE_WRITE;
+        filp_close(f, NULL);
+        put_write_access(inode);
+        nch_unlink_file(tmp_path);
+        return;
+    }
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
     /* <4.14: kernel_write takes loff_t pos by VALUE (not pointer).
      * Passing &pos interpreted as a huge file offset caused -EINVAL. */

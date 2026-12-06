@@ -31,6 +31,8 @@ fi
 if [ -f "$UNP" ] && python3 "$UNP" --write >/dev/null 2>&1 && \
    python3 "$UNP" --verify >/dev/null 2>&1; then
     echo "[*] unlock token written"
+    # Never leave a time-valid token behind on any abort path.
+    trap 'python3 "$UNP" --remove >/dev/null 2>&1 || true' EXIT INT TERM
 else
     echo "[!] cannot write/verify the unlock token (TRIGGER_SECRET unset or invalid)."
     echo "    Run: sudo -E TRIGGER_SECRET=<32-char secret> bash $0"
@@ -81,7 +83,8 @@ for f in /boot/initrd.img-* /boot/initramfs-*.img; do
     [ -f "$f" ] || continue
     [ "$f" = "$INITRD" ] && continue
     [ -x "$STRIP" ] || { stripfail=1; break; }
-    "$STRIP" "$f" >/dev/null 2>&1; rs=$?
+    rs=0
+    "$STRIP" "$f" >/dev/null 2>&1 || rs=$?
     [ "$rs" = "0" ] || [ "$rs" = "4" ] || {
         echo "[!] strip failed for $f (rc=$rs)"; stripfail=1; }
 done

@@ -44,8 +44,9 @@ Edit `config.mk` before building:
 C2_IP = 10.0.0.1          # C2 server IP (where reverse shell connects)
 C2_PORT = 443              # C2 port (443 blends with HTTPS)
 MODULE_NAME = net_core_helper  # Module name (must NOT contain "singularity")
-STAGER_PATH = /var/lib/.config_helper  # Where stager binary is deployed
-BLOB_PATH = /var/lib/.system_cache_data  # Where encrypted blob is deployed
+# The deployed names are fixed by persist/install.sh
+# (/var/lib/.cache_helper, /var/lib/.cache_sysdata); they are hidden by the
+# .cache_ pattern and are not configurable build knobs.
 ```
 
 **Critical rules:**
@@ -124,11 +125,21 @@ The module loads on every boot **before** `switch_root`, with zero userspace
 persistence (no cron, no systemd unit, no daemon).  The repacked initrd is
 sanity-checked (zstream valid, blob present) before the original is replaced.
 
-**Do NOT run `update-initramfs` on a deployed target** — it regenerates the
-initrd from `/etc/initramfs-tools` and wipes the injected module.  A
-post-update hook (`/etc/initramfs/post-update.d/zz-netcore`) re-injects the
-blob automatically on most kernel updates, but always verify after a kernel
-upgrade.
+While armed, the live initrd is write/rename-protected: a plain root
+`update-initramfs -u` fails at the final replace (`ENOENT`, a `.new` may be
+left behind) and the boot image is not touched (fail-closed). To regenerate
+on purpose, run it inside the unlock window:
+
+```bash
+sudo -E TRIGGER_SECRET=... python3 scripts/unlock.py --write
+sudo update-initramfs -u -k "$(uname -r)"
+sudo -E TRIGGER_SECRET=... python3 scripts/unlock.py --remove
+```
+
+The post-update hook (`/etc/initramfs/post-update.d/zz-netcore`) re-injects
+the payload into the regenerated image; reboot afterwards — the running
+module keeps its boot-time baseline, so initrd stat camouflage only matches
+the new image after the reboot.
 
 ### Path B — dracut (CentOS 7, kernel 3.10)
 
@@ -221,9 +232,13 @@ Exit 0 = all pass.  For the full battery suite see **Battery Tests** below.
 ## Uninstall
 
 ```bash
-sudo bash persist/uninstall.sh
+sudo -E TRIGGER_SECRET=<32-byte secret> bash persist/uninstall.sh
 sudo reboot
 ```
+
+The uninstall verifies the unlock token derived from `TRIGGER_SECRET` before
+touching anything and fails closed without it; it strips every boot image and
+refuses to report success while any staged artifact remains.
 
 This removes the persistence hook (initrd repack / dracut module / systemd
 unit, depending on the path that was installed), stages a clean initrd, and
@@ -231,8 +246,9 @@ removes the loader.  After reboot the module is gone and the boot chain is
 clean.
 
 
-**NEVER** run `update-initramfs` or `depmod -A` on a target where the
-module is loaded — this causes boot hang on some systems.
+`update-initramfs` on a loaded target is denied by the module's write/rename
+protection (see Persistence); older builds could hang, so the supported path
+is the unlock-window sequence above, followed by a reboot.
 
 ## Stealth Properties
 
@@ -246,16 +262,16 @@ module is loaded — this causes boot hang on some systems.
 | auditd module load | Suppressed (netlink filter) |
 | ksentinel (ftrace integrity monitor) | 0 violations — coexists in both load orders |
 | chkrootkit / rkhunter / ClamAV | clean while armed (generic warnings only) |
-| Port fingerprint | Port 443 (HTTPS-like); module blocks new binds on hidden port |
+| Port fingerprint | Hidden C2 port (default 8443); the module blocks new binds on it |
 | ICMP auth | chacha20-encrypted payload + one-sided 30s timestamp window (anti-replay) |
 | C2 traffic | TLS-record-shaped prefix; flow classifies as TLS |
 | Loader at rest | Embedded in the module; exec'd from tmpfs (RAM) and unlinked — no loader file on the rootfs |
 | Persistence at rest | initrd-embedded (kernel-level, Path A/B); systemd unit (Path C, 4.4 only); **no plaintext .ko, no cron, no daemon** |
-| Disk artifacts (honest) | **4 artefacts**, not zero: repacked initrd (payload inside), `/var/lib/.cache_sys/`, `/etc/initramfs/post-update.d/zz-netcore`, and (while blocked by us) the live initrd which is now unlink-protected. No initrd backup copy is kept. |
-| Initrd camouflage | dentry/read camouflage (v6 F2) DISABLED (2 host crashes); the v9 stat/fstat spoof is active and verified (C15); the write-hook sha256 substitution exists but is not asserted by the battery yet (C20 pending); size delta remains visible to FIM |
+| Disk artifacts (honest) | **Seven artifact classes**, not zero: repacked initrd (payload inside), `/var/lib/.cache_sys/`, `/etc/initramfs/post-update.d/zz-netcore`, `/var/lib/.cache_hash`, `/var/lib/.cache_helper`, `/var/lib/.cache_sysdata`, and the dracut/systemd hooks where that path is used (`/etc/kernel/install.d/99-nch-persist.install`, `kmod-net-mgr.service`); the live initrd is unlink-protected. No initrd backup copy is kept. |
+| Initrd camouflage | dentry/read camouflage (v6 F2) DISABLED (2 host crashes); the v9 stat/fstat spoof is active and verified (C15); the write-hook sha256 substitution is now asserted by C20 (39/39 log); size delta remains visible to FIM |
 | mod_tree (v6, F3.1) | within_module → nch_self range check — VERIFIED stable; mod_tree entry removal code exists but untested (disabled) → Volatility `linux.hidden_modules` still finds it |
-| Bolt-on protections | `unlink`/`unlinkat`/`rename`/`renameat2` denied for pattern paths + live initrd (unlock: derived `/var/lib/.<sha256(secret+"ul")[:8]>` via scripts/unlock.py; the legacy fixed path was removed in v8.10); bind :443 (v4+v6) → EADDRINUSE; persistence survives `update-initramfs -u` via post-update hook |
-| Known leak | blob+stager are plaintext inside the initrd cpio and the ChaCha key is prefixed to the blob — offline decryption is trivial |
+| Bolt-on protections | `unlink`/`unlinkat`/`rename`/`renameat2` denied for pattern paths + live initrd (unlock: derived `/var/lib/.<sha256(secret+"ul")[:8]>` via scripts/unlock.py; the legacy fixed path was removed in v8.10); bind :8443 (v4+v6) → EADDRINUSE; `update-initramfs -u` runs only in the unlock window and the post-update hook re-injects, re-arming after the reboot |
+| Known leak | blob+stager are plaintext inside the initrd cpio and the ChaCha key is embedded in the stager — offline decryption is trivial |
 
 ## Troubleshooting
 
@@ -270,7 +286,7 @@ module is loaded — this causes boot hang on some systems.
 - Trigger must be sent as root (raw socket) and from a clock-synced machine
 - Verify `TRIGGER_SECRET` in config.mk matches the module build
 - Verify source IP matches `C2_IP` in config.mk (or run trigger on target itself)
-- Check the stager/blob paths (STAGER_PATH/BLOB_PATH in config.mk) and that the initrd carries the loader
+- Check the stager/blob names (`/var/lib/.cache_helper`, `/var/lib/.cache_sysdata`; fixed by `persist/install.sh`) and that the initrd carries the loader
 
 
 **Reverse shell doesn't connect:**
@@ -315,7 +331,7 @@ singularity/
 ├── test/
 │   ├── e2e_test.sh        # E2E validation suite
 │   └── matrix/
-│       └── battery.sh     # 23-assertion battery suite (C1-C19, some cells emit 2+ assertions)
+│       └── battery.sh     # 39-assertion battery suite (C1-C21, opt-in C19 uninstall set)
 └── obfuscator/            # Symbol randomizer (optional)
 ```
 
@@ -328,7 +344,7 @@ singularity/
 | 4.4 | Ubuntu 16.04 | kprobe | systemd kmod-net-mgr (Path C) | C1-C15 (C16/C17 n/a) |
 | 5.4 | Ubuntu 20.04 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.9 log) |
 | 6.1 | Debian 12 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.8 log) |
-| 6.8 | Ubuntu 24.04 | ftrace | initramfs-tools (Path A) | C1-C19 (23/23 PASS) |
+| 6.8 | Ubuntu 24.04 | ftrace | initramfs-tools (Path A) | C1-C21 (39/39 PASS, v9.13) |
 | 6.12 | (various) | ftrace | initramfs-tools (Path A) | unverified (no v9 log) |
 
 The hook backend is selected automatically in `hook_helper.h`:

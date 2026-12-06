@@ -7,13 +7,20 @@
 set -u
 SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}"
 TOOL="${NCH_DIR:-/tmp/tk}"
+# Release layout stages the peer at dist/c2_session.py; a dev bundle may also
+# keep it at the bundle root.
+if [ ! -f "$TOOL/c2_session.py" ] && [ -f "$TOOL/dist/c2_session.py" ]; then
+    C2SRV="$TOOL/dist/c2_session.py"
+else
+    C2SRV="$TOOL/c2_session.py"
+fi
 TMP=/tmp/c2n
 rm -rf "$TMP"; mkdir -p "$TMP"
 fail=0
 
 leg() {  # $1=server secret  $2=tag
     sudo -n pkill -f c2_session.py 2>/dev/null; sleep 1
-    sudo -n nohup python3 -u "$TOOL/c2_session.py" --listen 8443 \
+    sudo -n nohup python3 -u "$C2SRV" --listen 8443 \
         --secret "$1" --auto-cmd 'id -u' >"$TMP/$2.out" 2>"$TMP/$2.err" &
     sleep 1
     sudo -n -E TRIGGER_SECRET="$SECRET" \

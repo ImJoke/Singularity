@@ -56,15 +56,19 @@ try:
 except ImportError:
     pass
 # Full-tuple compare: a same-content regeneration keeps the digest but gets
-# a new ino/dev, and ctime always moves.
+# a new ino/dev, and ctime always moves. The release suffix keys the baseline
+# to this kernel: a multi-kernel box must not adopt another image's tuple.
+rel = os.uname().release
 new = (digest, st.st_size, st.st_ctime_ns // 10**9, st.st_ctime_ns % 10**9,
        st.st_ino, d, devx)
-if len(old) == 7 and tuple(type(v)(u) for u, v in zip(old, new)) == new:
+if (len(old) >= 7 and
+        tuple(type(v)(u) for u, v in zip(old, new)) == new and
+        (len(old) < 8 or old[7] == rel)):
     raise SystemExit(0)          # baseline already describes this content
 with open(h, 'w') as fh:
-    fh.write('%s %d %d %d %d %d %d\n' % (
+    fh.write('%s %d %d %d %d %d %d %s\n' % (
         digest, st.st_size, st.st_ctime_ns // 10**9, st.st_ctime_ns % 10**9,
-        st.st_ino, d, devx))
+        st.st_ino, d, devx, rel))
 print('[inject] baseline refreshed (ino=%d dev=%d size=%d)' %
       (st.st_ino, d, st.st_size))
 PY

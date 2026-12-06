@@ -16,9 +16,11 @@
  *   S→C: 16-byte server nonce
  *   key  = ChaCha20(secret, nonce=client_nonce[0..12], ctr=1) over
  *          (client_nonce || server_nonce)            [32 bytes]
- *   frame: u32 be length | u32 be counter | ciphertext
+ *   frame: u32 be length | u32 be counter | ciphertext | 16-byte tag
  *          ciphertext = ChaCha20(key, nonce=[dir,ctr,0…], ctr=0)
+ *          tag = HMAC-SHA256(key, dir||ctr||ciphertext)[:16]
  *   dir: 0 = client→server, 1 = server→client; counter strictly ++.
+ *   Confirmation: encrypted "NCH1" from the client, "NCH2" from the server.
  *
  * All identifying literals (env, argv, shell paths, prctl name, session
  * secret) are XOR-decoded at runtime so `strings` shows nothing useful.

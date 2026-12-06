@@ -114,7 +114,8 @@ cd ..
 
 ### Persistence (survive reboots)
 `setup.sh` only loads the module (insmod). To install reboot persistence run
-`sudo bash persist/install.sh` (initramfs-tools path A); OPERATOR.md documents
+`sudo bash persist/install.sh dist` (initramfs-tools path A; the script picks
+up `TRIGGER_SECRET` from `config.mk`); OPERATOR.md documents
 the dracut (CentOS 7) and systemd (kernel 4.4) variants. Removal:
 `TRIGGER_SECRET=... sudo -E bash persist/uninstall.sh` then reboot.
 

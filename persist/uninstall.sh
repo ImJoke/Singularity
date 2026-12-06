@@ -9,8 +9,12 @@
 set -e
 
 KVER="$(uname -r)"
-INITRD="/boot/initrd.img-$KVER"
-[ -f "$INITRD" ] || INITRD="/boot/initramfs-$KVER.img"
+INITRD=""
+for c in "/boot/initrd.img-$KVER" "/boot/initramfs-$KVER.img" \
+         "/boot/$KVER/initrd" /boot/*/"$KVER"/initrd; do
+    [ -f "$c" ] && INITRD="$c" && break
+done
+[ -n "$INITRD" ] || INITRD="/boot/initrd.img-$KVER"
 INITRD_BAK="$INITRD.net_core_helper"
 
 [ "$(id -u)" = "0" ] || { echo "must run as root"; exit 1; }
@@ -24,8 +28,11 @@ echo "[*] removing kernel-level persistence"
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 UNP="$SELF_DIR/../scripts/unlock.py"
 [ -f "$UNP" ] || UNP="$SELF_DIR/scripts/unlock.py"
-if [ -z "${TRIGGER_SECRET:-}" ] && [ -f /var/lib/.cache_sys/config.mk ]; then
-    TRIGGER_SECRET="$(awk '$1=="TRIGGER_SECRET"{print $3}' /var/lib/.cache_sys/config.mk 2>/dev/null)"
+if [ -z "${TRIGGER_SECRET:-}" ]; then
+    for cfg in "$SELF_DIR/../config.mk" "$SELF_DIR/config.mk" /var/lib/.cache_sys/config.mk; do
+        [ -f "$cfg" ] && TRIGGER_SECRET=$(awk '$1=="TRIGGER_SECRET"{print $3}' "$cfg")
+        [ -n "${TRIGGER_SECRET:-}" ] && break
+    done
     export TRIGGER_SECRET
 fi
 if [ -f "$UNP" ] && python3 "$UNP" --write >/dev/null 2>&1 && \
@@ -33,6 +40,17 @@ if [ -f "$UNP" ] && python3 "$UNP" --write >/dev/null 2>&1 && \
     echo "[*] unlock token written"
     # Never leave a time-valid token behind on any abort path.
     trap 'python3 "$UNP" --remove >/dev/null 2>&1 || true' EXIT INT TERM
+    # Acceptance probe: --verify only proves the file at our own derived path
+    # matches our derivation. While the module is armed, a *hidden* probe
+    # means the loaded module did not accept the token (wrong secret), and
+    # the cleanup below would silently see ENOENT for every protected path.
+    : > /tmp/.cache_uninstall_probe 2>/dev/null || true
+    if [ ! -e /tmp/.cache_uninstall_probe ]; then
+        echo "[!] the loaded module did not accept the unlock token (secret mismatch)."
+        echo "    Pass the secret it was built with, or set UNINSTALL_FORCE=1."
+        [ "${UNINSTALL_FORCE:-0}" = "1" ] || exit 1
+    fi
+    rm -f /tmp/.cache_uninstall_probe 2>/dev/null || true
 else
     echo "[!] cannot write/verify the unlock token (TRIGGER_SECRET unset or invalid)."
     echo "    Run: sudo -E TRIGGER_SECRET=<32-char secret> bash $0"
@@ -64,22 +82,31 @@ if [ -x "$STRIP" ]; then
     "$STRIP" "$INITRD" || rc=$?
     [ "$rc" = "0" ] && echo "[+] payload stripped from initrd"
     [ "$rc" = "0" ] || [ "$rc" = "4" ] || {
-        echo "[*] strip unsupported (rc=$rc) — falling back to update-initramfs"
-        if update-initramfs -u >/dev/null 2>&1; then
-            echo "[+] initrd regenerated"
+        echo "[*] strip unsupported (rc=$rc) — falling back to the generator"
+        if command -v update-initramfs >/dev/null 2>&1; then
+            update-initramfs -u >/dev/null 2>&1 || { echo "[!] update-initramfs failed — initrd may still carry the payload"; exit 1; }
+        elif command -v dracut >/dev/null 2>&1; then
+            dracut -f --kver "$KVER" >/dev/null 2>&1 || { echo "[!] dracut failed — initrd may still carry the payload"; exit 1; }
         else
-            echo "[!] update-initramfs failed — initrd may still carry the payload"
-            exit 1
+            echo "[!] no supported initrd generator found"; exit 1
         fi
+        echo "[+] initrd regenerated"
     }
 else
-    update-initramfs -u >/dev/null 2>&1 && echo "[+] initrd regenerated" \
-        || echo "[!] update-initramfs failed — reboot then re-run"
+    if command -v update-initramfs >/dev/null 2>&1; then
+        update-initramfs -u >/dev/null 2>&1 && echo "[+] initrd regenerated" \
+            || echo "[!] update-initramfs failed — reboot then re-run"
+    elif command -v dracut >/dev/null 2>&1; then
+        dracut -f --kver "$KVER" >/dev/null 2>&1 && echo "[+] initrd regenerated" \
+            || echo "[!] dracut failed — reboot then re-run"
+    else
+        echo "[!] no supported initrd generator found"
+    fi
 fi
 # Strip every remaining initrd too: after a kernel upgrade the previous
 # kernel's image would otherwise re-arm the module on the next old-kernel boot.
 stripfail=0
-for f in /boot/initrd.img-* /boot/initramfs-*.img; do
+for f in /boot/initrd.img-* /boot/initramfs-*.img /boot/*/*/initrd; do
     [ -f "$f" ] || continue
     [ "$f" = "$INITRD" ] && continue
     [ -x "$STRIP" ] || { stripfail=1; break; }
@@ -122,7 +149,7 @@ sys.path.insert(0, sys.argv[1])
 from initrd_inject import split_initrd, DEC
 from cpio_edit import ARTIFACTS
 NAMES = [n.encode() for n in ARTIFACTS]
-for path in sorted(glob.glob('/boot/initrd.img-*') + glob.glob('/boot/initramfs-*.img')):
+for path in sorted(glob.glob('/boot/initrd.img-*') + glob.glob('/boot/initramfs-*.img') + glob.glob('/boot/*/*/initrd')):
     if not os.path.isfile(path):
         continue
     data = open(path, 'rb').read()

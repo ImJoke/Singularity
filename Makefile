@@ -328,13 +328,14 @@ $(RELEASE_DIR)/chacha_tool: $(CHACHA_TOOL_SRC) $(CHACHA_SRC) | $(RELEASE_DIR)
 	objcopy --remove-section=.comment $@ 2>/dev/null || true
 
 # ---- Loader: revshell PTY agent ----
-# -static only on <4.17 kernels (3.x/4.0-4.16) where dynamic linker startup
-# under TCG takes >1500s. On >=4.17 TCG exec is fast; use dynamic binary to
-# avoid requiring glibc-static (not installed on Debian/Ubuntu by default).
+# -static below 6.x: a dynamic loader cross-built on 24.04 hard-requires
+# GLIBC_2.34, which <=20.04 targets (5.4/5.10 cells, glibc 2.31) cannot
+# satisfy — the exec fails with "version GLIBC_2.34 not found" and the C2
+# shell never starts. 3.x/4.0-4.16 additionally need it for TCG startup
+# speed. Static linking uses the same _LUTIL probe as the stager.
 _KVER_MAJ := $(word 1,$(subst ., ,$(TARGET_KVER)))
 _KVER_MIN := $(word 2,$(subst ., ,$(TARGET_KVER)))
-_LOADER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 4 ] 2>/dev/null && echo "-static" || \
-                  { [ "$(_KVER_MAJ)" -eq 4 ] && [ "$(_KVER_MIN)" -lt 17 ] 2>/dev/null && echo "-static" || echo ""; })
+_LOADER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 6 ] 2>/dev/null && echo "-static" || echo "")
 # Stager runs from the initramfs of the *target*: static below 6.x (targets
 # paired with glibc 2.17-2.31 cannot run a 24.04-built dynamic binary).
 _STAGER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 6 ] 2>/dev/null && echo "-static" || echo "")

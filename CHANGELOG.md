@@ -1,3 +1,87 @@
+## v9.16 — round-5 reviewer fixes (2026-12-07)
+
+### Kernel
+- 3.10/4.4 builds: `nf_register_net_hook` is 4.13+ (older trees ship the
+  global `nf_register_hook`), the `nf_hookfn` signature differs below 4.16,
+  and `ktime_get_seconds` is absent from the 3.10 headers — all three are
+  now version-gated (the RHEL 3.10 backport carries the state-style hook).
+- Loader staging: a pre-created directory at `/dev/shm/.cache_ld` made
+  `unlink` fail EISDIR and wedged every trigger; `do_rmdir` now follows.
+- ICMP trigger parsing validates `tot_len` before the unsigned subtraction
+  and `pskb_may_pull`s the 32-byte payload (short-echo OOB read in softirq).
+- `icmp_id_matches` tests the ±1 hour slots explicitly (the wrapped u16 loop
+  missed the 0xFFFF->0 boundary once per 65536 hours).
+- x64 `getdents(78)` is parsed with `struct linux_dirent` again (v9.14
+  applied the compat layout to the 64-bit buffer); the filter now selects
+  64-bit dirent64 / x64 legacy / ia32 layouts explicitly.
+- ia32 stat: hook `__ia32_compat_sys_newstat/newlstat` (the symbols the 6.8
+  compat table actually dispatches; the native stubs were dead), deny-only
+  on the old-kernel-stat stubs (32-byte struct, never write compat_stat over
+  it), and apply the initrd camo + nlink fixup on stat64/lstat64/fstatat64
+  (glibc's 32-bit stat path) using a fixed-width 96-byte struct.
+- Hidden-path oracles closed: link/linkat, statfs, chmod/fchmodat,
+  chown/lchown/fchownat, utimensat/utimes/futimesat and name_to_handle_at
+  now return ENOENT for hidden sources/destinations (x64 and ia32).
+- Hook installers are best-effort everywhere (a kernel without
+  CONFIG_IA32_EMULATION or an optional symbol no longer aborts the load);
+  `fh_install_hooks_optional` is success-by-contract.
+- sock_diag/AF_PACKET predicates match `/proc/net/tcp` (port alone is not
+  enough: C2 peer, or a LISTEN on ANY), closing the `ss` vs `/proc` diff.
+- fsnotify suppression uses the cached unlock state (the probe's file I/O
+  deadlocked early boot) and the same case-insensitive artifact predicate.
+- BTF purge keeps the btf object alive (no dangling `btf_module` entry /
+  UAF) and clears the hidden id.
+- The 32-bit write path applies the initrd hash substitution and cpio line
+  filter (i386 sha256sum/lsinitramfs no longer bypass C15/C20).
+- `/var/lib/.cache_hash` (and the initrd member) carry the kernel release;
+  the 1 Hz reload ignores a baseline written for another kernel.
+
+### Persistence
+- `install.sh` sources `TRIGGER_SECRET` from `config.mk` before the unlock
+  block (the documented `sudo bash persist/install.sh dist` now works on an
+  armed box), probes that the loaded module accepted the token, and stages
+  and verifies the payload + update hook before touching the initrd.
+- systemd path verifies the staged payload and `systemctl is-enabled`
+  instead of printing DEPLOYED unconditionally; the unit orders after
+  local-fs and RequiresMountsFor the payload dir.
+- initrd resolution handles BLS layouts (`/boot/<id>/<ver>/initrd`), the
+  kernel-install hook honours BOOT_DIR/INITRD_PATH and logs failures, and
+  uninstall falls back to `dracut -f --kver` when update-initramfs is absent.
+- The in-place injector fsyncs and reads back the rewrite (verified), takes
+  the real size from the open fd (stat is spoofed while armed), and
+  strip_initrd does the same for its space check.
+- uninstall probes the token's acceptance (a self-consistent file the module
+  rejects no longer prints UNINSTALL COMPLETE) and sources the secret from
+  the repo config.mk.
+
+### C2
+- Listener caps concurrent connections (32) and the auto-cmd accept loop no
+  longer blocks on the first session; the relay uses select() between
+  frames so a slow frame cannot discard partial bytes (4000-line output is
+  complete), with a sustained-idle cutoff.
+- Docstring documents the HMAC tag and NCH1/NCH2 confirmation; protocol
+  comments match the implemented payload layout.
+
+### Build / tests
+- The loader is static below 6.x (a 24.04-built dynamic loader requires
+  GLIBC_2.34 and cannot exec on 5.4/5.10 cells).
+- `make -j release-artifacts` serializes strip and encrypt (.NOTPARALLEL);
+  kernel gates derive from TARGET_KVER; a missing config.mk fails with a
+  setup hint instead of make's missing-prerequisite error.
+- Battery: self-root NCH_DIR detection, new `test/sysprobe` (int 0x80 ia32
+  syscalls + raw getdents) exercising getdents(78), ia32 stat(106) hiding
+  and ia32 stat64 camouflage; C19's secret-less negative hides config.mk.
+- C2 negative gains a tampered-HMAC leg and a 4000-line relay leg (unique
+  per-run temp dir).
+
+### Evidence
+- `battery-v9.16-armed-31of31.log`, `battery-v9.16-uninstall-42of42.log`,
+  `battery-v9.16-fresh-insmod-38of38.log`,
+  `battery-v9.16-update-chain-31of31.log`, `update-resilience-v9.16.log`
+  (window update, member scan, no `.new`, release-keyed baseline),
+  `c2-negative-v9.16.log` (correct/wrong secret, tampered tag, 4000-line
+  relay). v9.14 logs remain in git history.
+
 ## v9.15 — round-4 reviewer fixes (2026-12-06)
 
 ### Packaging / build

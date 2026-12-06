@@ -3,8 +3,10 @@
  * Mirrors loader/chacha20.c exactly (same QR rounds, same state layout)
  * so trigger.py (userspace encrypt) and icmp.c (kernel decrypt) agree.
  *
- * Trigger packet payload layout (24 bytes):
- *   [12-byte nonce][12-byte chacha20 ciphertext of: magic(8) || be64 timestamp]
+ * Trigger packet payload layout (32 bytes; scripts/trigger.py is the writer):
+ *   [8-byte timeval][12-byte nonce][12-byte ciphertext of magic(8)||be32 ts]
+ *   plus zero padding. The kernel decrypts at payload+20 with the nonce at
+ *   payload+8 and checks the timestamp inside TRIGGER_TS_WINDOW.
  * Key: TRIGGER_SECRET (32 bytes, from config.mk, baked at build).
  */
 

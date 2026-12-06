@@ -75,7 +75,8 @@ try:
     # partial overwrite of the live initrd.
     st = os.statvfs(os.path.dirname(initrd) or '.')
     free = st.f_bavail * st.f_frsize
-    cur = os.path.getsize(initrd)
+    with open(initrd, 'rb') as _f:
+        cur = _f.seek(0, os.SEEK_END)   # stat is spoofed while the module is armed
     if len(new) > cur and free < (len(new) - cur) + 8 * 1024 * 1024:
         sys.exit(3)
     # in-place: truncate and rewrite the same inode

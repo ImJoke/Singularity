@@ -149,7 +149,10 @@ notrace int fh_install_hooks_optional(struct ftrace_hook *hooks, size_t count)
             rc = err;
         }
     }
-    return rc;
+    (void)rc;
+    /* Best effort by contract: a kernel that lacks some symbol (CONFIG
+     * IA32_EMULATION=n, optional acct_process, ...) must not fail init. */
+    return 0;
 }
 
 notrace void fh_remove_hooks(struct ftrace_hook *hooks, size_t count)

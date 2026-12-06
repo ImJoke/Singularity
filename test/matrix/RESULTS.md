@@ -1,12 +1,14 @@
 # Singularity LKM Matrix Results
 
-HEAD: v9.14 — 6.8 cell certified: armed 28/28, uninstall set 39/39,
-fresh-insmod 36/36 (`test/matrix/6.8/battery-v9.14-{armed-28of28,
-uninstall-39of39,fresh-insmod-36of36}.log`), update E2E with pre/post real
-sha and member scan (`update-resilience-v9.14.log`), wrong-secret rejection
-(`c2-negative-v9.14.log`). The v9.13 logs were withdrawn (their header
-digests were truncated/incorrect); v9.11/v9.12 logs remain for history. The
-v8.7 8-cell table below is historical and does not cover the v9 hooks.
+HEAD: v9.16 — 6.8 cell re-certified after the round-5 fixes: armed 31/31
+(incl. x64 getdents(78) + ia32 stat(106)/stat64 probes), uninstall set
+42/42, fresh-insmod 38/38, post-update chain 31/31
+(`test/matrix/6.8/battery-v9.16-*.log`), update E2E with pre/post real sha,
+member scan and a release-keyed baseline (`update-resilience-v9.16.log`),
+and the C2 negative with tampered-tag and 4000-line relay legs
+(`c2-negative-v9.16.log`). The v9.14 logs were withdrawn (superseded
+artifacts); v9.11/v9.12 logs remain for history. The v8.7 8-cell table below
+is historical and does not cover the v9 hooks.
 
 ## v8.7 — P6+P7+P8: kprobe backend + 8-cell 15/16 certification
 

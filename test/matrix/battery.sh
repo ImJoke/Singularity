@@ -22,7 +22,7 @@ fi
 # which would cause a duplicate insmod on an armed module. Remove any token
 # before probing.
 UP=""
-for cand in /tmp/tk/scripts/unlock.py /tmp/sing/scripts/unlock.py "$(dirname "$0")/scripts/unlock.py"; do
+for cand in /tmp/tk/scripts/unlock.py /tmp/sing/scripts/unlock.py "$(dirname "$0")/../../scripts/unlock.py"; do
     [ -f "$cand" ] && UP="$cand" && break
 done
 if [ -n "$UP" ]; then
@@ -39,11 +39,18 @@ fi
 # Try rmmod first so a fresh load works; if already loaded, that's fine too.
 sudo -n rmmod net_core_helper 2>/dev/null; true
 sleep 1
-NCH_DIR=/tmp/tk
-[ -f "$NCH_DIR/net_core_helper.ko" ] || {
-    # .ko hidden by already-loaded module; use trigger.py as proxy
-    [ -f "$NCH_DIR/scripts/trigger.py" ] || NCH_DIR=/tmp/sing
-}
+# Prefer the tree this script lives in (works from any extraction dir);
+# the historical /tmp/tk and /tmp/sing locations remain as fallbacks.
+SELF_ROOT=$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)
+if [ -n "$SELF_ROOT" ] && [ -f "$SELF_ROOT/scripts/trigger.py" ]; then
+    NCH_DIR="$SELF_ROOT"
+else
+    NCH_DIR=/tmp/tk
+    [ -f "$NCH_DIR/net_core_helper.ko" ] || {
+        # .ko hidden by already-loaded module; use trigger.py as proxy
+        [ -f "$NCH_DIR/scripts/trigger.py" ] || NCH_DIR=/tmp/sing
+    }
+fi
 export NCH_DIR
 export TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}"
 
@@ -116,6 +123,25 @@ if ls /tmp/ | grep -q control_file && ! ls /tmp/ | grep -q jira_hidden; then
   ok "hidden file absent from readdir, control visible"
 else
   bad "readdir hide failed"
+fi
+
+echo "=== C6b: getdents(78) and ia32 stat probes ==="
+if [ -x "$NCH_DIR/test/sysprobe" ]; then
+    touch /tmp/jira_d78_hidden /tmp/ctl_d78
+    d78=$("$NCH_DIR/test/sysprobe" getdents78 /tmp 2>/dev/null)
+    if printf '%s' "$d78" | grep -qx ctl_d78 && \
+       ! printf '%s' "$d78" | grep -qx jira_d78_hidden; then
+        ok "x64 getdents(78) filters hidden, control visible"
+    else
+        bad "x64 getdents(78) listing wrong"
+    fi
+    touch /tmp/jira_ia32_hidden
+    r106=$("$NCH_DIR/test/sysprobe" oldstat /tmp/jira_ia32_hidden 2>/dev/null)
+    [ "$r106" = "-2" ] && ok "ia32 stat(106) hides probe (ENOENT)" \
+        || bad "ia32 stat(106) rc=$r106"
+    rm -f /tmp/jira_d78_hidden /tmp/ctl_d78 /tmp/jira_ia32_hidden
+else
+    echo "  (test/sysprobe not staged — x64 getdents(78) / ia32 probes n/a)"
 fi
 
 echo "=== C7: stat hide ==="
@@ -230,7 +256,7 @@ PY
             bad "no .cache_hash baseline in $I"
         fi
     else
-        read -r _h _sz _cs _cn _ino _dev _devx <<< "$base"
+        read -r _h _sz _cs _cn _ino _dev _devx _rel <<< "$base"
         if [ "$real" = "$_sz" ]; then
             bad "C15 cannot prove spoofing: real size equals baseline size ($real)"
         fi
@@ -255,6 +281,13 @@ PY
                 || bad "sha256 leak: got '${got:0:16}' want '${_h:0:16}'"
         else
             bad "C15 cannot prove: no baseline digest recorded"
+        fi
+        # ia32 stat64 camouflage: 32-bit glibc stat() uses syscall 195, which
+        # must serve the same baseline tuple as the native path.
+        if [ -x "$NCH_DIR/test/sysprobe" ]; then
+            i64=$("$NCH_DIR/test/sysprobe" stat64 "$I" 2>/dev/null)
+            [ "$i64" = "$_sz" ] && ok "ia32 stat64 camouflage (baseline size)" \
+                || bad "ia32 stat64 leak: '$i64' vs baseline $_sz"
         fi
         # C21: bare renameat (264), openat2 (437) write intent, faccessat2 (439)
         c21=$(sudo -n python3 - <<'PY2'
@@ -463,13 +496,19 @@ if [ "${NCH_BATTERY_UNINSTALL:-0}" = "1" ]; then
         || bad "window control failed (residue checks would be vacuous)"
     sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         python3 "$NCH_DIR/scripts/unlock.py" --remove >/dev/null 2>&1
-    # Fail-closed negative: without TRIGGER_SECRET the uninstall must refuse
+    # Fail-closed negative: without TRIGGER_SECRET *and* without config.mk
+    # (uninstall auto-sources the secret from it) the uninstall must refuse
     # and leave the protected artifacts in place.
-    if sudo -n env -u TRIGGER_SECRET bash "$NCH_DIR/persist/uninstall.sh" >/tmp/un0.log 2>&1; then
-        bad "uninstall without a token did not fail"
-    else
-        ok "uninstall refuses without a token"
+    CFG_MOVED=0
+    if [ -f "$NCH_DIR/config.mk" ]; then
+        mv "$NCH_DIR/config.mk" "$NCH_DIR/config.mk.c19"; CFG_MOVED=1
     fi
+    if sudo -n env -u TRIGGER_SECRET bash "$NCH_DIR/persist/uninstall.sh" >/tmp/un0.log 2>&1; then
+        bad "uninstall without a secret did not fail"
+    else
+        ok "uninstall refuses without a usable secret"
+    fi
+    [ "$CFG_MOVED" = "1" ] && mv "$NCH_DIR/config.mk.c19" "$NCH_DIR/config.mk"
     sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         bash "$NCH_DIR/persist/uninstall.sh" >/tmp/un1.log 2>&1; r1=$?
     sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \

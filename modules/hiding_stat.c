@@ -791,7 +791,7 @@ static void nch_unlock_work_fn(struct work_struct *w)
 
 static DECLARE_DELAYED_WORK(nch_unlock_work, nch_unlock_work_fn);
 
-static notrace noinline bool unlink_path_is_protected(const char __user *upath)
+notrace noinline bool unlink_path_is_protected(const char __user *upath)
 {
     char *buf;
     bool ret = false;
@@ -808,6 +808,26 @@ static notrace noinline bool unlink_path_is_protected(const char __user *upath)
     if (strncpy_from_user(buf, upath, PATH_MAX - 1) < 0)
         goto out;
     buf[PATH_MAX - 1] = '\0';
+
+    /* Canonicalize relative paths: cd /etc/initramfs/post-update.d && rm
+     * zz-netcore must hit the same protection as the absolute form. */
+    if (buf[0] != '/') {
+        struct path p;
+        char *abs;
+
+        if (user_path_at(AT_FDCWD, upath, LOOKUP_FOLLOW, &p) == 0) {
+            abs = __getname();
+            if (abs) {
+                char *r = d_path(&p, abs, PATH_MAX);
+                if (!IS_ERR(r) && r != abs) {
+                    size_t l = strlen(r) + 1;
+                    memmove(buf, r, l > PATH_MAX ? PATH_MAX : l);
+                }
+                __putname(abs);
+            }
+            path_put(&p);
+        }
+    }
 
     /* v6.3x (critic D7.3): protect ONLY our own carrier paths. Matching
      * every pattern anywhere made root get EPERM on unrelated files

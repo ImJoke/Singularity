@@ -2,6 +2,8 @@
 #define HIDING_STAT_H
 
 #include <linux/types.h>
+
+notrace bool unlink_path_is_protected(const char __user *upath);
 #include <linux/fs.h>
 
 /* Operator unlock token present (time-bounded, derived path). */

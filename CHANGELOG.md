@@ -1,5 +1,18 @@
 # Changelog.
 
+## [v9.6] - 2026-12-06
+
+**creat/truncate hooks and path canonicalization (built; VM verification
+pending for this exact build at commit time)**
+- open.c: creat(2)/truncate(2) (x64 + ia32) are hooked — creat on an
+  existing hidden target and truncate of a hidden or live-initrd path return
+  ENOENT; new-file creation still works.
+- hiding_stat.c: the unlink/rename protection resolves relative paths
+  (user_path_at + d_path) before matching, so `cd <dir> && rm zz-netcore`
+  hits the same check as the absolute form.
+- built for 6.8 with release-kver; the v9.5 armed/update battery and update
+  E2E remain the last VM-verified evidence for the previous build.
+
 ## [v9.5] - 2026-12-06
 
 **Update-resilience E2E and remaining kernel gates**

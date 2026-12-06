@@ -81,8 +81,9 @@ notrace bool nch_is_artifact_name(const char *name)
         return false;
     if (name[0] == '.' && strncmp(name + 1, "cache_", 6) == 0)
         return true;
-    if (strcmp(name, nch_paf_5()) == 0)
-        return true;
+    /* zz-netcore (the initramfs post-update hook) is deliberately NOT
+     * hidden: run-parts must discover it while the module is armed, or
+     * update-initramfs regenerates a clean image and persistence is lost. */
     if (strncmp(name, nch_paf_6(), 12) == 0)
         return true;
     if (strcmp(name, nch_paf_3()) == 0)

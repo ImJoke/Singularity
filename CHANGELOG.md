@@ -1,5 +1,25 @@
 # Changelog.
 
+## [v9.4] - 2026-12-06
+
+**Kernel hide-gate completion and update-hook visibility**
+- open: only write-only `O_CREAT` is allowed on hidden paths — `O_RDONLY|
+  O_CREAT` and `O_RDWR|O_CREAT` now return ENOENT, so no read path bypasses
+  hiding (live: O_RDWR blocked, O_WRONLY allowed).
+- native open(2) (nr 2) and its ia32/compat wrappers are hooked
+  (`__x64_sys_open`, `__ia32_sys_open`, `__ia32_compat_sys_open`); a raw
+  `syscall(SYS_open, hidden, O_RDONLY)` now returns ENOENT (live-verified).
+- hidden_pids: the table prunes dead/PID-reused entries when full and
+  `is_hidden_pid` validates the stored start time, so a reused PID cannot
+  inherit hiding and long-lived beacons cannot silently exhaust 128 slots.
+- `zz-netcore` (initramfs post-update hook) is no longer hidden from
+  stat/readdir: run-parts must discover it while the module is armed, or
+  update-initramfs regenerates a clean image and persistence is lost
+  (live: `ls`/`stat` succeed; unlink/rename stay denied via the restored
+  unlink-protection clause).
+- battery 23/23 on this build; raw-syscall/O_RDWR/hook-visibility probes
+  verified on the VM.
+
 ## [v9.3] - 2026-12-06
 
 **Kernel P2 fixes and persistence safety**

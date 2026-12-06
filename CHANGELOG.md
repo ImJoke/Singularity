@@ -1,5 +1,36 @@
 # Changelog.
 
+## [v9.2] - 2026-12-06
+
+**Persistence and relay hardening**
+- dracut pre-pivot hook runs the stager in a subshell (no `exec`): dracut
+  cleanup still runs and classic shell-init does not replace PID 1.
+- uninstall resolves `/boot/initramfs-$KVER.img` and strips every `/boot`
+  initrd, so older kernels cannot re-arm from a still-injected image.
+- stager checks `finit_module` and exits non-zero instead of a false success;
+  gzip -1 for initrd repack.
+- loader: non-blocking connect with a 10s poll(SO_ERROR) cap; TCP keepalive
+  (10/5/3, needs <netinet/tcp.h>) so poll(-1) wakes on a silently dead peer.
+- server: absolute handshake deadline through the NCH1 frame, keepalive on
+  accepted sockets, --auto-cmd frame-cap check (newline included), OSError
+  handled in the auto-cmd relay.
+- kprobes/list lines for icmp_rcv/netlink_dump/netlink_unicast are filtered
+  (verified live: grep of the three names returns 0 while armed).
+- docs: 16-byte HMAC, 56-byte payload, one-sided window, embedded loader,
+  dist/ paths, config.mk.example, matrix cells cite their v8.9 logs.
+- evidence: battery log regenerated on the tagged build with a provenance
+  header (23 PASS), plus a VM-only negative E2E (wrong secret aborts).
+
+## [v9.1] - 2026-12-05
+
+- C2 relay frame tag: 16-byte HMAC-SHA256 over dir||ctr||len||ct replaces
+  the forgeable XOR-fold tag; constant-time compare on both sides.
+- execve pre-hide: global root + init-ns CAP_SYS_ADMIN + /var/lib prefix +
+  no ".."; /dev/shm and /run removed.
+- release gating: setup.sh and release-artifacts run release-precheck;
+  release is sequential and propagates ICMP_MAGIC_SEQ.
+- battery: C19 hybrid splitter, C16 n/a below 5.1, C13 control assertion.
+
 ## [v9] - 2026-12-05
 
 **Stealth and persistence hardening (6.8 cell: 23/23 PASS)**
@@ -14,8 +45,8 @@
 - C2 relay: 16-byte HMAC-SHA256 tag per frame and NCH1/NCH2 key confirmation
   (wrong secret aborts before a PTY exists), loader socket timeouts,
   server accepts sequential sessions, trigger cooldown in the module.
-- battery: C2 arming probe (`io_uring` >=5.1 + kprobe list), C13 control
-  port, C15 full ino/size/ctime-ns/dev tuple + fstat, `pread` taint checks.
+- battery: C2 arming probe (`io_uring` >=5.1), C13 control port, C15 full
+  ino/size/ctime-ns/dev tuple + fstat, `pread` taint checks.
 - hygiene: `.comment` stripped from `.ko`, loader, stager and chacha_tool;
   provenance scrub; trigger magic read from config.mk; `release-kver` now
   runs `release-precheck`; `dist/loader` untracked (regenerated).

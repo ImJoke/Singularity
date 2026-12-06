@@ -193,6 +193,18 @@ release-precheck: $(TRIGGER_HDR)
 			exit 1; \
 		fi; \
 	fi
+	@if [ -z "$(TRIGGER_SECRET)" ] || [ $$(printf '%s' "$(TRIGGER_SECRET)" | wc -c) -lt 32 ]; then \
+		echo "!! ERROR: TRIGGER_SECRET must be >= 32 bytes"; \
+		exit 1; \
+	fi
+	@if [ -z "$(C2_IP)" ]; then \
+		echo "!! ERROR: C2_IP is empty"; \
+		exit 1; \
+	fi
+	@if [ $$(printf '%s' "$(ICMP_MAGIC_PAYLOAD)" | wc -c) -ne 8 ]; then \
+		echo "!! ERROR: ICMP_MAGIC_PAYLOAD must be exactly 8 bytes"; \
+		exit 1; \
+	fi
 	@if [ "$(C2_IP)" = "127.0.0.1" ]; then \
 		if [ "$(RELEASE_ALLOW_DEFAULT)" = "1" ]; then \
 			echo "[precheck] C2_IP = 127.0.0.1 (allowed)"; \

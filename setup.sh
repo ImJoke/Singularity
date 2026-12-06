@@ -179,6 +179,10 @@ fi
 
 section_end
 
+CONFIG_MODULE_NAME=$(awk '$1=="MODULE_NAME"{print $3}' config.mk 2>/dev/null | head -1)
+MODULE_NAME="${MODULE_NAME:-${CONFIG_MODULE_NAME:-net_core_helper}}"
+export MODULE_NAME
+
 section "BUILD"
 
 info "Cleaning previous build..."
@@ -197,6 +201,8 @@ if ! make -j$(nproc) &>/dev/null; then
     die "Compilation failed"
 fi
 ok "Build successful"
+mkdir -p dist 2>/dev/null && cp -f server/c2_session.py dist/c2_session.py 2>/dev/null && \
+    ok "Relay peer staged at dist/c2_session.py"
 
 section_end
 

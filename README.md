@@ -4,7 +4,7 @@
 
 > *"Shall we give forensics a little work?"*
 
-**Singularity** is a powerful Linux Kernel Module (LKM) rootkit with broad cross-kernel support (3.10 through 6.12+). It provides comprehensive stealth capabilities through advanced system call hooking via ftrace (≥4.17) or kprobe (pre-4.17) infrastructure, automatically selected at load time.
+**Singularity** is a powerful Linux Kernel Module (LKM) rootkit with broad cross-kernel support (3.10 through 6.12; 6.8 is the last fully validated cell). It provides comprehensive stealth capabilities through advanced system call hooking via ftrace (≥4.17) or kprobe (pre-4.17) infrastructure, automatically selected at load time.
 
 **Full Research Article (outdated version)**: [Singularity: A Final Boss Linux Kernel Rootkit](https://blog.kyntra.io/Singularity-A-final-boss-linux-kernel-rootkit)
 
@@ -36,7 +36,7 @@ Singularity is a sophisticated rootkit that operates at the kernel level, provid
 - **SELinux Evasion**: Automatic SELinux enforcing mode bypass on ICMP trigger
 - **LKRG Bypass**: Evade Linux Kernel Runtime Guard detection mechanisms
 - **eBPF Security Bypass**: Hide processes from eBPF-based runtime security tools (Falco, Tracee)
-- **Cross-Kernel Support**: Runs on kernels 3.10 through 6.12+ — CentOS 7, Ubuntu 16.04/20.04/24.04, Debian 12, and more
+- **Cross-Kernel Support**: Runs on kernels 3.10 through 6.12 — CentOS 7, Ubuntu 16.04/20.04/24.04, Debian 12; 6.12+ is unverified
 - **Automatic Hook Backend**: ftrace on kernels ≥4.17, kprobe-based fallback on older kernels — no manual selection required
 - **Persistence**: Survives reboots via initrd (Ubuntu/Debian), dracut (CentOS/RHEL), or systemd service (kernel 4.4)
 
@@ -70,7 +70,7 @@ Singularity is a sophisticated rootkit that operates at the kernel level, provid
 - SELinux enforcing mode bypass capability for ICMP-triggered shells
 - LKRG integrity checks bypass for hidden processes
 - Falco event hiding via BPF ringbuffer and perf event interception
-- Cross-kernel compatibility: 3.10 (CentOS 7) through 6.12+ tested and validated
+- Cross-kernel compatibility: 3.10 (CentOS 7) through 6.12; 6.8 is the last fully validated cell
 - Automatic hook backend selection: ftrace (≥4.17) or kprobe (<4.17) chosen at load time
 - Persistence across reboots: initrd/initramfs-tools (Ubuntu/Debian), dracut (CentOS 7), systemd kmod-net-mgr.service (kernel 4.4)
 - ChaCha20-encrypted ICMP reverse shell payload with stager supporting init_module and finit_module(memfd)
@@ -85,7 +85,7 @@ Singularity is a sophisticated rootkit that operates at the kernel level, provid
 | 5.4 | Ubuntu 20.04 | ftrace | initrd (initramfs-tools) |
 | 6.1 | Debian 12 | ftrace | initrd (initramfs-tools) |
 | 6.8 | Ubuntu 24.04 | ftrace | initrd (initramfs-tools) |
-| 6.12 | Debian 13 / Ubuntu 24.04 HWE | ftrace | initrd (initramfs-tools) |
+| 6.12 | Debian 13 / Ubuntu 24.04 HWE | ftrace | initrd (initramfs-tools); unverified at v9 |
 
 Hook backend is selected automatically at load time by `hook_helper.h` — no manual configuration needed.
 
@@ -93,7 +93,7 @@ Hook backend is selected automatically at load time by `hook_helper.h` — no ma
 
 ### Prerequisites
 
-- Linux kernel 3.10 through 6.12+ (see compatibility table below)
+- Linux kernel 3.10 through 6.12 (6.8 validated at v9; newer kernels unverified)
 - Kernel headers for your running kernel
 - GCC and Make
 - Root access
@@ -489,9 +489,9 @@ Hidden processes and connections generate zero events visible to eBPF security t
 | Kernel Version | Distribution | Status | Notes |
 |---------------|--------------|--------|-------|
 | 6.8.0-79-generic | Ubuntu 22.04 / 24.04 | Stable | Primary development environment |
-| 6.12.0-174.el10.x86_64 | CentOS Stream 10 | Stable | RHEL-based kernel |
-| 6.12.48+deb13-amd64 | Debian 13 (Trixie) | Stable | Debian kernel |
-| 6.17.8-300.fc43.x86_64 | Fedora 43 | Stable | SELinux enforcing bypass validated |
+| 6.12.0-174.el10.x86_64 | CentOS Stream 10 | Unverified (v9) | RHEL-based kernel |
+| 6.12.48+deb13-amd64 | Debian 13 (Trixie) | Unverified (v9) | Debian kernel |
+| 6.17.8-300.fc43.x86_64 | Fedora 43 | Unverified (v9) | SELinux enforcing bypass validated (v8) |
 | 6.17.0-8-generic | Ubuntu 25.10 | Stable | Newer generic kernel, fully functional |
 | 6.14.0-37-generic | Ubuntu 24.04 | Stable | LKRG and Falco bypass validated |
 | 6.12.25-amd64 | Kali Linux | Stable | Kali 6.12.25-1kali1 |

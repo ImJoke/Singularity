@@ -19,3 +19,6 @@ server/__pycache__/
 /dist/loader
 __pycache__/
 *.pyc
+server/.at_rest_key
+server/cache/
+server/ops.log

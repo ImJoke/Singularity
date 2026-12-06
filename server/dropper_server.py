@@ -33,7 +33,7 @@ TOKEN = os.environ.get("TOKEN", "")
 PORT = int(os.environ.get("PORT", "8443"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(ROOT, "cache")
-SRC_REPO = os.environ.get("SRC_REPO", os.path.join(ROOT, "singularity"))
+SRC_REPO = os.environ.get("SRC_REPO", os.path.dirname(ROOT))
 OBFUSCATOR = os.path.join(SRC_REPO, "obfuscator", "name_randomizer.py")
 OPSLOG = os.path.join(ROOT, "ops.log")
 WEBHOOK = os.environ.get("WEBHOOK_URL", "")
@@ -192,7 +192,7 @@ class Handler(BaseHTTPRequestHandler):
                     enc[i] ^= at_rest_key[i % 32]
                 plain = bytes(enc)
                 proc = subprocess.run(
-                    [os.path.join(ROOT, "dist", "chacha_tool"), "enc"],
+                    [os.path.join(os.path.dirname(ROOT), "dist", "chacha_tool"), "enc"],
                     input=plain, capture_output=True, timeout=30)
                 if proc.returncode != 0 or len(proc.stdout) < 44:
                     return self._send(500, {"err": "cipher failed"})
@@ -207,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
             log_op("src-request", {"seed": seed, "bytes": len(tar)})
             return self._send(200, tar, ctype="application/gzip")
         if self.path == "/loader.bin":
-            p = os.path.join(os.path.dirname(ROOT), "loader.bin")
+            p = os.path.join(os.path.dirname(ROOT), "dist", "loader")
             if not os.path.exists(p):
                 return self._send(404, {"err": "loader not built"})
             with open(p, "rb") as f:

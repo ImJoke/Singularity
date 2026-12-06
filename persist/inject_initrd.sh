@@ -24,7 +24,7 @@ HASH=/var/lib/.cache_hash
 # unchanged hash. The hook runs *after* generation, so restat now. The
 # decision is made on content (sha256), not ino/dev: an in-place rewrite
 # keeps ino/dev but changes content, and that must refresh too.
-python3 - "$HASH" "$INITRD" "$SELF_DIR" <<'PY' || true
+python3 - "$HASH" "$INITRD" "$SELF_DIR" <<'PY' || { echo '[inject] baseline refresh failed'; exit 3; }
 import hashlib, os, sys
 h, f = sys.argv[1], sys.argv[2]
 sys.path.insert(0, sys.argv[3])

@@ -1,6 +1,8 @@
 # Singularity LKM Matrix Results
 
-HEAD: v8.7 — full 8-cell A+ certification (see git log; v8.5 matrix + V86/V87 critic sweeps below)
+HEAD: v9.11 — 6.8 cell certified 24/24 ALL_PASS
+(`test/matrix/6.8/battery-v9.11-24of24.log`); v9.10 locked-update E2E with
+post-update 23/23. The v8.7 8-cell table below is historical.
 
 ## v8.7 — P6+P7+P8: kprobe backend + 8-cell 15/16 certification
 

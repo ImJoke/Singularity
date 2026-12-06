@@ -155,6 +155,10 @@ def main():
         order_name = 'scripts/local-bottom/ORDER'
         line = b'/scripts/local-bottom/59-blk-cache-sync "$@"\n'
     else:
+        if (any(n.startswith('hooks/') for n in names) and
+                not any(n.startswith('scripts/local-bottom') for n in names)):
+            print('[inject] mkinitcpio-style initramfs unsupported')
+            return 3
         dracut_base = None
         if ('usr/lib/dracut' in ' '.join(names) or
             any(n.startswith('usr/lib/dracut') for n in names)):
@@ -190,6 +194,27 @@ def main():
 
 
     files['.cache_hash'] = hashline
+    # initramfs-tools only runs scripts listed in local-bottom/ORDER; some
+    # images carry the scripts dir without an ORDER (or lack local-bottom).
+    if order_name == 'scripts/local-bottom/ORDER' and order_name not in names:
+        files[order_name] = line
+
+    # Idempotent no-op: if every desired member already exists byte-identical,
+    # do not rebuild (a hook rerun must not grow the image by 512 bytes).
+    try:
+        from cpio_edit import entry_data
+        existing = dict((clean_name(n), r) for n, r in entries)
+        same = True
+        for name, data in files.items():
+            raw = existing.get(name)
+            if raw is None or entry_data(raw, name) != data:
+                same = False
+                break
+        if same:
+            print('[inject] already injected (no-op)')
+            return 0
+    except Exception:
+        pass
 
     def build_target(entries):
         out = []
@@ -284,6 +309,13 @@ def main():
     if a.out:
         open(dest, 'wb').write(new)
     else:
+        st = os.statvfs(dest)
+        avail = st.f_bavail * st.f_frsize
+        cur = os.path.getsize(dest)
+        if avail + cur < len(new) + 8 * 1024 * 1024:
+            print('[inject] not enough free space for the in-place rewrite '
+                  '(%d avail + %d cur < %d)' % (avail, cur, len(new)))
+            return 3
         with open(dest, 'r+b') as f:
             f.write(new)
             f.truncate()

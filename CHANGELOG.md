@@ -1,5 +1,23 @@
 # Changelog.
 
+## [v9.12] - 2026-12-06
+
+**Uninstall fail-closed, injector hardening, release-shape checks**
+- uninstall.sh: without a verifiable unlock token it refuses to run (clear
+  sudo -E instruction, UNINSTALL_FORCE escape hatch); it verifies baseline,
+  update hook and payload-dir removal inside the unlock window and exits
+  non-zero on residue instead of printing success.
+- initrd_inject.py: idempotent no-op when every member already exists; creates
+  local-bottom/ORDER when the scripts image lacks it; rejects mkinitcpio-style
+  layouts; refuses an in-place rewrite without free space.
+- inject_initrd.sh: a failed baseline refresh now aborts instead of `|| true`.
+- battery: stale-token guard before the armed probe; C19 29/29 ALL_PASS on the
+  VM (baseline/hook/payload verified gone, all-initrd artifact scan).
+- release-precheck validates shapes (secret >=32B, payload 8B, C2_IP non-empty);
+  setup.sh honors MODULE_NAME from config.mk and stages dist/c2_session.py;
+  dropper paths fixed; server state ignored; README 6.12+ marked unverified;
+  RESULTS.md points at the v9.11/v9.12 evidence.
+
 ## [v9.11] - 2026-12-06
 
 **Dirfd-aware lookups and a falsifiable battery**

@@ -206,6 +206,9 @@ PY
         bad "no .cache_hash baseline in $I"
     else
         read -r _h _sz _cs _cn _ino _dev _devx <<< "$base"
+        if [ "$real" = "$_sz" ]; then
+            bad "C15 cannot prove spoofing: real size equals baseline size ($real)"
+        fi
         # Full tuple, not just seconds: a spoof that restores size/ino but
         # leaves ctime_nsec (or a dev mismatch that breaks bc_stat_hit) must
         # fail here.
@@ -237,6 +240,21 @@ print(ctypes.get_errno())
 PY
 )
 [ "$io" = "38" ] && ok "io_uring_setup -> ENOSYS" || bad "io_uring errno=$io"
+# Unarmed control: with the unlock token active the hook must not force ENOSYS.
+sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+    python3 "$NCH_DIR/scripts/unlock.py" --write >/dev/null 2>&1
+io2=$(python3 - <<'PY'
+import ctypes
+l=ctypes.CDLL("libc.so.6", use_errno=True)
+b=ctypes.create_string_buffer(256)
+l.syscall(425, 8, ctypes.byref(b))
+print(ctypes.get_errno())
+PY
+)
+sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+    python3 "$NCH_DIR/scripts/unlock.py" --remove >/dev/null 2>&1
+[ "$io2" != "38" ] && ok "unarmed control: io_uring available with token" \
+    || bad "io_uring still ENOSYS with token (unarmed control failed)"
 fi
 
 echo "=== C17: unlock token exposes artifacts ==="
@@ -351,15 +369,27 @@ tlate=$(python3 -c "import os;fd=os.open('/proc/sys/kernel/tainted',os.O_RDONLY)
 
 if [ "${NCH_BATTERY_UNINSTALL:-0}" = "1" ]; then
     echo "=== C19: uninstall idempotency (opt-in) ==="
-    sudo -n bash "$NCH_DIR/persist/uninstall.sh" >/tmp/un1.log 2>&1; r1=$?
-    sudo -n bash "$NCH_DIR/persist/uninstall.sh" >/tmp/un2.log 2>&1; r2=$?
+    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+        bash "$NCH_DIR/persist/uninstall.sh" >/tmp/un1.log 2>&1; r1=$?
+    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+        bash "$NCH_DIR/persist/uninstall.sh" >/tmp/un2.log 2>&1; r2=$?
     { [ "$r1" = "0" ] && [ "$r2" = "0" ]; } && ok "uninstall rc=0 on both runs" \
         || bad "uninstall rc=$r1/$r2 (see /tmp/un1.log)"
-    [ -f /var/lib/.cache_hash ] && bad "baseline left behind" || ok "baseline removed"
+    # The module is still loaded: a locked stat of /var/lib/.cache_* always
+    # reads ENOENT. Verify inside the unlock window so the check can fail.
+    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+        python3 "$NCH_DIR/scripts/unlock.py" --write >/dev/null 2>&1
+    [ -e /var/lib/.cache_hash ] && bad "baseline left behind" || ok "baseline removed"
+    [ -e /etc/initramfs/post-update.d/zz-netcore ] && bad "update hook left behind" || ok "update hook removed"
+    [ -d /var/lib/.cache_sys ] && bad "payload dir left behind" || ok "payload dir removed"
+    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+        python3 "$NCH_DIR/scripts/unlock.py" --remove >/dev/null 2>&1
     if python3 - "$NCH_DIR/persist" <<'PY'
 import glob, subprocess, sys
 sys.path.insert(0, sys.argv[1])
 from initrd_inject import split_initrd, DEC
+from cpio_edit import ARTIFACTS
+NAMES = [n.encode() for n in ARTIFACTS]
 paths = sorted(glob.glob('/boot/initrd.img-*') + glob.glob('/boot/initramfs-*.img'))
 if not paths:
     sys.exit(1)
@@ -374,8 +404,7 @@ for path in paths:
         blob = _early + main
     else:
         blob = data
-    if (b'59-blk-cache-sync' in blob or b'.cache_sysdata' in blob or
-            b'zz-netcore' in blob):
+    if any(n in blob for n in NAMES):
         bad.append(path)
 sys.exit(1 if bad else 0)
 PY

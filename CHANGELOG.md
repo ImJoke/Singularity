@@ -1,5 +1,21 @@
 # Changelog.
 
+## [v9.11] - 2026-12-06
+
+**Dirfd-aware lookups and a falsifiable battery**
+- every *at hook passes its real dirfd to should_hide_path_at/
+  unlink_path_is_protected_at (openat/openat2/faccessat(2)/statx/newfstatat/
+  unlinkat/renameat2, x64 + ia32); nch_canon_path resolves against that dfd.
+  VM probes: openat/stat(dir_fd=/var/lib, ".cache_hash") and
+  unlinkat(dir_fd=hookdir, "zz-netcore") -> ENOENT.
+- unlink/rename protection returns ENOENT instead of EPERM (no existence
+  oracle).
+- battery: C16 gains an unarmed control (token on -> io_uring available),
+  C15 asserts the real image size differs from the baseline, C19 runs
+  uninstall with TRIGGER_SECRET and verifies baseline/hook/payload removal
+  inside the unlock window, and scans all cpio_edit artifact names.
+- v9.11 battery 24/24 ALL_PASS (log committed).
+
 ## [v9.10] - 2026-12-06
 
 **Content protection for the live initrd and the visible update hook**

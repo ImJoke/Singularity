@@ -1,0 +1,5 @@
+# v9.11 dirfd acceptance probes — VM 102 only, armed
+# tree: v9.11 (pending), kernel 6.8.0-147-generic
+hidden openat(.cache_hash) errno 2   # dir_fd=/var/lib
+hidden stat(.cache_hash) errno 2
+hidden unlinkat(zz-netcore) errno 2   # dir_fd=/etc/initramfs/post-update.d

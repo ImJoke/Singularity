@@ -44,6 +44,42 @@ A round = fixes -> rebuild/deploy/VM battery -> commit+tag -> 5 fresh read-only 
 - [x] Battery: C17 relock, C21 gate, C2 probe, C9 187-only, C19 controls/None, C15 rc/sha/n-a, CHECK_COUNT
 - [x] Evidence: v9.14 logs with full digests (v9.13 logs withdrawn)
 
+## Loop status — STOPPED on the stagnation rule (2026-12-06)
+
+Round 6 verdicts on v9.16 (all p012): Kernel 7, C2 6, Persist 7, Tests 6,
+Hygiene 7. Rounds 5 and 6 both scored 6-7 with open P0/P1/P2 -> two stagnant
+rounds, the loop's own stop condition. v9.16 (ffaa988, tag v9.16) is the last
+fully VM-certified state; its logs are the current 6.8 cell.
+
+### Open findings for the next pass (from rounds 5-6)
+- [ ] Kernel P1: unhooked path oracles (getxattr/listxattr, utime, fchmodat2,
+      inotify_add_watch, fanotify_mark, chroot) still reveal hidden paths
+- [ ] Kernel P1: ia32 pread/pwrite wrappers hooked are not the deployed
+      compat entry points (32-bit read/write filtering dead)
+- [ ] Kernel P2: ia32 fstat/fstat64 unhooked (stat64 camo bypass via fd)
+- [ ] Kernel P2: fstat nlink vs stat nlink mismatch; count_hidden_subdirs
+      omits artifact names and dirfd-relative paths
+- [ ] Kernel P2: .cache_hash digest still committed before the release check
+- [ ] Kernel P2: unlock probe runs per path decision/dirent (VFS storm)
+- [ ] Kernel P2: optional-install fail path leaves ftrace ops registered
+      (main.c unwinding) — suspected cause of the wip/v9.17 boot hang
+- [ ] Kernel P1 (legacy): do_unlinkat/getname_kernel 3.10/4.4 path; ktime shim
+      order; 4.1+ nf_hookfn signature; trigger payload has no MAC (forgeable
+      timestamp with a captured keystream)
+- [ ] Persist P2: post-update hook exec is denied while armed (updates require
+      the unlock window); kernel-install argv scoping; foreign-image baseline
+- [ ] Tests P2: sysprobe must be built/hashed for every evidence run (the
+      v9.16 header records MISSING — the ia32 PASSes are not bound);
+      C11/C18 taint reads are self-served by the pread hook
+- [ ] Hygiene P2: README/OPERATOR still cite v9.14 counts (fixed in
+      wip/v9.17 docs but that branch is unvalidated)
+
+### wip/v9.17 (branch e3db8d5) — attempted fixes, DO NOT DEPLOY
+Holds the post-v9.16 fixes for the above (kernel/userspace/tests/docs) but the
+in-guest install/boot cycle never completed (two boots hung before networking;
+suspect the new execve deny / aliased ia32 hooks / fail-path unwinding). The
+module builds on 6.8; the branch is not tagged and not evidence-bound.
+
 ## Round 5 (v9.15) — verdicts
 - [x] Kernel 7/10, p012 — P1 link/statfs/chmod/utimensat oracles, getdents(78) layout regression, ia32 compat newstat dead hooks, ia32 stat64 camo gap, strict ia32 installers, sock_diag mismatch, fsnotify, BTF, write32 camo
 - [x] C2 7/10, p012 — P1 3.10/4.4 nf API + ktime, P2 /dev/shm dir wedge, thread cap, accept-loop block + truncation, loader GLIBC_2.34; P3 payload bounds, id wrap, docs, covers

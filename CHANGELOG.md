@@ -1,5 +1,14 @@
 # Changelog.
 
+## [v9.9] - 2026-12-06
+
+**Raw OR canonical hide decisions**
+- should_hide_path and unlink_path_is_protected evaluate the decision on the
+  raw path AND the canonical (user_path_at+d_path) path, OR-ing the results:
+  a symlink whose name matches a hidden pattern stays hidden, and //, /./,
+  /../ or symlinks resolving into a hidden path are hidden too.
+- full battery 23/23 ALL_PASS on the 6.8 VM (guest baseline ino 14/dev 66304).
+
 ## [v9.8] - 2026-12-06
 
 **Path canonicalization and C15 baseline scope**

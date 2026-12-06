@@ -132,9 +132,10 @@ upgrade.
 
 ### Path B — dracut (CentOS 7, kernel 3.10)
 
-A pre-pivot module hook is installed at `usr/lib/dracut/hooks/pre-pivot/`.
-The blob + stager are embedded inside the dracut initramfs via a dracut module
-definition.  Dracut rebuilds and redeploys the initramfs automatically.
+A pre-pivot hook script is injected at `usr/lib/dracut/hooks/pre-pivot/`
+(it runs the stager in a subshell, not `exec`, so dracut's pre-pivot cleanup
+still runs). Dracut does not auto-rebuild; the `/etc/kernel/install.d/`
+hook re-injects on kernel upgrades.
 
 ### Path C — systemd service (Ubuntu 16.04, kernel 4.4)
 
@@ -151,8 +152,8 @@ kernels/distros use an initrd-level mechanism with no systemd involvement.
 **After any persistence path:**
 
 The loader is embedded in the module and written to a tmpfs memfd at
-trigger time. The module blob and stager live only inside the initrd/dracut
-image — after boot they are gone from memory and were never on the rootfs.
+trigger time. The blob and stager are staged under /var/lib/.cache_sys only
+during install, injected into the initrd, and the staging dir is removed.
 
 Module loads immediately via stager, and on every boot via the selected
 persistence path.
@@ -182,7 +183,7 @@ The trigger sends ICMP echo with:
   the wire.
 - Sessions: the target connects back and speaks a TLS-record-shaped prefix
   (`16 03 01 ...`) followed by a nonce handshake; every frame is
-  ChaCha20-encrypted with a keyed 8-byte tag, and both sides exchange
+  ChaCha20-encrypted with a 16-byte HMAC-SHA256 tag, and both sides exchange
   key-confirmation frames first. A wrong secret aborts the handshake, so
   the operator needs `dist/c2_session.py` (not `nc`) as the peer.
 
@@ -250,7 +251,7 @@ module is loaded — this causes boot hang on some systems.
 | Loader at rest | Embedded in the module; exec'd from tmpfs (RAM) and unlinked — no loader file on the rootfs |
 | Persistence at rest | initrd-embedded (kernel-level, Path A/B); systemd unit (Path C, 4.4 only); **no plaintext .ko, no cron, no daemon** |
 | Disk artifacts (honest) | **4 artefacts**, not zero: repacked initrd (payload inside), `/var/lib/.cache_sys/`, `/etc/initramfs/post-update.d/zz-netcore`, and (while blocked by us) the live initrd which is now unlink-protected. No initrd backup copy is kept. |
-| Initrd camouflage (v6, F2) | DISABLED — 2 host crashes; initrd size/md5 delta visible to FIM (known limitation) |
+| Initrd camouflage | dentry/read camouflage (v6 F2) DISABLED (2 host crashes); the v9 stat/fstat spoof + write-hook hash substitution ARE active (C15); size/md5 delta remains visible to FIM |
 | mod_tree (v6, F3.1) | within_module → nch_self range check — VERIFIED stable; mod_tree entry removal code exists but untested (disabled) → Volatility `linux.hidden_modules` still finds it |
 | Bolt-on protections | `unlink`/`unlinkat`/`rename`/`renameat2` denied for pattern paths + live initrd (unlock: `/var/lib/.cache_unlock`); bind :443 (v4+v6) → EADDRINUSE; persistence survives `update-initramfs -u` via post-update hook |
 | Known leak | blob+stager are plaintext inside the initrd cpio and the ChaCha key is prefixed to the blob — offline decryption is trivial |
@@ -324,10 +325,10 @@ singularity/
 |--------|--------|-------------|-----------------|---------|
 | 3.10 | CentOS 7 | kprobe | dracut (Path B) | C1-C15 (C16/C17 n/a) |
 | 4.4 | Ubuntu 16.04 | kprobe | systemd kmod-net-mgr (Path C) | C1-C15 (C16/C17 n/a) |
-| 5.4 | Ubuntu 20.04 | ftrace | initramfs-tools (Path A) | C1-C19 |
-| 6.1 | Debian 12 | ftrace | initramfs-tools (Path A) | C1-C19 |
+| 5.4 | Ubuntu 20.04 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.9 log) |
+| 6.1 | Debian 12 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.9 log) |
 | 6.8 | Ubuntu 24.04 | ftrace | initramfs-tools (Path A) | C1-C19 (23/23 PASS) |
-| 6.12 | (various) | ftrace | initramfs-tools (Path A) | C1-C19 |
+| 6.12 | (various) | ftrace | initramfs-tools (Path A) | C1-C17 (v8.9 log) |
 
 The hook backend is selected automatically in `hook_helper.h`:
 - **ftrace** (kernel ≥ 4.17): lower overhead, supports `ftrace_regs` calling convention.

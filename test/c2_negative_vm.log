@@ -1,0 +1,10 @@
+# VM negative-path run (implant executed only inside the VM)
+# kernel: 6.8.0-147-generic
+# tree: v9.1 (754272b)
+# initrd md5: 9f2ae21400ea28252e234c648a63aa56
+# module md5: 44678018b1ccdffac5e2df6c90e5442b
+# command: sudo -E TRIGGER_SECRET=<dev> bash test/c2_negative_vm.sh
+
+PASS: correct secret -> root shell executed id -u (0)
+PASS: wrong secret -> handshake rejected, no command executed
+ALL_PASS

@@ -100,12 +100,12 @@ class Session:
                           mac(self.key, 1, self.tx, ct))
         self.tx += 1
 
-    def recv(self):
-        ln, ctr = struct.unpack(">II", recv_exact(self.sock, 8))
+    def recv(self, deadline=None):
+        ln, ctr = struct.unpack(">II", recv_exact(self.sock, 8, deadline))
         if ln > 4096 or ctr != self.rx:
             raise EOFError
-        ct = recv_exact(self.sock, ln)
-        tag = recv_exact(self.sock, 16)
+        ct = recv_exact(self.sock, ln, deadline)
+        tag = recv_exact(self.sock, 16, deadline)
         if not hmac_mod.compare_digest(tag, mac(self.key, 0, ctr, ct)):
             raise EOFError          # wrong key or tampered frame
         self.rx += 1
@@ -121,7 +121,7 @@ def handshake(sock, secret, deadline=None):
     sess = Session(sock, key)
     # Key confirmation: the client proves it derived the same key before any
     # command is decrypted into its PTY.
-    if sess.recv() != b"NCH1":
+    if sess.recv(deadline) != b"NCH1":
         raise EOFError
     sess.send(b"NCH2")
     return sess
@@ -173,8 +173,8 @@ def main():
 
     if not a.secret:
         sys.exit("--secret or TRIGGER_SECRET required")
-    if a.auto_cmd is not None and len(a.auto_cmd.encode()) > 4096:
-        sys.exit("--auto-cmd must be <= 4096 bytes (frame cap)")
+    if a.auto_cmd is not None and len(a.auto_cmd.encode()) + 1 > 4096:
+        sys.exit("--auto-cmd must be <= 4095 bytes (frame cap, newline included)")
     if os.environ.get("TRIGGER_SECRET", "") != a.secret:
         print("[!] --secret is visible in argv; prefer TRIGGER_SECRET",
               file=sys.stderr)

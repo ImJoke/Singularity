@@ -10,6 +10,7 @@ set -e
 
 KVER="$(uname -r)"
 INITRD="/boot/initrd.img-$KVER"
+[ -f "$INITRD" ] || INITRD="/boot/initramfs-$KVER.img"
 INITRD_BAK="$INITRD.net_core_helper"
 
 [ "$(id -u)" = "0" ] || { echo "must run as root"; exit 1; }
@@ -68,6 +69,13 @@ else
     update-initramfs -u >/dev/null 2>&1 && echo "[+] initrd regenerated" \
         || echo "[!] update-initramfs failed — reboot then re-run"
 fi
+# Strip every remaining initrd too: after a kernel upgrade the previous
+# kernel's image would otherwise re-arm the module on the next old-kernel boot.
+for f in /boot/initrd.img-* /boot/initramfs-*.img; do
+    [ -f "$f" ] || continue
+    [ "$f" = "$INITRD" ] && continue
+    [ -x "$STRIP" ] && "$STRIP" "$f" >/dev/null 2>&1 || true
+done
 rm -rf /var/lib/.cache_sys 2>/dev/null || true
 echo "[+] staged payload dir removed"
 

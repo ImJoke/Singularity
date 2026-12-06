@@ -25,7 +25,7 @@ DEC = {'zst': ['zstd', '-dc'], 'lz4': ['lz4', '-dc'],
        'gz': ['gzip', '-dc'], 'xz': ['xz', '-dc']}
 ENC = {'zst': ['zstd', '-q', '-19', '-c'],
        'lz4': ['lz4', '-lqf', '-', '/dev/stdout'],
-       'gz': ['gzip', '-9', '-c'],
+       'gz': ['gzip', '-1', '-c'],
        'xz': ['xz', '-9', '-c']}
 
 
@@ -167,8 +167,8 @@ def main():
                 dracut_base + '/.cache_sysdata': blob,
                 dracut_base + '/.cache_helper': stager,
                 dracut_base + '/hooks/pre-pivot/59-blk-cache.sh':
-                    ('#!/bin/sh\nexec /%s/.cache_helper /%s/.cache_sysdata '
-                     '2>/dev/null\n' % (dracut_base, dracut_base)).encode(),
+                    ('#!/bin/sh\n( /%s/.cache_helper /%s/.cache_sysdata ) '
+                     '>/dev/null 2>&1 || :\n' % (dracut_base, dracut_base)).encode(),
             }
             order_name = None
         elif any(n.startswith('usr/lib/modules') for n in names):

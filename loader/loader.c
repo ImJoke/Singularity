@@ -44,6 +44,7 @@
 #include <sys/syscall.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <pty.h>
 #include <sys/prctl.h>
 

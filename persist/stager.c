@@ -96,7 +96,8 @@ int main(int argc, char **argv)
     free(buf);
     lseek(mfd, 0, SEEK_SET);
 
-    syscall(__NR_finit_module, mfd, "", 0);
+    if (syscall(__NR_finit_module, mfd, "", 0) != 0)
+        die();
     close(mfd);
     return 0;
 }

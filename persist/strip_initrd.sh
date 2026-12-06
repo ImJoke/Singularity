@@ -21,7 +21,7 @@ DEC = {'zst': ['zstd', '-dc'], 'lz4': ['lz4', '-dc'],
        'gz': ['gzip', '-dc'], 'xz': ['xz', '-dc']}
 ENC = {'zst': ['zstd', '-q', '-19', '-c'],
        'lz4': ['lz4', '-lqf', '-', '/dev/stdout'],
-       'gz': ['gzip', '-9', '-c'],
+       'gz': ['gzip', '-1', '-c'],
        'xz': ['xz', '-9', '-c']}
 
 def detect(d):

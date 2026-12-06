@@ -1,8 +1,8 @@
 # cell: 6.8.0-147-generic (Ubuntu 24.04, VM 102)
-# tree: v9.2 (b7bbadb)
-# initrd sha256: e7239110dae813d3233c831794bbf7ac26172cf3ed99dfbeb7c5b0f71c4fa82d
+# tree: v9.2.1 (72ed70e)
+# initrd sha256: ca80628ad35829a3881325d01acbd0e18479295ed41ff7dc1db7665b681311c6
 # module sha256: 2c0e9238dfbae23a7bca608e4cdbdc472027a74c50f4e5c82bf9a6b35acfe733
-# stager sha256: 4d541a738397ded70a1845c8787fa512626ac69688fabbfdb3deadd134440703
+# stager sha256: 32d49ea227adf6191c5bee4519e829602a6575c12f5bb40d14957a135ddb63bd
 
 # command: sudo -E TRIGGER_SECRET=<dev> bash test/c2_negative_vm.sh (inside VM 102 only)
 

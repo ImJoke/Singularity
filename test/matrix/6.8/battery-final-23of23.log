@@ -1,3 +1,9 @@
+# cell: 6.8.0-147-generic (Ubuntu 24.04, VM 102)
+# tree: v9.2 (b7bbadb)
+# initrd md5: e35e45436c750a039be518e8862e561c
+# module md5: 2d77fd201a16841c90bfdd7a24e936c6
+# stager md5: 38882a119d6a2e6ffe5c4c9c93d65757
+
 === C1: decode ===
 PASS: artifacts exist (module loaded from initrd)
 === C2: insmod ===

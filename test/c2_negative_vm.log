@@ -1,9 +1,10 @@
-# VM negative-path run (implant executed only inside the VM)
-# kernel: 6.8.0-147-generic
-# tree: v9.1 (754272b)
-# initrd md5: 9f2ae21400ea28252e234c648a63aa56
-# module md5: 44678018b1ccdffac5e2df6c90e5442b
-# command: sudo -E TRIGGER_SECRET=<dev> bash test/c2_negative_vm.sh
+# cell: 6.8.0-147-generic (Ubuntu 24.04, VM 102)
+# tree: v9.2 (b7bbadb)
+# initrd md5: e35e45436c750a039be518e8862e561c
+# module md5: 2d77fd201a16841c90bfdd7a24e936c6
+# stager md5: 38882a119d6a2e6ffe5c4c9c93d65757
+
+# command: sudo -E TRIGGER_SECRET=<dev> bash test/c2_negative_vm.sh (inside VM 102 only)
 
 PASS: correct secret -> root shell executed id -u (0)
 PASS: wrong secret -> handshake rejected, no command executed

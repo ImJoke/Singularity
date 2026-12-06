@@ -9,6 +9,7 @@
 #define PATH_BUF_SIZE 256
 
 static notrace bool nch_path_exists(const char __user *pathname);
+static notrace bool nch_write_blocked(const char __user *p);
 static asmlinkage long (*orig_openat)(const struct pt_regs *);
 static asmlinkage long (*orig_open)(const struct pt_regs *);
 static asmlinkage long (*orig_open32)(const struct pt_regs *);
@@ -114,6 +115,8 @@ static notrace asmlinkage long hook_open(const struct pt_regs *regs)
         (!(flags & O_CREAT) || ((flags & O_ACCMODE) != O_WRONLY) ||
          nch_path_exists(pathname)))
         return -ENOENT;
+    if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(pathname))
+        return -ENOENT;
     if (is_hidden_proc_path(pathname))
         return -ENOENT;
     return orig_open(regs);
@@ -126,6 +129,8 @@ static notrace asmlinkage long hook_open32(const struct pt_regs *regs)
     if (should_hide_path(pathname) &&
         (!(flags & O_CREAT) || ((flags & O_ACCMODE) != O_WRONLY) ||
          nch_path_exists(pathname)))
+        return -ENOENT;
+    if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(pathname))
         return -ENOENT;
     if (is_hidden_proc_path(pathname))
         return -ENOENT;
@@ -140,9 +145,21 @@ static notrace asmlinkage long hook_open32_compat(const struct pt_regs *regs)
         (!(flags & O_CREAT) || ((flags & O_ACCMODE) != O_WRONLY) ||
          nch_path_exists(pathname)))
         return -ENOENT;
+    if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(pathname))
+        return -ENOENT;
     if (is_hidden_proc_path(pathname))
         return -ENOENT;
     return orig_open32_compat(regs);
+}
+
+/* Content protection for the live initrd and zz-netcore: a write-intent
+ * open/creat is denied unless the caller is a hidden child (our injector,
+ * hidden by execve_precheck) or the unlock window is active. */
+static notrace bool nch_write_blocked(const char __user *p)
+{
+    if (is_hidden_pid((int)current->pid) || is_hidden_pid((int)current->tgid))
+        return false;
+    return unlink_path_is_protected(p);
 }
 
 /* True when the path resolves at the VFS level. Used to allow write-create
@@ -169,6 +186,8 @@ static notrace asmlinkage long hook_creat(const struct pt_regs *regs)
         return -ENOENT;
     if (should_hide_path(p) && nch_path_exists(p))
         return -ENOENT;
+    if (nch_write_blocked(p))
+        return -ENOENT;
     return orig_creat(regs);
 }
 
@@ -178,6 +197,8 @@ static notrace asmlinkage long hook_creat32(const struct pt_regs *regs)
     if (is_hidden_proc_path(p))
         return -ENOENT;
     if (should_hide_path(p) && nch_path_exists(p))
+        return -ENOENT;
+    if (nch_write_blocked(p))
         return -ENOENT;
     return orig_creat32(regs);
 }
@@ -207,6 +228,8 @@ static notrace asmlinkage long hook_openat(const struct pt_regs *regs)
     if (should_hide_path(pathname) &&
         (!(flags & O_CREAT) || ((flags & O_ACCMODE) != O_WRONLY) ||
          nch_path_exists(pathname)))
+        return -ENOENT;
+    if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(pathname))
         return -ENOENT;
     if (is_hidden_proc_path(pathname))
         return -ENOENT;
@@ -262,6 +285,8 @@ static notrace asmlinkage long hook_openat32(const struct pt_regs *regs)
         (!(flags & O_CREAT) || ((flags & O_ACCMODE) != O_WRONLY) ||
          nch_path_exists(pathname)))
         return -ENOENT;
+    if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(pathname))
+        return -ENOENT;
     if (is_hidden_proc_path(pathname))
         return -ENOENT;
     return orig_openat32(regs);
@@ -275,6 +300,8 @@ static notrace asmlinkage long hook_openat32_compat(const struct pt_regs *regs)
     if (should_hide_path(pathname) &&
         (!(flags & O_CREAT) || ((flags & O_ACCMODE) != O_WRONLY) ||
          nch_path_exists(pathname)))
+        return -ENOENT;
+    if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(pathname))
         return -ENOENT;
     if (is_hidden_proc_path(pathname))
         return -ENOENT;

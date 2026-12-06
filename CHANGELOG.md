@@ -1,5 +1,18 @@
 # Changelog.
 
+## [v9.10] - 2026-12-06
+
+**Content protection for the live initrd and the visible update hook**
+- open/creat (x64 + ia32 + compat): write-intent opens and creat of a
+  protected path (live initrd, zz-netcore, /var/lib/.cache_*) return ENOENT,
+  unless the caller is a hidden child (the injector, hidden by
+  execve_precheck) or the unlock window is active.
+- verified on the armed 6.8 VM: truncate(live initrd) / creat(zz-netcore) /
+  open(live initrd, O_WRONLY|O_TRUNC) -> ENOENT; a locked update-initramfs
+  still regenerates and the hidden hook re-injects the payload; reboot armed
+  and the post-update battery is 23/23
+  (test/matrix/6.8/update-resilience-v9.10.log).
+
 ## [v9.9] - 2026-12-06
 
 **Raw OR canonical hide decisions**

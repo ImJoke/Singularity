@@ -1,0 +1,20 @@
+# v40 live probes — VM 102 only, code v9.6 (8e2128b), armed module
+# kernel 6.8.0-147-generic; initrd = known-good v40 image (f4c9... family)
+
+# python libc probes (errno 2 = ENOENT):
+truncate_hidden rc -1 errno 2
+creat_existing rc -1 errno 2
+creat_new rc 3 errno 2   # fd 3 = success (new file allowed)
+truncate_live_initrd rc -1 errno 2
+# relative unlink: cd /etc/initramfs/post-update.d && rm zz-netcore
+rm: cannot remove 'zz-netcore': Operation not permitted
+
+# locked-state update (unlock.py --verify):
+[-] No valid token at /var/lib/.d958c636
+update-initramfs: Generating /boot/initrd.img-6.8.0-147-generic
+uir_rc=0
+real_size 27226883 has_blob True has_stager True
+
+# post-update reboot: SSH unreachable ~2 min; rootfs syslog shows userspace
+# activity (pollinate 06:55) from that boot; VM recovered with the known-good
+# v40 image and is armed (taint 0, io_uring ENOSYS). No post-update battery.

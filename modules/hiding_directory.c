@@ -124,18 +124,35 @@ static notrace long filter_dirents(void __user *user_dir, long n, bool is_64)
     return new_offset;
 }
 
+/* If every entry in a chunk was hidden, 0 would look like EOF to userspace
+ * even though the directory has more entries. Fetch the next chunk instead
+ * (bounded, so a pathological directory cannot spin here). */
 static notrace asmlinkage long hook_getdents64(const struct pt_regs *regs)
 {
     long res = orig_getdents64(regs);
-    if (res <= 0) return res;
-    return filter_dirents((void __user *)regs->si, res, true);
+    int tries;
+
+    for (tries = 0; tries < 32 && res > 0; tries++) {
+        long kept = filter_dirents((void __user *)regs->si, res, true);
+        if (kept != 0)
+            return kept;
+        res = orig_getdents64(regs);
+    }
+    return res > 0 ? 0 : res;
 }
 
 static notrace asmlinkage long hook_getdents(const struct pt_regs *regs)
 {
     long res = orig_getdents(regs);
-    if (res <= 0) return res;
-    return filter_dirents((void __user *)regs->si, res, false);
+    int tries;
+
+    for (tries = 0; tries < 32 && res > 0; tries++) {
+        long kept = filter_dirents((void __user *)regs->si, res, false);
+        if (kept != 0)
+            return kept;
+        res = orig_getdents(regs);
+    }
+    return res > 0 ? 0 : res;
 }
 
 static notrace asmlinkage long hook_getdents64_compat(const struct pt_regs *regs)

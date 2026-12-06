@@ -743,6 +743,12 @@ static notrace ssize_t nch_filter_cpio_line(char __user *user_buf, size_t count)
         return -1;
     }
     kbuf[count] = '\0';
+    /* Binary guard: cpio -o / tar archives in a NUL-bearing buffer are not a
+     * listing; newline-oriented filtering would corrupt them. */
+    if (memchr(kbuf, 0, count)) {
+        kfree(kbuf);
+        return -1;
+    }
 
     /* Quick pre-screen: bail early if none of our artifact names appear. */
     if (!memmem_k(kbuf, count, nch_paf_3(), 17) &&

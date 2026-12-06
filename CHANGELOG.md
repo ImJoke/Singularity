@@ -1,5 +1,23 @@
 # Changelog.
 
+## [v9.3] - 2026-12-06
+
+**Kernel P2 fixes and persistence safety**
+- open: `O_CREAT` no longer bypasses hiding for read-intent opens — a hidden
+  path opened with `O_RDONLY|O_CREAT` returns ENOENT; write-intent creation
+  (`O_WRONLY/O_RDWR|O_CREAT`, used by tar/cpio extraction) still works.
+- getdents: when a whole chunk is hidden, fetch the next chunk (bounded to
+  32) instead of returning 0, which userspace reads as EOF; a directory with
+  a large hidden prefix no longer truncates the listing.
+- hooks_write: the cpio/lsinitramfs line filter is text-gated (NUL-bearing
+  buffers are archives, not listings).
+- persistence: baseline refresh compares the full tuple (digest, size,
+  ctime, ino, dev) and skips already-injected images; install.sh refuses to
+  rewrite the live initrd when free space is insufficient.
+- verified on the VM: hidden `O_RDONLY|O_CREAT` -> ENOENT, write-create ok;
+  2000 hidden-pattern entries followed by a visible name list correctly;
+  battery 23/23 on this build.
+
 ## [v9.2.1] - 2026-12-06
 
 **Final residuals and tagged evidence**

@@ -24,9 +24,10 @@ HASH=/var/lib/.cache_hash
 # unchanged hash. The hook runs *after* generation, so restat now. The
 # decision is made on content (sha256), not ino/dev: an in-place rewrite
 # keeps ino/dev but changes content, and that must refresh too.
-python3 - "$HASH" "$INITRD" <<'PY' || true
+python3 - "$HASH" "$INITRD" "$SELF_DIR" <<'PY' || true
 import hashlib, os, sys
 h, f = sys.argv[1], sys.argv[2]
+sys.path.insert(0, sys.argv[3])
 st = os.stat(f)
 d = st.st_dev
 devx = (os.major(d) << 20) | os.minor(d)
@@ -36,7 +37,29 @@ try:
     old = open(h).read().split()
 except OSError:
     old = []
-if len(old) == 7 and old[0] == digest:
+# Already-injected image: its stats are the *injected* ones, so refreshing
+# here would neutralise the camouflage. Only refresh when the image is
+# payload-free.
+try:
+    from initrd_inject import split_initrd, DEC
+    import subprocess
+    data = open(f, 'rb').read()
+    parts = split_initrd(data)
+    blob = data
+    if parts:
+        _e, main, key = parts
+        if key != 'cpio':
+            main = subprocess.run(DEC[key], input=main, capture_output=True).stdout
+        blob = _e + main
+    if b'.cache_sysdata' in blob or b'.cache_helper' in blob:
+        raise SystemExit(0)
+except ImportError:
+    pass
+# Full-tuple compare: a same-content regeneration keeps the digest but gets
+# a new ino/dev, and ctime always moves.
+new = (digest, st.st_size, st.st_ctime_ns // 10**9, st.st_ctime_ns % 10**9,
+       st.st_ino, d, devx)
+if len(old) == 7 and tuple(type(v)(u) for u, v in zip(old, new)) == new:
     raise SystemExit(0)          # baseline already describes this content
 with open(h, 'w') as fh:
     fh.write('%s %d %d %d %d %d %d\n' % (

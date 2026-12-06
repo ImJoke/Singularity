@@ -58,26 +58,47 @@ leg_tamper() {
     C2SRV="$C2SRV" python3 - "$SECRET" <<'PY' 2>/dev/null || true
 import os, socket, struct, sys, time
 sys.path.insert(0, os.path.dirname(os.environ.get("C2SRV", "")))
-from c2_session import Session, chacha20_xor, mac, frame_nonce, recv_exact
+from c2_session import chacha20_xor, mac, frame_nonce, recv_exact
 secret = (sys.argv[1] + "0" * 32).encode()[:32]
-s = socket.create_connection(("127.0.0.1", 8443), 5)
-s.sendall(os.urandom(29))          # fake TLS record header
-cn = os.urandom(16)
-s.sendall(cn)
-sn = recv_exact(s, 16, time.monotonic() + 5)
-key = chacha20_xor(cn + sn, secret, cn[:12], 1)[:32]
-ct = chacha20_xor(b"NCH1", key, frame_nonce(1, 0), 0)
-tag = bytearray(mac(key, 1, 0, ct))
-tag[0] ^= 0xFF                      # corrupt the tag
+
+def client():
+    s = socket.create_connection(("127.0.0.1", 8443), 5)
+    s.sendall(os.urandom(29))          # fake TLS record header
+    cn = os.urandom(16)
+    s.sendall(cn)
+    sn = recv_exact(s, 16, time.monotonic() + 5)
+    key = chacha20_xor(cn + sn, secret, cn[:12], 1)[:32]
+    return s, key
+
+# Positive control: an INTACT client frame (dir 0) must be accepted (NCH2).
+s, key = client()
+ct = chacha20_xor(b"NCH1", key, frame_nonce(0, 0), 0)
+s.sendall(struct.pack(">II", len(ct), 0) + ct + mac(key, 0, 0, ct))
+ok_pos = False
+try:
+    ok_pos = recv_exact(s, 4, time.monotonic() + 5) == b"NCH2"
+except Exception:
+    pass
+s.close()
+if not ok_pos:
+    sys.exit(3)                    # cannot validate the negative leg
+# Negative: same frame with one corrupted tag byte.
+s, key = client()
+ct = chacha20_xor(b"NCH1", key, frame_nonce(0, 0), 0)
+tag = bytearray(mac(key, 0, 0, ct))
+tag[0] ^= 0xFF
 s.sendall(struct.pack(">II", len(ct), 0) + ct + bytes(tag))
 time.sleep(1)
 s.close()
 PY
+    tamper_rc=$?
     sleep 2
     sudo -n pkill -f c2_session.py 2>/dev/null
-    if grep -q 'handshake failed' "$TMP/tamper.err" 2>/dev/null && \
+    if [ "$tamper_rc" = "3" ]; then
+        echo "FAIL: positive control rejected an intact client frame"; fail=1
+    elif grep -q 'handshake failed' "$TMP/tamper.err" 2>/dev/null && \
        ! grep -qx '0' <(tr -d '\r' < "$TMP/tamper.out" 2>/dev/null); then
-        echo "PASS: tampered HMAC tag rejected, no command executed"
+        echo "PASS: intact frame accepted, tampered HMAC tag rejected"
     else
         echo "FAIL: tampered frame was not rejected"; fail=1
     fi
@@ -86,7 +107,7 @@ PY
 if python3 -c "import sys; sys.path.insert(0, '$(dirname "$C2SRV")'); import c2_session" 2>/dev/null; then
     leg_tamper
 else
-    echo "SKIP: tamper leg needs the c2_session primitives (not staged)"
+    echo "FAIL: tamper leg needs the c2_session primitives (not staged)"; fail=1
 fi
 
 # Leg 4: large output — exercises the relay's multi-record read + partial
@@ -102,10 +123,13 @@ leg_large() {
         python3 "$TOOL/scripts/trigger.py" 127.0.0.1 >/dev/null 2>&1
     sleep 40
     sudo -n pkill -f c2_session.py 2>/dev/null
-    # The shell prompt follows the output on the same pty, so the last
-    # LINE is not "4000" — the marker must appear anywhere in the stream.
-    if tr -d '\r' < "$TMP/large.out" 2>/dev/null | grep -qx '4000'; then
-        echo "PASS: large relay output complete (seq 1 4000 -> 4000)"
+    # The shell prompt follows the output on the same pty: count the
+    # numbered lines (dropping records must be visible) and check both ends.
+    nseq=$(tr -d '\r' < "$TMP/large.out" 2>/dev/null | grep -cE '^[0-9]+$')
+    if [ "$nseq" = "4000" ] && \
+       tr -d '\r' < "$TMP/large.out" 2>/dev/null | grep -qx '1' && \
+       tr -d '\r' < "$TMP/large.out" 2>/dev/null | grep -qx '4000'; then
+        echo "PASS: large relay output complete (4000 numbered lines, 1..4000)"
     else
         echo "FAIL: large relay output truncated: [$(tr -d '\r' < "$TMP/large.out" 2>/dev/null | tail -c 80)]"; fail=1
     fi

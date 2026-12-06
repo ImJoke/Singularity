@@ -126,6 +126,11 @@ else
 fi
 
 echo "=== C6b: getdents(78) and ia32 stat probes ==="
+# The probe is a generated binary; build it when a compiler is available so
+# the checks cannot silently disappear on a fresh tree.
+if [ ! -x "$NCH_DIR/test/sysprobe" ] && command -v gcc >/dev/null 2>&1; then
+    gcc -O2 -static -no-pie -o "$NCH_DIR/test/sysprobe" "$NCH_DIR/test/sysprobe.c" 2>/dev/null || true
+fi
 if [ -x "$NCH_DIR/test/sysprobe" ]; then
     touch /tmp/jira_d78_hidden /tmp/ctl_d78
     d78=$("$NCH_DIR/test/sysprobe" getdents78 /tmp 2>/dev/null)
@@ -143,6 +148,35 @@ if [ -x "$NCH_DIR/test/sysprobe" ]; then
 else
     echo "  (test/sysprobe not staged — x64 getdents(78) / ia32 probes n/a)"
 fi
+
+echo "=== C6c: hidden-path oracle hooks ==="
+touch /tmp/jira_c6c_hidden
+c6c=$(sudo -n python3 - <<'PY'
+import ctypes
+libc = ctypes.CDLL(None, use_errno=True)
+def rc(*a):
+    ctypes.set_errno(0)
+    r = libc.syscall(*a)
+    return ctypes.get_errno() if r < 0 else 0
+p = b'/tmp/jira_c6c_hidden'
+buf = ctypes.create_string_buffer(256)
+h = ctypes.create_string_buffer(128)
+mnt = ctypes.c_int(0)
+out = [
+    ('link', rc(86, p, b'/tmp/c6c_link')),
+    ('statfs', rc(137, p, buf)),
+    ('chmod', rc(90, p, 0o644)),
+    ('name_to_handle_at', rc(303, -100, p, h, ctypes.byref(mnt), 0)),
+]
+print(' '.join('%s=%d' % x for x in out))
+PY
+)
+if [ "$c6c" = "link=2 statfs=2 chmod=2 name_to_handle_at=2" ]; then
+    ok "hidden-path oracles denied (link/statfs/chmod/name_to_handle_at)"
+else
+    bad "hidden-path oracle leak: $c6c"
+fi
+rm -f /tmp/jira_c6c_hidden /tmp/c6c_link
 
 echo "=== C7: stat hide ==="
 stat /tmp/jira_hidden >/dev/null 2>&1 && bad "stat succeeded on hidden" || ok "stat ENOENT on hidden"
@@ -444,13 +478,22 @@ _kver_maj=$(uname -r | cut -d. -f1)
 _kver_min=$(uname -r | cut -d. -f2 | cut -d- -f1 | cut -d. -f1)
 _do_func_tracer=0
 { [ "$_kver_maj" -gt 4 ] || ([ "$_kver_maj" -eq 4 ] && [ "$_kver_min" -ge 17 ]); } && _do_func_tracer=1
+tracer_readback=""
 if [ "$_do_func_tracer" = "1" ]; then
     echo "function" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
     sleep 1
+    tracer_readback=$(sudo -n cat "$TDIR/current_tracer" 2>/dev/null)
     echo "nop" | sudo -n tee "$TDIR/current_tracer" >/dev/null 2>&1
 fi
 oops_after=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
-[ "$oops_after" = "$oops_before" ] && ok "tracer-enable no-kill" || bad "oops delta: $oops_before->$oops_after"
+if [ -z "$oops_after$oops_before" ]; then
+    bad "tracer oops comparison unavailable (dmesg unreadable)"
+elif [ "$oops_after" = "$oops_before" ] && \
+     { [ "$_do_func_tracer" = "0" ] || [ "$tracer_readback" = "function" ]; }; then
+    ok "tracer-enable no-kill (current_tracer='${tracer_readback:-n/a}')"
+else
+    bad "oops delta: $oops_before->$oops_after tracer='$tracer_readback'"
+fi
 
 if [ "$_do_func_tracer" = "1" ]; then
     aff_lines=$(sudo -n cat "$TDIR/available_filter_functions" 2>/dev/null | wc -l)
@@ -485,6 +528,13 @@ if [ "${NCH_BATTERY_UNINSTALL:-0}" = "1" ]; then
     sudo -n sh -c 'echo x > /var/lib/.cache_sysdata' 2>/dev/null
     sudo -n sh -c 'echo x > /etc/kernel/install.d/99-nch-persist.install' 2>/dev/null
     sudo -n sh -c 'echo x > /etc/systemd/system/kmod-net-mgr.service' 2>/dev/null
+    # The residue checks below are only meaningful while the module is
+    # unlocked: prove the window with a known-hidden probe first.
+    : > /tmp/.cache_c19_probe 2>/dev/null || true
+    if [ ! -e /tmp/.cache_c19_probe ]; then
+        bad "C19 unlock window not in effect (residue checks would be vacuous)"
+    fi
+    rm -f /tmp/.cache_c19_probe 2>/dev/null || true
     STAGED=0
     for f in /var/lib/.cache_sys/blob.bin /etc/initramfs/post-update.d/zz-netcore \
              /var/lib/.cache_helper /var/lib/.cache_sysdata \
@@ -534,7 +584,8 @@ sys.path.insert(0, sys.argv[1])
 from initrd_inject import split_initrd, DEC
 from cpio_edit import ARTIFACTS
 NAMES = [n.encode() for n in ARTIFACTS]
-paths = sorted(glob.glob('/boot/initrd.img-*') + glob.glob('/boot/initramfs-*.img'))
+paths = sorted(glob.glob('/boot/initrd.img-*') + glob.glob('/boot/initramfs-*.img')
+                   + glob.glob('/boot/*/*/initrd'))
 if not paths:
     sys.exit(1)
 bad = []

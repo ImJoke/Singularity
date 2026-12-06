@@ -143,16 +143,16 @@ notrace int fh_install_hooks_optional(struct ftrace_hook *hooks, size_t count)
     for (i = 0; i < count; i++) {
         err = fh_install_hook(&hooks[i]);
         if (err) {
-            /* unresolved symbol: skip it, keep the rest */
+            /* Unresolved symbol: skip it and keep the rest. A real ftrace
+             * registration failure must still surface — a silently loaded
+             * module with no hooks is fail-open. */
             hooks[i].address = 0;
             hooks[i].installed = false;
-            rc = err;
+            if (err != -ENOENT)
+                rc = err;
         }
     }
-    (void)rc;
-    /* Best effort by contract: a kernel that lacks some symbol (CONFIG
-     * IA32_EMULATION=n, optional acct_process, ...) must not fail init. */
-    return 0;
+    return rc;
 }
 
 notrace void fh_remove_hooks(struct ftrace_hook *hooks, size_t count)

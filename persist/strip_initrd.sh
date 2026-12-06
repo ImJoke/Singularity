@@ -97,7 +97,15 @@ try:
                 r2 = subprocess.run(DEC[c2], input=m2, capture_output=True)
                 m2 = r2.stdout if r2.returncode == 0 else b''
             blob2 = e2 + m2
-            ok = bool(m2) and b'.cache_sysdata' not in blob2 and b'.cache_helper' not in blob2
+            # Use the shared artifact list: a partial strip that leaves
+            # .cache_hash, zz-netcore or the ORDER line must fail too.
+            try:
+                sys.path.insert(0, os.path.dirname(edit))
+                from cpio_edit import ARTIFACTS
+            except ImportError:
+                ARTIFACTS = {'.cache_sysdata', '.cache_helper', '.cache_hash'}
+            ok = bool(m2) and not any(
+                a.encode() in blob2 for a in ARTIFACTS)
     except OSError:
         ok = False
     if not ok:

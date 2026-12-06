@@ -639,18 +639,12 @@ static notrace asmlinkage long hooked_sys_newstat(const struct pt_regs *regs) {
 
 static notrace asmlinkage long hooked_sys_newstat32(const struct pt_regs *regs) {
     const char __user *pathname = (const char __user *)regs->bx;
-    long ret;
 
     if (should_hide_path(pathname))
         return -ENOENT;
-
-    ret = real_sys_newstat32(regs);
-    if (ret != 0)
-        return ret;
-
-    adjust_user_stat_nlink(pathname, (void __user *)regs->cx, sizeof(struct compat_stat), false);
-
-    return ret;
+    /* x86 __ARCH_WANT_OLD_STAT: this stub receives __old_kernel_stat
+     * (32 bytes); never copy a larger compat_stat over it. */
+    return real_sys_newstat(regs);
 }
 
 static notrace asmlinkage long hooked_sys_newlstat(const struct pt_regs *regs) {
@@ -675,18 +669,12 @@ static notrace asmlinkage long hooked_sys_newlstat(const struct pt_regs *regs) {
 
 static notrace asmlinkage long hooked_sys_newlstat32(const struct pt_regs *regs) {
     const char __user *pathname = (const char __user *)regs->bx;
-    long ret;
 
     if (should_hide_path(pathname))
         return -ENOENT;
-
-    ret = real_sys_newlstat32(regs);
-    if (ret != 0)
-        return ret;
-
-    adjust_user_stat_nlink(pathname, (void __user *)regs->cx, sizeof(struct compat_stat), false);
-
-    return ret;
+    /* x86 __ARCH_WANT_OLD_STAT: this stub receives __old_kernel_stat
+     * (32 bytes); never copy a larger compat_stat over it. */
+    return real_sys_newlstat(regs);
 }
 
 static asmlinkage long (*real_sys_getpriority)(const struct pt_regs *);

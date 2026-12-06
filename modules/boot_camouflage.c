@@ -101,25 +101,34 @@ notrace static void bc_load_hash(void)
     bc_orig_hash[64] = '\0';
 
     p = buf + 64;
-    bc_orig_size       = bc_tok(&p);
-    bc_orig_ctime_sec  = (s64)bc_tok(&p);
-    bc_orig_ctime_nsec = (u32)bc_tok(&p);
-    bc_orig_ino        = bc_tok(&p);
-    bc_orig_dev        = bc_tok(&p);
-    bc_orig_devx       = bc_tok(&p);
-    /* Optional trailing release: only trust a baseline for this kernel. */
-    while (*p == ' ')
-        p++;
-    if (*p && *p != '\n' && *p != '\r') {
-        const char *rel = init_utsname()->release;
-        unsigned int k = 0;
-        while (p[k] && p[k] != '\n' && p[k] != '\r' && p[k] != ' ' && k < 63) {
-            if (p[k] != rel[k])
+    /* Parse into locals first: on a release mismatch the foreign tuple
+     * must not replace the booted kernel's baseline. */
+    {
+        u64 sz = bc_tok(&p);
+        s64 cs = (s64)bc_tok(&p);
+        u32 cn = (u32)bc_tok(&p);
+        u64 ino = bc_tok(&p);
+        u64 dev = bc_tok(&p);
+        u64 devx = bc_tok(&p);
+        while (*p == ' ')
+            p++;
+        if (*p && *p != '\n' && *p != '\r') {
+            const char *rel = init_utsname()->release;
+            unsigned int k = 0;
+            while (p[k] && p[k] != '\n' && p[k] != '\r' && p[k] != ' ' && k < 63) {
+                if (p[k] != rel[k])
+                    return;         /* different kernel: keep the old tuple */
+                k++;
+            }
+            if (rel[k] != '\0')
                 return;
-            k++;
         }
-        if (rel[k] != '\0')
-            return;
+        bc_orig_size       = sz;
+        bc_orig_ctime_sec  = cs;
+        bc_orig_ctime_nsec = cn;
+        bc_orig_ino        = ino;
+        bc_orig_dev        = dev;
+        bc_orig_devx       = devx;
     }
 }
 

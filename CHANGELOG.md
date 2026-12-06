@@ -1,4 +1,4 @@
-## v9.16 — round-5 reviewer fixes (2026-12-07)
+## v9.16 — round-5 reviewer fixes (2026-12-06)
 
 ### Kernel
 - 3.10/4.4 builds: `nf_register_net_hook` is 4.13+ (older trees ship the

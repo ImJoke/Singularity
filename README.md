@@ -4,7 +4,7 @@
 
 > *"Shall we give forensics a little work?"*
 
-**Singularity** is a powerful Linux Kernel Module (LKM) rootkit with broad cross-kernel support (3.10 through 6.12; 6.8 is the last fully validated cell). It provides comprehensive stealth capabilities through advanced system call hooking via ftrace (≥4.17) or kprobe (pre-4.17) infrastructure, automatically selected at load time.
+**Singularity** is a powerful Linux Kernel Module (LKM) rootkit with broad cross-kernel support (3.10 through 6.12; 6.8 is the last fully validated cell). It provides comprehensive stealth capabilities through advanced system call hooking via ftrace (≥4.17) or kprobe (pre-4.17) infrastructure, selected at build time from TARGET_KVER.
 
 **Full Research Article (outdated version)**: [Singularity: A Final Boss Linux Kernel Rootkit](https://blog.kyntra.io/Singularity-A-final-boss-linux-kernel-rootkit)
 
@@ -419,7 +419,7 @@ Hidden processes and connections generate zero events visible to eBPF security t
 
 **Disk Forensics**: debugfs, e2fsck (output filtered via write hook)
 
-**Memory Forensics**: LiME (physical pages zeroed via `copy_mc_to_kernel` kprobe), AVML (blocked at /proc/kcore read), Volatility `linux.hidden_modules` / `pstree`
+**Memory Forensics**: LiME (physical pages zeroed via `copy_mc_to_kernel` kprobe), AVML (blocked at /proc/kcore read); Volatility `linux.hidden_modules` may still find the module (mod_tree removal is untested — see OPERATOR)
 
 **Network**: netstat, ss, lsof, tcpdump, wireshark, conntrack, nload, iftop, /proc/net/*
 

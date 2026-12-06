@@ -1,0 +1,112 @@
+#!/bin/bash
+# update_e2e.sh — update-resilience E2E, run INSIDE the target VM as root.
+#
+# Runs `update-initramfs -u` inside the operator unlock window with the
+# post-update hook installed, then asserts: the generator succeeded, the image
+# was rewritten, the payload members are present with the expected sizes, no
+# stale ".new" file remains, and /var/lib/.cache_hash is keyed to this kernel.
+#
+# Usage: sudo -E TRIGGER_SECRET=<dev> bash test/update_e2e.sh
+# Exit 0 = all assertions pass.
+
+set -u
+TREE="${NCH_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+K="$(uname -r)"
+I="/boot/initrd.img-$K"
+UNP="$TREE/scripts/unlock.py"
+fail=0
+
+ok()  { echo "PASS: $1"; }
+bad() { echo "FAIL: $1"; fail=1; }
+
+sha() { python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
+
+if ! python3 "$UNP" --write >/dev/null 2>&1; then
+    echo "FAIL: cannot arm the unlock token (TRIGGER_SECRET unset or invalid)"
+    exit 1
+fi
+trap 'python3 "$UNP" --remove >/dev/null 2>&1 || true' EXIT INT TERM
+
+pre=$(sha "$I") || { echo "FAIL: cannot read $I"; exit 1; }
+update-initramfs -u >/tmp/upd_tool.log 2>&1
+rc=$?
+post=$(sha "$I") || { echo "FAIL: cannot read $I after the update"; exit 1; }
+echo "pre_sha=$pre"
+echo "update_initramfs_rc=$rc"
+echo "post_sha=$post"
+
+[ "$rc" = "0" ] && ok "update-initramfs rc=0" || bad "update-initramfs rc=$rc"
+[ "$pre" != "$post" ] && ok "image rewritten by the generator+hook" \
+    || bad "image unchanged (hook did not re-inject)"
+
+python3 - "$I" "$TREE" <<'PY'
+import subprocess, sys
+sys.path.insert(0, sys.argv[2] + "/persist")
+from initrd_inject import split_initrd, DEC
+from cpio_edit import parse_archives, clean_name, entry_data
+d = open(sys.argv[1], 'rb').read()
+_e, m, k = split_initrd(d)
+if k != 'cpio':
+    m = subprocess.run(DEC[k], input=m, capture_output=True).stdout
+blob = _e + m
+found = {}
+for ar in parse_archives(blob)[0]:
+    for name, raw in ar['entries']:
+        base = clean_name(name).rsplit('/', 1)[-1]
+        if base in ('.cache_sysdata', '.cache_helper', '.cache_hash'):
+            found[base] = len(entry_data(raw, name))
+print('members=' + ' '.join('%s:%d' % (k, found[k]) for k in sorted(found)))
+PY
+members=$(python3 - "$I" "$TREE" <<'PY'
+import subprocess, sys
+sys.path.insert(0, sys.argv[2] + "/persist")
+from initrd_inject import split_initrd, DEC
+from cpio_edit import parse_archives, clean_name, entry_data
+d = open(sys.argv[1], 'rb').read()
+_e, m, k = split_initrd(d)
+if k != 'cpio':
+    m = subprocess.run(DEC[k], input=m, capture_output=True).stdout
+blob = _e + m
+found = {}
+for ar in parse_archives(blob)[0]:
+    for name, raw in ar['entries']:
+        base = clean_name(name).rsplit('/', 1)[-1]
+        if base in ('.cache_sysdata', '.cache_helper', '.cache_hash'):
+            found[base] = len(entry_data(raw, name))
+print(' '.join('%s:%d' % (k, found[k]) for k in sorted(found)))
+PY
+)
+echo "members=$members"
+blobsz=$(wc -c < "$TREE/dist/blob.bin" 2>/dev/null || echo 0)
+case " $members " in
+    *" .cache_sysdata:$blobsz "*) ok "blob member present ($blobsz bytes)";;
+    *) bad "blob member missing or wrong size (want .cache_sysdata:$blobsz)";;
+esac
+case " $members " in
+    *" .cache_helper:"*) ok "stager member present";;
+    *) bad "stager member missing";;
+esac
+case " $members " in
+    *" .cache_hash:"*) ok "baseline member present";;
+    *) bad "baseline member missing";;
+esac
+
+if [ -e "$I.new" ]; then
+    bad "stale $I.new left behind"
+else
+    ok "no stale .new file"
+fi
+
+baseline=$(head -c 220 /var/lib/.cache_hash 2>/dev/null)
+echo "baseline: $baseline"
+case "$baseline" in
+    *" $K") ok "baseline keyed to kernel $K";;
+    *) bad "baseline not keyed to $K";;
+esac
+
+if [ "$fail" = "0" ]; then
+    echo "UPDATE_E2E_PASS"
+else
+    echo "UPDATE_E2E_FAIL"
+fi
+exit $fail

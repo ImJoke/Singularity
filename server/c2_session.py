@@ -155,7 +155,8 @@ def relay(conn, sess, a):
                     continue
                 data += sess.recv()
                 idle = 0.0
-        except OSError:
+        except (EOFError, OSError):
+            # Peer closed / stream ended: still emit everything collected.
             pass
         sys.stdout.write(data.decode("utf-8", "replace"))
         return

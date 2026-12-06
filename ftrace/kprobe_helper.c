@@ -319,31 +319,37 @@ int fh_install_hooks(struct ftrace_hook *hooks, size_t count)
      * missing symbol skips THAT hook (matching >=4.17 behavior where
      * fh_install_hooks_optional is the norm) instead of killing init. */
     size_t i;
-    int err;
+    int err, rc = 0;
     for (i = 0; i < count; i++) {
         err = fh_install_hook(&hooks[i]);
         if (err) {
-            /* missing syscall on this kernel — expected; skip quietly */
+            /* missing syscall on this kernel — expected; skip quietly.
+             * Any other failure must not be masked (fail-open). */
             hooks[i].address = 0;
             hooks[i].installed = false;
+            if (err != -ENOENT)
+                rc = err;
         }
     }
-    return 0;
+    return rc;
 }
 
 int fh_install_hooks_optional(struct ftrace_hook *hooks, size_t count)
 {
     size_t i;
-    int err;
+    int err, rc = 0;
     for (i = 0; i < count; i++) {
         err = fh_install_hook(&hooks[i]);
         if (err) {
-            /* missing syscall on this kernel — expected; skip quietly */
+            /* missing syscall on this kernel — expected; skip quietly.
+             * Any other failure must not be masked (fail-open). */
             hooks[i].address = 0;
             hooks[i].installed = false;
+            if (err != -ENOENT)
+                rc = err;
         }
     }
-    return 0;
+    return rc;
 }
 
 void fh_remove_hooks(struct ftrace_hook *hooks, size_t count)

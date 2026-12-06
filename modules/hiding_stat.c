@@ -37,6 +37,36 @@ static notrace bool basename_contains_pattern(const char *path, const char *patt
  * Use __getname()/putname() which allocates from the names_cache slab —
  * usercopy whitelists slab allocations unconditionally.
  */
+/* Resolve any user path (absolute, relative, with //, /./, /../ or symlink
+ * components) to its canonical absolute form. Returns false when the path
+ * does not exist yet, in which case callers keep the raw string (creation). */
+notrace noinline bool nch_canon_path(const char __user *upath, char *buf,
+                                     size_t bufsz)
+{
+    struct path path;
+    char *tmp;
+    bool ok = false;
+
+    if (!upath || !buf || bufsz == 0)
+        return false;
+    if (user_path_at(AT_FDCWD, upath, LOOKUP_FOLLOW, &path) != 0)
+        return false;
+    tmp = __getname();
+    if (tmp) {
+        char *r = d_path(&path, tmp, PATH_MAX);
+        if (!IS_ERR(r) && r != tmp) {
+            size_t l = strlen(r);
+            if (l < bufsz) {
+                memcpy(buf, r, l + 1);
+                ok = true;
+            }
+        }
+        __putname(tmp);
+    }
+    path_put(&path);
+    return ok;
+}
+
 notrace noinline
 bool should_hide_path(const char __user *pathname)
 {
@@ -58,6 +88,9 @@ bool should_hide_path(const char __user *pathname)
         return false;
     }
     buf[PATH_MAX - 1] = '\0';
+    /* Canonical form defeats //, /./, /../ and symlink aliases; missing
+     * paths keep the raw string for the creation path. */
+    (void)nch_canon_path(pathname, buf, PATH_MAX);
 
     /* v6.18: pattern-hidden initrd backup must stay stat-able, else
      * cp/mv/[ -f ] (incl. our own uninstall restore) fail with ENOENT
@@ -809,25 +842,8 @@ notrace noinline bool unlink_path_is_protected(const char __user *upath)
         goto out;
     buf[PATH_MAX - 1] = '\0';
 
-    /* Canonicalize relative paths: cd /etc/initramfs/post-update.d && rm
-     * zz-netcore must hit the same protection as the absolute form. */
-    if (buf[0] != '/') {
-        struct path p;
-        char *abs;
-
-        if (user_path_at(AT_FDCWD, upath, LOOKUP_FOLLOW, &p) == 0) {
-            abs = __getname();
-            if (abs) {
-                char *r = d_path(&p, abs, PATH_MAX);
-                if (!IS_ERR(r) && r != abs) {
-                    size_t l = strlen(r) + 1;
-                    memmove(buf, r, l > PATH_MAX ? PATH_MAX : l);
-                }
-                __putname(abs);
-            }
-            path_put(&p);
-        }
-    }
+    /* Canonical form covers relative paths, //, /./, /../ and symlinks. */
+    (void)nch_canon_path(upath, buf, PATH_MAX);
 
     /* v6.3x (critic D7.3): protect ONLY our own carrier paths. Matching
      * every pattern anywhere made root get EPERM on unrelated files

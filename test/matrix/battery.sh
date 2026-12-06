@@ -191,7 +191,10 @@ if not parts:
 _early, main, key = parts
 if key != 'cpio':
     main = subprocess.run(DEC[key], input=main, capture_output=True).stdout
-for ar in parse_archives(main)[0]:
+# Mirror C19: the .cache_hash member may live in the early cpio or a
+# non-standard layout; scan early+main and report what was searched.
+blob = _early + main
+for ar in parse_archives(blob)[0]:
     for name, raw in ar['entries']:
         if clean_name(name) == '.cache_hash':
             sys.stdout.write(entry_data(raw, name).decode())

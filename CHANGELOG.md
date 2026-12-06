@@ -1,5 +1,17 @@
 # Changelog.
 
+## [v9.8] - 2026-12-06
+
+**Path canonicalization and C15 baseline scope**
+- hiding_stat: should_hide_path and unlink_path_is_protected resolve every user
+  path (absolute, relative, //, /./, /../ and symlinks) to its canonical form
+  via user_path_at + d_path before matching; missing paths keep the raw string
+  so creation checks still work.
+- battery C15 scans the early+main streams for .cache_hash (the member can
+  live outside the compressed main), mirroring C19.
+- full battery 23/23 ALL_PASS on the 6.8 VM with a baseline carrying the guest
+  tuple (ino 14, dev 66304); log test/matrix/6.8/battery-v9.8-23of23.log.
+
 ## [v9.7] - 2026-12-06
 
 **PID start-time leader comparison and ENOSPC model (built; VM battery 21/22

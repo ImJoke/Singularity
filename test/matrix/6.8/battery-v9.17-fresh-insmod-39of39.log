@@ -1,16 +1,20 @@
-# evidence: battery 38/38 fresh-insmod (v9.16), 6.8.0-147, VM 102
-# commit 34e9236
-# generated 2026-12-06T20:08:58Z
-# sha256 573cf67bff768b50d145cf3977fed59eff0403a130152ab02a2e76563e01092f  net_core_helper.ko
-# sha256 bf8d3cf65e52a63e7940181ae2675b702905d56c2888c5982629a31e9305b6fc  dist/blob.bin
+# evidence: battery 39/39 fresh-insmod (v9.17), 6.8.0-147, VM 102
+# commit 80a9c7f627f7
+# generated 2026-12-06T22:26:43Z
+# sha256 801c8d4b2659c91df2ce1c0d166a59e5400372971a8dd008883f8afd4ab96396  net_core_helper.ko
+# sha256 8ea2d6cc7dce3583994b17e5ffdc372aff519f4ef1efe7d74c3ed82c891a36f0  dist/blob.bin
 # sha256 32d49ea227adf6191c5bee4519e829602a6575c12f5bb40d14957a135ddb63bd  dist/stager
 # sha256 bdc236a18fce99b10667b86b6f5e16000bc0f33fdb0b546965b15342ea186f5c  dist/loader
-# sha256 d3b83626580817718de5f99776d56add9068d88f9b9268ab243b51f20eb0b54b  dist/c2_session.py
+# sha256 a304374eb5ea8b1d82a84b561dbf056319a79245d26e471dc9547be613b8f91c  dist/c2_session.py
 # sha256 8cc7968b93d07937bece6c36ce6573a09b295db5651aa9f07a415d940ee23bc3  scripts/trigger.py
-# sha256 MISSING ([Errno 2] No such file or directory: 'test/sysprobe')  test/sysprobe
+# sha256 00413c97eec8e082921e2ffa0461719176422175f0dd7af8329ebd98cf78a5e1  test/sysprobe.c
+# sha256 9f7dc00254c2f5ec3f9dc4ab5783f4c56f5cc7f04219979f5d2565e18603c315  scripts/syscall_surface.py
+# sha256 e4ccd96cea2cc7d1723600b6834b349af0f5f5c61d640096caabd3067621a567  test/matrix/battery.sh
+# sha256 208dc0d143f94de07dc7224f0990dfbbfee110c0936006775a1b08be3a925e94  test/c2_negative_vm.sh
 # digests computed host-side with hashlib; in-guest sha256sum of the
 # live initrd is camouflaged by design (C15/C20), so never trust it.
-# cell: clean boot (payload stripped by the uninstall cell), module loaded by the battery's own insmod in the unlock window; C15 is n/a in this cell
+# staged test/sysprobe sha256 c47ac59608bb3ce0c6cb4ea12dc74dd47ccd3eb71532fa389261079faa63a19a (built from the committed test/sysprobe.c: gcc -O2 -static -no-pie)
+# cell: clean boot, module loaded by the battery's own insmod in the unlock window; C15 n/a
 # command: sudo -E TRIGGER_SECRET=<dev> NCH_BATTERY_UNINSTALL=1 bash test/matrix/battery.sh
 PASS: no stale unlock token
 === C1: decode ===
@@ -28,6 +32,8 @@ PASS: hidden file absent from readdir, control visible
 === C6b: getdents(78) and ia32 stat probes ===
 PASS: x64 getdents(78) filters hidden, control visible
 PASS: ia32 stat(106) hides probe (ENOENT)
+=== C6c: hidden-path oracle hooks ===
+PASS: hidden-path oracles denied (13 path-taking syscalls)
 === C7: stat hide ===
 PASS: stat ENOENT on hidden
 PASS: control file stat OK
@@ -53,8 +59,8 @@ PASS: relock: fresh probe hidden again
 === C13: hidden C2 port filtered from /proc/net/tcp and ss ===
 PASS: 8443 hidden, control 9999 visible in both views
 === C14: ftrace liveness + tracefs plausibility (v8.6) ===
-PASS: tracer-enable no-kill
-PASS: AFF plausible (79333)
+PASS: tracer write intercepted (current_tracer='nop'), no oops
+PASS: AFF plausible (79342)
 PASS: tracing_on roundtrip
 === C18: taint after late phases ===
 PASS: untainted after C8/C13/C15/C16/C17
@@ -71,6 +77,6 @@ PASS: kernel-install hook removed
 PASS: systemd unit absent
 PASS: initrd free of payload members
 
-CHECK_COUNT 38 0
-=== RESULTS: 38 pass, 0 fail ===
-ALL_PASS (38 checks)
+CHECK_COUNT 39 0
+=== RESULTS: 39 pass, 0 fail ===
+ALL_PASS (39 checks)

@@ -1,0 +1,31 @@
+# evidence: update-resilience E2E (v9.17), 6.8.0-147, VM 102
+# commit 80a9c7f627f7
+# generated 2026-12-06T22:26:43Z
+# sha256 801c8d4b2659c91df2ce1c0d166a59e5400372971a8dd008883f8afd4ab96396  net_core_helper.ko
+# sha256 8ea2d6cc7dce3583994b17e5ffdc372aff519f4ef1efe7d74c3ed82c891a36f0  dist/blob.bin
+# sha256 32d49ea227adf6191c5bee4519e829602a6575c12f5bb40d14957a135ddb63bd  dist/stager
+# sha256 bdc236a18fce99b10667b86b6f5e16000bc0f33fdb0b546965b15342ea186f5c  dist/loader
+# sha256 a304374eb5ea8b1d82a84b561dbf056319a79245d26e471dc9547be613b8f91c  dist/c2_session.py
+# sha256 8cc7968b93d07937bece6c36ce6573a09b295db5651aa9f07a415d940ee23bc3  scripts/trigger.py
+# sha256 00413c97eec8e082921e2ffa0461719176422175f0dd7af8329ebd98cf78a5e1  test/sysprobe.c
+# sha256 9f7dc00254c2f5ec3f9dc4ab5783f4c56f5cc7f04219979f5d2565e18603c315  scripts/syscall_surface.py
+# sha256 e4ccd96cea2cc7d1723600b6834b349af0f5f5c61d640096caabd3067621a567  test/matrix/battery.sh
+# sha256 208dc0d143f94de07dc7224f0990dfbbfee110c0936006775a1b08be3a925e94  test/c2_negative_vm.sh
+# digests computed host-side with hashlib; in-guest sha256sum of the
+# live initrd is camouflaged by design (C15/C20), so never trust it.
+# staged test/sysprobe sha256 c47ac59608bb3ce0c6cb4ea12dc74dd47ccd3eb71532fa389261079faa63a19a (built from the committed test/sysprobe.c: gcc -O2 -static -no-pie)
+# driver: sudo -E TRIGGER_SECRET=<dev> NCH_DIR=<tree> bash test/update_e2e.sh (committed assertions)
+pre_sha=bd467b3fa88ac85726d3369cba0fe84e4dcfef00872bee067742da4efbb22bfe
+update_initramfs_rc=0
+post_sha=6105d2a2a9d3308a8e3c26a95980338e4aea3e82ead6f132350b50dce8422566
+PASS: update-initramfs rc=0
+PASS: image rewritten by the generator+hook
+members=.cache_hash:132 .cache_helper:14440 .cache_sysdata:530220
+members=.cache_hash:132 .cache_helper:14440 .cache_sysdata:530220
+PASS: blob member present (530220 bytes)
+PASS: stager member present
+PASS: baseline member present
+PASS: no stale .new file
+baseline: 4392e9139ce4a7428924404f2b4c53944ac02e783fd38bb335d5a173f7ec5c5e 31070746 1796595646 174000000 14 66304 271581184 6.8.0-147-generic
+PASS: baseline keyed to kernel 6.8.0-147-generic
+UPDATE_E2E_PASS

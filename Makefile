@@ -15,17 +15,7 @@ BLOB_PATH ?= /var/lib/.system_cache_data
 CRON_TAG ?= SYS_CACHE_INIT
 
 
-# F6: Auto-randomize ICMP_MAGIC_SEQ for `make release` when operator kept the
-# public dev default (1337). Runs only in the host make; kbuild sub-makes are
-# excluded by the KERNELRELEASE guard so they never shell out randomly.
-ifeq ($(KERNELRELEASE),)
-ifeq ($(MAKECMDGOALS),release)
-ifeq ($(ICMP_MAGIC_SEQ),1337)
-ICMP_MAGIC_SEQ := $(shell python3 -c "import random; print(random.randint(10000,60000))")
-$(info [release] ICMP_MAGIC_SEQ auto-randomized to $(ICMP_MAGIC_SEQ))
-endif
-endif
-endif
+# ICMP_MAGIC_SEQ is legacy and has no runtime consumer.
 # Derived
 KO = $(MODULE_NAME).ko
 RELEASE_DIR = $(NCH_DIR)/dist

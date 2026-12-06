@@ -1,5 +1,20 @@
 # Changelog.
 
+## [v9.2.1] - 2026-12-06
+
+**Final residuals and tagged evidence**
+- server auto-cmd: read timeout set before `sess.send`, send+recv wrapped in
+  try/except OSError.
+- stager treats finit_module EEXIST as success (already loaded by the initrd
+  hook); the checked-in fallback is refreshed to the current build.
+- battery C2: below 5.1 skips insmod (no version-agnostic armed probe) so a
+  duplicate finit_module cannot deadlock; C19 asserts every /boot initrd.
+- `ICMP_MAGIC_SEQ` is legacy (no runtime consumer): its release-precheck
+  block was removed.
+- evidence: battery and VM negative E2E re-run on this build; logs carry
+  SHA256 (initrd/module/stager) and the tree reference; tag v9.2.2 is the
+  self-contained evidence snapshot.
+
 ## [v9.2] - 2026-12-06
 
 **Persistence and relay hardening**

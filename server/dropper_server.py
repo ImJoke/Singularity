@@ -192,7 +192,7 @@ class Handler(BaseHTTPRequestHandler):
                     enc[i] ^= at_rest_key[i % 32]
                 plain = bytes(enc)
                 proc = subprocess.run(
-                    [os.path.join(os.path.dirname(ROOT), "chacha_tool.bin"), "enc"],
+                    [os.path.join(ROOT, "dist", "chacha_tool"), "enc"],
                     input=plain, capture_output=True, timeout=30)
                 if proc.returncode != 0 or len(proc.stdout) < 44:
                     return self._send(500, {"err": "cipher failed"})

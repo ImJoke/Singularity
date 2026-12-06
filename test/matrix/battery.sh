@@ -213,6 +213,11 @@ PY
 fi
 
 echo "=== C16: io_uring disabled while armed ==="
+# io_uring_setup(2) only exists on >=5.1; below that ENOSYS says nothing
+# about our module (C2 comment at the top says the same).
+if [ "$(printf '%s\n%s\n' "5.1" "$(uname -r | cut -d. -f1-2)" | sort -V | head -1)" != "5.1" ]; then
+    ok "n/a (kernel $(uname -r) < 5.1, io_uring absent)"
+else
 io=$(python3 - <<'PY'
 import ctypes
 l=ctypes.CDLL("libc.so.6", use_errno=True)
@@ -222,6 +227,7 @@ print(ctypes.get_errno())
 PY
 )
 [ "$io" = "38" ] && ok "io_uring_setup -> ENOSYS" || bad "io_uring errno=$io"
+fi
 
 echo "=== C17: unlock token exposes artifacts ==="
 export TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}"
@@ -241,15 +247,15 @@ echo "=== C13: hidden C2 port filtered from /proc/net/tcp and ss ==="
 sudo -n pkill -f 'hp-listen' 2>/dev/null; sleep 1
 nohup python3 -c '
 import socket, sys, time
+c = socket.socket()
+c.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+c.bind(("0.0.0.0", 9999)); c.listen(1)
 s = socket.socket()
 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 try:
     s.bind(("0.0.0.0", 8443)); s.listen(1); print("BOUND", flush=True)
 except OSError as e:
-    print("BLOCKED", e.errno, flush=True); sys.exit(0)
-c = socket.socket()
-c.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-c.bind(("0.0.0.0", 9999)); c.listen(1)
+    print("BLOCKED", e.errno, flush=True)
 time.sleep(20)' > /tmp/hp.out 2>&1 &
 HP=$!
 sleep 2
@@ -265,7 +271,13 @@ fi
 kill $HP 2>/dev/null; wait $HP 2>/dev/null
 case "$hp_state" in
     BLOCKED*13|BLOCKED*1)
-        ok "bind on hidden port refused ($hp_state)";;
+        # The bind refusal proves nothing if the control listener is also
+        # invisible (over-hiding would pass silently).
+        if [ "$ctl" -ge 1 ] && [ "$ssctl" -ge 1 ]; then
+            ok "bind on hidden port refused ($hp_state), control 9999 visible"
+        else
+            bad "bind refused but control invisible (proc=$ctl ss=$ssctl)"
+        fi;;
     BLOCKED*98)
         bad "port 8443 already in use — test invalid";;
     BLOCKED*)
@@ -334,15 +346,23 @@ if [ "${NCH_BATTERY_UNINSTALL:-0}" = "1" ]; then
     { [ "$r1" = "0" ] && [ "$r2" = "0" ]; } && ok "uninstall rc=0 on both runs" \
         || bad "uninstall rc=$r1/$r2 (see /tmp/un1.log)"
     [ -f /var/lib/.cache_hash ] && bad "baseline left behind" || ok "baseline removed"
-    if python3 - <<'PY'
+    if python3 - "$NCH_DIR/persist" <<'PY'
 import glob, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from initrd_inject import split_initrd, DEC
 paths = sorted(glob.glob('/boot/initrd.img-*') + glob.glob('/boot/initramfs-*.img'))
 if not paths:
     sys.exit(1)
 data = open(paths[0], 'rb').read()
-dec = subprocess.run(['zstd', '-dc'], input=data,
-                     capture_output=True).stdout if data[:4] == b'\x28\xb5\x2f\xfd' else data
-sys.exit(1 if (b'59-blk-cache-sync' in dec or b'.cache_sysdata' in dec or b'zz-netcore' in dec) else 0)
+parts = split_initrd(data)
+if parts:
+    _early, main, key = parts
+    if key != 'cpio':
+        main = subprocess.run(DEC[key], input=main, capture_output=True).stdout
+    blob = _early + main
+else:
+    blob = data
+sys.exit(1 if (b'59-blk-cache-sync' in blob or b'.cache_sysdata' in blob or b'zz-netcore' in blob) else 0)
 PY
     then
         ok "initrd free of payload members"

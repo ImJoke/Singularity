@@ -39,6 +39,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include "hmac_sha256.h"
 #include <sys/wait.h>
 #include <sys/syscall.h>
 #include <arpa/inet.h>
@@ -206,24 +207,39 @@ static notrace void frame_nonce(uint8_t n[12], uint8_t dir, uint32_t ctr)
     n[4] = (uint8_t)ctr;
 }
 
-/* 8-byte keyed tag over the ciphertext: a separate keystream domain
- * (direction ^ 0x80) is folded over every ciphertext byte. Only a holder of
- * the session key can produce it, so a wrong TRIGGER_SECRET is detected
- * before any plaintext reaches the PTY. */
-static notrace void sess_tag(uint8_t out[8], uint8_t dir, uint32_t ctr,
+/* 16-byte HMAC-SHA256 over dir || ctr || len || ciphertext, keyed with the
+ * 32-byte session key. Unlike a keyed checksum, an on-path observer cannot
+ * forge it for a modified ciphertext without the key. */
+static notrace void sess_tag(uint8_t out[16], uint8_t dir, uint32_t ctr,
                              const uint8_t *ct, size_t n)
 {
-    uint8_t nc[12], ks[8], acc[8];
+    struct hmac_ctx h;
+    uint8_t hdr[9], mac[32];
+
+    hdr[0] = dir;
+    hdr[1] = (uint8_t)(ctr >> 24);
+    hdr[2] = (uint8_t)(ctr >> 16);
+    hdr[3] = (uint8_t)(ctr >> 8);
+    hdr[4] = (uint8_t)ctr;
+    hdr[5] = (uint8_t)(n >> 24);
+    hdr[6] = (uint8_t)(n >> 16);
+    hdr[7] = (uint8_t)(n >> 8);
+    hdr[8] = (uint8_t)n;
+    nch_hmac_init(&h, s_key, 32);
+    nch_hmac_update(&h, hdr, sizeof(hdr));
+    nch_hmac_update(&h, ct, n);
+    nch_hmac_final(&h, mac);
+    memcpy(out, mac, 16);
+}
+
+static notrace int tag_eq(const uint8_t *a, const uint8_t *b, size_t n)
+{
+    uint8_t d = 0;
     size_t i;
 
-    frame_nonce(nc, (uint8_t)(dir ^ 0x80), ctr);
-    memset(ks, 0, sizeof(ks));
-    chacha20_xor(ks, sizeof(ks), s_key, nc, 0);
-    memset(acc, 0, sizeof(acc));
     for (i = 0; i < n; i++)
-        acc[i & 7] ^= ct[i];
-    for (i = 0; i < 8; i++)
-        out[i] = ks[i] ^ acc[i];
+        d |= (uint8_t)(a[i] ^ b[i]);
+    return d == 0;
 }
 
 static notrace void sess_set_timeouts(int fd, int sec)
@@ -238,7 +254,7 @@ static notrace void sess_set_timeouts(int fd, int sec)
 
 static notrace int sess_send(int fd, const uint8_t *data, size_t n)
 {
-    uint8_t out[8 + 4096 + 8];
+    uint8_t out[8 + 4096 + 16];
     uint8_t nc[12];
     uint32_t be;
 
@@ -253,12 +269,12 @@ static notrace int sess_send(int fd, const uint8_t *data, size_t n)
     chacha20_xor(out + 8, n, s_key, nc, 0);
     sess_tag(out + 8 + n, 0, s_tx, out + 8, n);
     s_tx++;
-    return write_all_fd(fd, out, n + 16);
+    return write_all_fd(fd, out, n + 8 + 16);
 }
 
 static notrace int sess_recv(int fd, uint8_t *data, size_t cap, size_t *got)
 {
-    uint8_t hdr[8], tag[8], want[8];
+    uint8_t hdr[8], tag[16], want[16];
     uint8_t nc[12];
     uint32_t len, ctr;
 
@@ -272,10 +288,10 @@ static notrace int sess_recv(int fd, uint8_t *data, size_t cap, size_t *got)
         return -1;
     if (read_all_fd(fd, data, len) < 0)
         return -1;
-    if (read_all_fd(fd, tag, 8) < 0)
+    if (read_all_fd(fd, tag, 16) < 0)
         return -1;
     sess_tag(want, 1, ctr, data, len);
-    if (memcmp(tag, want, 8) != 0)
+    if (!tag_eq(tag, want, 16))
         return -1;              /* wrong key or tampered frame */
     frame_nonce(nc, 1, ctr);
     chacha20_xor(data, len, s_key, nc, 0);

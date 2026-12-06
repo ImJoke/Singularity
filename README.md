@@ -300,7 +300,7 @@ Singularity hooks the write syscall to detect and filter output from disk forens
 3. Sanitizes hidden patterns in-place (replaces with spaces to maintain buffer size/checksums)
 ```bash
 # Hidden files are invisible even to raw disk analysis
-debugfs /dev/sda3 -R 'ls -l /home/user/singularity'
+debugfs /dev/sda3 -R 'ls -l /path/to/repo'
 #            (spaces where "singularity" was)
 
 # The pattern is sanitized in the output buffer

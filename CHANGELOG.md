@@ -34,7 +34,7 @@
 - `modules/icmp.c`: missing `(unsigned long)` cast on `resolve_sym()` return (broke 6.8 build)
 - `modules/audit.c`: move <4.1 kprobe `hooks[]` outside >=4.17 gate — was dead code (impossible condition), caused `hooks undeclared` on CentOS 7
 - `persist/install.sh`: detect `usr/lib/dracut` (CentOS 7+) vs `lib/dracut` (older dracut)
-- `dist/.gitignore`: add `blob.bin`, `.blob_key`, `stager`, `chacha_tool` as build artifacts
+- root `.gitignore`: `blob.bin`, `.blob_key`, `stager`, `chacha_tool`, `loader` are build artifacts
 
 **Battery Results (v8.9 verified)**
 - VM 101 Ubuntu 20.04 / 5.4: 17/17, insmod rc=1 (initrd, GCC 9 native)

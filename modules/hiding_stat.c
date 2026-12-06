@@ -769,14 +769,14 @@ static bool          nch_unlock_stop;
 
 notrace bool nch_unlock_active(void)
 {
-    nch_unlock_state = nch_unlock_probe();
-    return nch_unlock_state;
+    WRITE_ONCE(nch_unlock_state, nch_unlock_probe());
+    return READ_ONCE(nch_unlock_state);
 }
 
 /* Atomic-context view: never does I/O. */
 notrace bool nch_unlock_cached_state(void)
 {
-    return nch_unlock_state;
+    return READ_ONCE(nch_unlock_state);
 }
 
 static void nch_unlock_work_fn(struct work_struct *w)

@@ -184,6 +184,12 @@ section "BUILD"
 info "Cleaning previous build..."
 make clean &>/dev/null || true
 
+info "Checking release defaults..."
+if ! make release-precheck >/tmp/nch_precheck.log 2>&1; then
+    cat /tmp/nch_precheck.log >&2
+    die "Refusing to build with the public dev defaults (set config.mk secrets or RELEASE_ALLOW_DEFAULT=1)"
+fi
+
 info "Compiling..."
 if ! make -j$(nproc) &>/dev/null; then
     echo ""

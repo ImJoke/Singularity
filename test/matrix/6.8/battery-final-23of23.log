@@ -16,7 +16,7 @@ PASS: control file stat OK
 === C9: kill -59 no-privesc (SpawnRoot removed v8.8) ===
 PASS: no-privesc-confirmed
 === C10: oops (fixed grep: Oops:|kernel BUG at) ===
-PASS: 0 oops (723 log lines)
+PASS: 0 oops (722 log lines)
 === C11: taint ===
 PASS: taint=0
 === C12: tracing readable ===

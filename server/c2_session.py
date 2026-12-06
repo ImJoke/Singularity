@@ -19,6 +19,8 @@ Usage:
 import argparse
 import os
 import select
+import hashlib
+import hmac as hmac_mod
 import socket
 import struct
 import sys
@@ -73,12 +75,9 @@ def frame_nonce(direction, ctr):
 
 
 def mac(key, direction, ctr, ct):
-    """8-byte keyed tag over the ciphertext in a separate keystream domain."""
-    ks = chacha20_xor(b"\x00" * 8, key, frame_nonce(direction ^ 0x80, ctr), 0)
-    acc = bytearray(8)
-    for i, b in enumerate(ct):
-        acc[i & 7] ^= b
-    return bytes(x ^ y for x, y in zip(ks, acc))
+    """16-byte HMAC-SHA256 over dir || ctr || len || ciphertext."""
+    msg = bytes([direction]) + struct.pack(">II", ctr, len(ct)) + ct
+    return hmac_mod.new(key, msg, hashlib.sha256).digest()[:16]
 
 
 class Session:
@@ -100,8 +99,8 @@ class Session:
         if ln > 4096 or ctr != self.rx:
             raise EOFError
         ct = recv_exact(self.sock, ln)
-        tag = recv_exact(self.sock, 8)
-        if tag != mac(self.key, 0, ctr, ct):
+        tag = recv_exact(self.sock, 16)
+        if not hmac_mod.compare_digest(tag, mac(self.key, 0, ctr, ct)):
             raise EOFError          # wrong key or tampered frame
         self.rx += 1
         return chacha20_xor(ct, self.key, frame_nonce(0, ctr), 0)

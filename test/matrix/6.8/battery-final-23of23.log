@@ -2,6 +2,8 @@
 # tree: v9.4 (c4b9347)
 # initrd sha256: f4c94aa74d07e2f3356dff2ed9e9faa159c3c4194c7e315ce195ba016b4f9c58
 # module sha256: eb1ed2f4c3482c305e3f78ce88d3ac405a297009b9f4bebab56ad18eed151ee6
+# note: hash/size reads on the armed VM are spoofed by C15; the values
+# above are the host-side artifact hashes (md5/size pre-spoof).
 # stager sha256: 32d49ea227adf6191c5bee4519e829602a6575c12f5bb40d14957a135ddb63bd
 
 === C1: decode ===

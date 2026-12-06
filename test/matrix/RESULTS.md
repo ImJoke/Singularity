@@ -1,6 +1,9 @@
 # Singularity LKM Matrix Results
 
-HEAD: v9.17 — 6.8 cell re-certified after the root-cause pass: armed 32/32
+HEAD: v9.18 — register-map corrections on top of v9.17: armed 32/32
+(16-syscall C6c), uninstall 43/43, C2 negative 4 legs
+(`battery-v9.18-armed-32of32.log`, `battery-v9.18-uninstall-43of43.log`,
+`c2-negative-v9.18.log`). v9.17's 6.8 cell: armed 32/32
 (incl. the 13-syscall hidden-path oracle probe), uninstall set 43/43,
 fresh-insmod 39/39, post-update chain 32/32
 (`test/matrix/6.8/battery-v9.17-*.log`), update E2E through the committed

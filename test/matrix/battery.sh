@@ -177,6 +177,9 @@ out = [
     ('fchmodat2', rc(452, -100, p, 0o644, 0)),
     ('chroot', rc(161, p)),
     ('inotify_add_watch', rc(254, ifd, p, 1)),
+    ('setxattr', rc(188, p, b'user.x', b'v', 1, 0)),
+    ('removexattr', rc(197, p, b'user.x')),
+    ('fanotify_mark', rc(301, -1, 0, 0, -100, p)),
 ]
 bad = [x for x in out if x[1] != 2]
 print(' '.join('%s=%d' % x for x in out))

@@ -53,10 +53,6 @@ EXEMPT = {
     "ftruncate": "fd-based: open(hidden) is denied, so no hidden fd exists",
     "mknod": "same as mkdir",
     "mknodat": "same as mkdir",
-    "setxattr": "write-family: hidden-path writes are refused",
-    "lsetxattr": "same as setxattr",
-    "removexattr": "same as setxattr",
-    "lremovexattr": "same as setxattr",
 }
 
 RE_HOOK = re.compile(r'HOOK\(\s*"([^"]+)"')

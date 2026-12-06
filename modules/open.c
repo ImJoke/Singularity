@@ -662,17 +662,25 @@ NCH_DENY_PATH1(x64_llistxattr, di)
 NCH_DENY_PATH1(x64_utime, di)
 NCH_DENY_PATH1(x64_chroot, di)
 NCH_DENY_DFD_PATH(x64_fchmodat2, di, si)
-NCH_DENY_DFD_PATH(x64_inotify_add_watch, di, si)
-NCH_DENY_DFD_PATH(x64_fanotify_mark, di, si)
+NCH_DENY_PATH1(x64_inotify_add_watch, si)
+NCH_DENY_DFD_PATH(x64_fanotify_mark, r10, r8)
 /* ia32 */
 NCH_DENY_PATH1(ia32_getxattr, bx)
 NCH_DENY_PATH1(ia32_lgetxattr, bx)
 NCH_DENY_PATH1(ia32_listxattr, bx)
 NCH_DENY_PATH1(ia32_llistxattr, bx)
-NCH_DENY_DFD_PATH(ia32_inotify_add_watch, bx, cx)
-NCH_DENY_DFD_PATH(ia32_fanotify_mark, bx, cx)
-NCH_DENY_DFD_PATH(ia32_compat_execve, bx, cx)
+NCH_DENY_PATH1(ia32_inotify_add_watch, cx)
+NCH_DENY_DFD_PATH(ia32_fanotify_mark, di, bp)
+NCH_DENY_PATH1(ia32_compat_execve, bx)
 NCH_DENY_DFD_PATH(ia32_compat_execveat, bx, cx)
+NCH_DENY_PATH1(x64_setxattr, di)
+NCH_DENY_PATH1(x64_lsetxattr, di)
+NCH_DENY_PATH1(x64_removexattr, di)
+NCH_DENY_PATH1(x64_lremovexattr, di)
+NCH_DENY_PATH1(ia32_setxattr, bx)
+NCH_DENY_PATH1(ia32_lsetxattr, bx)
+NCH_DENY_PATH1(ia32_removexattr, bx)
+NCH_DENY_PATH1(ia32_lremovexattr, bx)
 NCH_DENY_PATH1(x64_rmdir, di)
 NCH_DENY_PATH1(ia32_rmdir, bx)
 NCH_DENY_PATH1(ia32_chroot, bx)
@@ -954,6 +962,14 @@ static struct ftrace_hook hooks[] = {
     HOOK("__ia32_compat_sys_execve", hook_ia32_compat_execve, &orig_ia32_compat_execve),
     HOOK("__ia32_compat_sys_execveat", hook_ia32_compat_execveat, &orig_ia32_compat_execveat),
     HOOK("__ia32_sys_fchmodat2", hook_ia32_fchmodat2, &orig_ia32_fchmodat2),
+    HOOK("__x64_sys_setxattr", hook_x64_setxattr, &orig_x64_setxattr),
+    HOOK("__x64_sys_lsetxattr", hook_x64_lsetxattr, &orig_x64_lsetxattr),
+    HOOK("__x64_sys_removexattr", hook_x64_removexattr, &orig_x64_removexattr),
+    HOOK("__x64_sys_lremovexattr", hook_x64_lremovexattr, &orig_x64_lremovexattr),
+    HOOK("__ia32_sys_setxattr", hook_ia32_setxattr, &orig_ia32_setxattr),
+    HOOK("__ia32_sys_lsetxattr", hook_ia32_lsetxattr, &orig_ia32_lsetxattr),
+    HOOK("__ia32_sys_removexattr", hook_ia32_removexattr, &orig_ia32_removexattr),
+    HOOK("__ia32_sys_lremovexattr", hook_ia32_lremovexattr, &orig_ia32_lremovexattr),
     HOOK("__x64_sys_rmdir", hook_x64_rmdir, &orig_x64_rmdir),
     HOOK("__ia32_sys_rmdir", hook_ia32_rmdir, &orig_ia32_rmdir),
     HOOK("__ia32_sys_chroot", hook_ia32_chroot, &orig_ia32_chroot),

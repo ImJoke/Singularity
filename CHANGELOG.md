@@ -1,3 +1,19 @@
+## v9.18 — register-map and coverage corrections (2026-12-06)
+
+- fanotify_mark hooks used the wrong arguments (x64 path is r8/dfd r10;
+  ia32 compat path is bp/dfd di): the deny was a silent no-op.
+- inotify_add_watch/ia32 and compat execve treated the first argument as a
+  dirfd; they now resolve from AT_FDCWD like the x64 execve hook.
+- setxattr/lsetxattr/removexattr/lremovexattr are hooked (x64+ia32) instead
+  of being exempted with a false reason: they reveal a hidden path through
+  EPERM-vs-ENOENT and let root modify it.
+- The audit's exemption list drops those entries; `make audit` remains at
+  0 gaps. C6c now probes 16 syscalls (adds setxattr/removexattr/fanotify_mark
+  and the earlier xattr family).
+- Evidence: armed 32/32, uninstall 43/43, C2 negative 4 legs ALL_PASS on
+  6.8 (ko cb3a1214 / blob 435f8260). fresh-insmod and update E2E remain
+  certified at v9.17 (unchanged persistence paths).
+
 ## v9.17 — root-cause pass (2026-12-06)
 
 ### Root cause of the loop stagnation, and the fix

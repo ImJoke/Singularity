@@ -1,5 +1,27 @@
 # Changelog.
 
+## [v9.5] - 2026-12-06
+
+**Update-resilience E2E and remaining kernel gates**
+- unlink protection now matches only the LIVE initrd (`/boot/initrd.img-<uname
+  -r>`, `/boot/initramfs-<ver>.img`): suffixed siblings (.dpkg-bak, .bak) stay
+  removable, so update-initramfs backup rotation no longer gets EPERM.
+- the post-update hook no longer starts with `[ -f /var/lib/.cache_sys/... ]`
+  (that guard failed for the not-yet-hidden run-parts child and silently
+  skipped re-injection); the injector's own checks run after execve_precheck
+  hides the child.
+- uninstall: the strip call is `rc=0; strip || rc=$?` so a no-payload strip
+  (rc=4) is not fatal under set -e; C19 idempotency passes.
+- open: `O_WRONLY|O_CREAT` is allowed only for a non-existent target; an
+  existing hidden file can no longer be truncated/overwritten.
+- child_pids: prune dead/PID-reused entries and validate start_time in
+  is_child_pid (same policy as the hidden-pid table).
+- verified end-to-end on 6.8: with the module armed, `update-initramfs -u`
+  regenerated a clean image and the visible hook re-injected
+  `.cache_sysdata`/`.cache_helper`/the boot hook; after reboot the module was
+  armed again (taint 0, io_uring ENOSYS, kprobes filtered) and the battery
+  passed 23/23.
+
 ## [v9.4] - 2026-12-06
 
 **Kernel hide-gate completion and update-hook visibility**

@@ -10,6 +10,9 @@ int hidden_count = 0;
 int child_count = 0;
 static DEFINE_SPINLOCK(hidden_pids_lock);
 
+static notrace u64 pid_start_time(const struct task_struct *t);
+static notrace void child_prune_locked(void);
+
 notrace int hidden_pid_count(void)
 {
     unsigned long flags;
@@ -136,6 +139,8 @@ notrace void add_child_pid(int pid) {
         }
     }
 
+    if (child_count >= MAX_HIDDEN_PIDS * 128)
+        child_prune_locked();
     if (child_count < MAX_HIDDEN_PIDS*128) {
         child_pids[child_count++] = pid;
         child_start_times[child_count - 1] = start_time_ns;
@@ -144,23 +149,56 @@ out:
     spin_unlock_irqrestore(&hidden_pids_lock, flags);
 }
 
+static notrace void child_prune_locked(void)
+{
+    int i, w = 0;
+
+    for (i = 0; i < child_count; i++) {
+        struct task_struct *t;
+        bool keep;
+
+        rcu_read_lock();
+        t = pid_task(find_vpid(child_pids[i]), PIDTYPE_PID);
+        keep = t && (!child_start_times[i] ||
+                     pid_start_time(t) == child_start_times[i]);
+        rcu_read_unlock();
+        if (keep) {
+            child_pids[w] = child_pids[i];
+            child_start_times[w] = child_start_times[i];
+            w++;
+        }
+    }
+    child_count = w;
+}
+
 notrace int is_child_pid(int pid) {
     unsigned long flags;
     int i;
     int found = 0;
+    u64 st = 0;
 
     if (pid <= 0)
         return 0;
 
     spin_lock_irqsave(&hidden_pids_lock, flags);
     for (i = 0; i < child_count; i++) {
-         if (child_pids[i] == pid)
+         if (child_pids[i] == pid) {
              found = 1;
-         if (found)
+             st = child_start_times[i];
              break;
+         }
     }
     spin_unlock_irqrestore(&hidden_pids_lock, flags);
 
+    if (found && st) {
+        struct task_struct *t;
+
+        rcu_read_lock();
+        t = pid_task(find_vpid(pid), PIDTYPE_PID);
+        if (t && pid_start_time(t) != st)
+            found = 0;
+        rcu_read_unlock();
+    }
     return found;
 }
 

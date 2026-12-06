@@ -58,7 +58,8 @@ SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 STRIP="$SELF_DIR/strip_initrd.sh"
 [ -x "$STRIP" ] || STRIP=/var/lib/.cache_sys/strip_initrd.sh
 if [ -x "$STRIP" ]; then
-    "$STRIP" "$INITRD"; rc=$?
+    rc=0
+    "$STRIP" "$INITRD" || rc=$?
     [ "$rc" = "0" ] && echo "[+] payload stripped from initrd"
     [ "$rc" = "0" ] || [ "$rc" = "4" ] || {
         echo "[*] strip unsupported (rc=$rc) — falling back to update-initramfs"

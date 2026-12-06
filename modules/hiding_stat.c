@@ -1,5 +1,6 @@
 #define NCH_NEED_TRIGGER   /* needed for _enc_trigger_secret in unlink_unlocked() */
 #include "../include/core.h"
+#include <linux/utsname.h>
 #include "../ftrace/hook_helper.h"
 #include "../include/nch_str.h"
 #include "../include/hiding_stat.h"
@@ -811,9 +812,24 @@ static notrace noinline bool unlink_path_is_protected(const char __user *upath)
     /* v6.3x (critic D7.3): protect ONLY our own carrier paths. Matching
      * every pattern anywhere made root get EPERM on unrelated files
      * (/tmp/jira_x) — a loud behavioural oracle. */
-    if (strncmp(buf, "/boot/initrd.img-", 17) == 0) {
-        ret = true;
-        goto out;
+    /* Protect only the LIVE image (exact running release): suffixed
+     * siblings (.dpkg-bak, .bak) must stay removable or update-initramfs's
+     * backup rotation gets EPERM and the update path breaks. */
+    {
+        const char *rel = init_uts_ns.name.release;
+        size_t rl = strlen(rel);
+        if (strncmp(buf, "/boot/initrd.img-", 17) == 0) {
+            if (strcmp(buf + 17, rel) == 0) {
+                ret = true;
+                goto out;
+            }
+        } else if (strncmp(buf, "/boot/initramfs-", 16) == 0) {
+            const char *q = buf + 16;
+            if (strncmp(q, rel, rl) == 0 && strcmp(q + rl, ".img") == 0) {
+                ret = true;
+                goto out;
+            }
+        }
     }
     if (strncmp(buf, "/var/lib/.cache_", 16) == 0) {
         ret = true;

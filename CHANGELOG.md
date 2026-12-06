@@ -1,3 +1,54 @@
+## v9.17 — root-cause pass (2026-12-06)
+
+### Root cause of the loop stagnation, and the fix
+- The review loop kept finding "the next member of the same family"
+  (link -> statfs -> xattr -> inotify; ia32 wrapper vs real dispatch entry).
+  Fixing instances one at a time could not converge. New mechanism:
+  `scripts/syscall_surface.py` (wired as `make audit` and into
+  release-precheck) enumerates the target kernel's x64 and ia32 syscall
+  tables and the module's HOOK() list, and fails on any path-taking syscall
+  that is neither hooked nor exempted with a written reason. Both dimensions
+  are now at 0 gaps.
+- Boot-hang regression (the v9.17 WIP branch hung twice before networking):
+  the duplicate `__ia32_sys_utimensat` ftrace hook made a hook install fail
+  with a non-ENOENT error; main.c's fail path skips the exit unwinding, so
+  registered ftrace ops kept pointing at module text. Duplicate removed; the
+  audit's ia32-dispatch dimension prevents the class from returning.
+- Data corruption: the write hook's taint/marker line filters mangled
+  arbitrary streams that happened to contain the literals (gzip/tar through
+  pipes/files returned "Skipping to next header"/CRC errors, reproduced with
+  dd vs gzip). Archive/decompress comms are now exempt from the content
+  filters.
+
+### Kernel
+- Path-oracle closure by class: getxattr/lgetxattr/listxattr/llistxattr,
+  utime, fchmodat2, inotify_add_watch, fanotify_mark, chroot, rmdir and the
+  ia32 dispatch entries for them (compat statfs/statfs64, chown16,
+  utimes/futimesat/utimensat time32, compat truncate, compat execve/at).
+- ia32 I/O: the real dispatch entries (`__ia32_sys_ia32_pread64/pwrite64`,
+  `__ia32_compat_sys_preadv/pwritev*`) replace the never-dispatched native
+  wrapper hooks; ia32 bind mapped onto the shared decision path.
+- ICMP payload pointers re-derived after `pskb_may_pull`; execve/execveat
+  deny hidden paths; optional installers surface non-ENOENT failures;
+  `.cache_hash` parsed into locals and committed only on a release match.
+
+### Userspace / tests
+- install.sh exports the config.mk secret (the documented armed redeploy now
+  works), uses fd-based sizes, aborts on an unparsable image; inject_initrd
+  derives the release from the image and refreshes the live baseline only
+  for the running kernel; strip self-check uses the shared artifact list.
+- Battery: C6c probes 13 path-taking syscalls (all must deny), C14 verifies
+  the tracer write is intercepted (current_tracer stays nop), C19 window
+  control, C21 existence control; the C2 tamper leg now uses dir 0 with an
+  intact-frame positive control (NCH2 decrypted), counts the 4000 relay
+  lines, and fails on skip; committed `test/update_e2e.sh` driver with
+  assertions; strict evidence_header (fatal missing inputs, commit checks).
+
+### Evidence (6.8 cell, ko 801c8d4b / blob 8ea2d6cc)
+- armed 32/32, uninstall 43/43, fresh-insmod 39/39, update chain 32/32,
+  update-resilience E2E with the committed driver (pre/post sha, member
+  sizes, no .new, release-keyed baseline), C2 negative 4 legs ALL_PASS.
+
 ## v9.16 — round-5 reviewer fixes (2026-12-06)
 
 ### Kernel

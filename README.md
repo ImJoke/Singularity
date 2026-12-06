@@ -492,7 +492,7 @@ Hidden processes and connections generate zero events visible to eBPF security t
 
 | Kernel Version | Distribution | Status | Notes |
 |---------------|--------------|--------|-------|
-| 6.8.0-147-generic | Ubuntu 24.04 | Stable (v9.14 log) | Primary validated cell, 39/39 |
+| 6.8.0-147-generic | Ubuntu 24.04 | Stable (v9.17 log) | Primary validated cell, 32/32 armed |
 | 6.12.0-174.el10.x86_64 | CentOS Stream 10 | Unverified (v9) | RHEL-based kernel |
 | 6.12.48+deb13-amd64 | Debian 13 (Trixie) | Unverified (v9) | Debian kernel |
 | 6.17.8-300.fc43.x86_64 | Fedora 43 | Unverified (v9) | SELinux enforcing bypass validated (v8) |

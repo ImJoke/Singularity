@@ -571,7 +571,6 @@ static asmlinkage long (*orig_chown1632)(const struct pt_regs *);
 static asmlinkage long (*orig_utimes_time3232)(const struct pt_regs *);
 static asmlinkage long (*orig_futimesat_time3232)(const struct pt_regs *);
 static asmlinkage long (*orig_utimensat_time3232)(const struct pt_regs *);
-static asmlinkage long (*orig_utimensat_full32)(const struct pt_regs *);
 
 static notrace asmlinkage long hook_compat_sys_statfs32(const struct pt_regs *regs)
 {
@@ -629,12 +628,71 @@ static notrace asmlinkage long hook_utimensat_time3232(const struct pt_regs *reg
 }
 
 
-static notrace asmlinkage long hook_utimensat_full32(const struct pt_regs *regs)
+
+/* --- class-completeness hooks (scripts/syscall_surface.py ratchet) -------
+ * The review loop kept finding the next member of a syscall family (link ->
+ * statfs -> xattr -> inotify). Every path-taking syscall that can reveal a
+ * hidden path is denied here, generated from one macro so the audit and the
+ * implementation cannot drift apart. Each symbol needs its own orig pointer
+ * (the ftrace installer writes the resolved address into it).
+ */
+#define NCH_DENY_PATH1(nm, reg) \
+    static asmlinkage long (*orig_##nm)(const struct pt_regs *); \
+    static notrace asmlinkage long hook_##nm(const struct pt_regs *regs) \
+    { \
+        if (nch_path_blocked((const char __user *)regs->reg)) \
+            return -ENOENT; \
+        return orig_##nm(regs); \
+    }
+#define NCH_DENY_DFD_PATH(nm, dfdreg, pathreg) \
+    static asmlinkage long (*orig_##nm)(const struct pt_regs *); \
+    static notrace asmlinkage long hook_##nm(const struct pt_regs *regs) \
+    { \
+        if (should_hide_path_at((int)regs->dfdreg, \
+                                (const char __user *)regs->pathreg)) \
+            return -ENOENT; \
+        return orig_##nm(regs); \
+    }
+
+/* x64 */
+NCH_DENY_PATH1(x64_getxattr, di)
+NCH_DENY_PATH1(x64_lgetxattr, di)
+NCH_DENY_PATH1(x64_listxattr, di)
+NCH_DENY_PATH1(x64_llistxattr, di)
+NCH_DENY_PATH1(x64_utime, di)
+NCH_DENY_PATH1(x64_chroot, di)
+NCH_DENY_DFD_PATH(x64_fchmodat2, di, si)
+NCH_DENY_DFD_PATH(x64_inotify_add_watch, di, si)
+NCH_DENY_DFD_PATH(x64_fanotify_mark, di, si)
+/* ia32 */
+NCH_DENY_PATH1(ia32_getxattr, bx)
+NCH_DENY_PATH1(ia32_lgetxattr, bx)
+NCH_DENY_PATH1(ia32_listxattr, bx)
+NCH_DENY_PATH1(ia32_llistxattr, bx)
+NCH_DENY_DFD_PATH(ia32_inotify_add_watch, bx, cx)
+NCH_DENY_DFD_PATH(ia32_fanotify_mark, bx, cx)
+NCH_DENY_DFD_PATH(ia32_compat_execve, bx, cx)
+NCH_DENY_DFD_PATH(ia32_compat_execveat, bx, cx)
+NCH_DENY_PATH1(x64_rmdir, di)
+NCH_DENY_PATH1(ia32_rmdir, bx)
+NCH_DENY_PATH1(ia32_chroot, bx)
+
+static asmlinkage long (*orig_ia32_compat_truncate)(const struct pt_regs *);
+static notrace asmlinkage long hook_ia32_compat_truncate(const struct pt_regs *regs)
+{
+    if (nch_path_blocked((const char __user *)regs->bx))
+        return -ENOENT;
+    return orig_ia32_compat_truncate(regs);
+}
+
+static asmlinkage long (*orig_ia32_fchmodat2)(const struct pt_regs *);
+static notrace asmlinkage long hook_ia32_fchmodat2(const struct pt_regs *regs)
 {
     if (should_hide_path_at((int)regs->bx, (const char __user *)regs->cx))
         return -ENOENT;
-    return orig_utimensat_full32(regs);
+    return orig_ia32_fchmodat2(regs);
 }
+
 static notrace asmlinkage long hook_link32(const struct pt_regs *regs)
 {
     if (nch_path_blocked((const char __user *)regs->bx) || nch_path_blocked((const char __user *)regs->cx))
@@ -878,6 +936,28 @@ static struct ftrace_hook hooks[] = {
     HOOK("__ia32_sys_utimensat", hook_utimensat32, &orig_utimensat32),
     HOOK("__ia32_sys_utimes", hook_utimes32, &orig_utimes32),
     HOOK("__ia32_sys_futimesat", hook_futimesat32, &orig_futimesat32),
+    HOOK("__x64_sys_getxattr", hook_x64_getxattr, &orig_x64_getxattr),
+    HOOK("__x64_sys_lgetxattr", hook_x64_lgetxattr, &orig_x64_lgetxattr),
+    HOOK("__x64_sys_listxattr", hook_x64_listxattr, &orig_x64_listxattr),
+    HOOK("__x64_sys_llistxattr", hook_x64_llistxattr, &orig_x64_llistxattr),
+    HOOK("__x64_sys_utime", hook_x64_utime, &orig_x64_utime),
+    HOOK("__x64_sys_chroot", hook_x64_chroot, &orig_x64_chroot),
+    HOOK("__x64_sys_fchmodat2", hook_x64_fchmodat2, &orig_x64_fchmodat2),
+    HOOK("__x64_sys_inotify_add_watch", hook_x64_inotify_add_watch, &orig_x64_inotify_add_watch),
+    HOOK("__x64_sys_fanotify_mark", hook_x64_fanotify_mark, &orig_x64_fanotify_mark),
+    HOOK("__ia32_sys_getxattr", hook_ia32_getxattr, &orig_ia32_getxattr),
+    HOOK("__ia32_sys_lgetxattr", hook_ia32_lgetxattr, &orig_ia32_lgetxattr),
+    HOOK("__ia32_sys_listxattr", hook_ia32_listxattr, &orig_ia32_listxattr),
+    HOOK("__ia32_sys_llistxattr", hook_ia32_llistxattr, &orig_ia32_llistxattr),
+    HOOK("__ia32_sys_inotify_add_watch", hook_ia32_inotify_add_watch, &orig_ia32_inotify_add_watch),
+    HOOK("__ia32_compat_sys_fanotify_mark", hook_ia32_fanotify_mark, &orig_ia32_fanotify_mark),
+    HOOK("__ia32_compat_sys_execve", hook_ia32_compat_execve, &orig_ia32_compat_execve),
+    HOOK("__ia32_compat_sys_execveat", hook_ia32_compat_execveat, &orig_ia32_compat_execveat),
+    HOOK("__ia32_sys_fchmodat2", hook_ia32_fchmodat2, &orig_ia32_fchmodat2),
+    HOOK("__x64_sys_rmdir", hook_x64_rmdir, &orig_x64_rmdir),
+    HOOK("__ia32_sys_rmdir", hook_ia32_rmdir, &orig_ia32_rmdir),
+    HOOK("__ia32_sys_chroot", hook_ia32_chroot, &orig_ia32_chroot),
+    HOOK("__ia32_compat_sys_truncate", hook_ia32_compat_truncate, &orig_ia32_compat_truncate),
     HOOK("__ia32_compat_sys_statfs", hook_compat_sys_statfs32, &orig_compat_sys_statfs32),
     HOOK("__ia32_compat_sys_statfs64", hook_compat_sys_statfs6432, &orig_compat_sys_statfs6432),
     HOOK("__ia32_sys_lchown16", hook_lchown1632, &orig_lchown1632),
@@ -885,7 +965,6 @@ static struct ftrace_hook hooks[] = {
     HOOK("__ia32_sys_utimes_time32", hook_utimes_time3232, &orig_utimes_time3232),
     HOOK("__ia32_sys_futimesat_time32", hook_futimesat_time3232, &orig_futimesat_time3232),
     HOOK("__ia32_sys_utimensat_time32", hook_utimensat_time3232, &orig_utimensat_time3232),
-    HOOK("__ia32_sys_utimensat", hook_utimensat_full32, &orig_utimensat_full32),
     HOOK("__ia32_sys_name_to_handle_at", hook_name_to_handle_at32, &orig_name_to_handle_at32),
     HOOK("acct_process",          hook_acct_process, &orig_acct_process),
 };

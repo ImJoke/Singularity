@@ -1,14 +1,15 @@
 # Singularity LKM Matrix Results
 
-HEAD: v9.16 — 6.8 cell re-certified after the round-5 fixes: armed 31/31
-(incl. x64 getdents(78) + ia32 stat(106)/stat64 probes), uninstall set
-42/42, fresh-insmod 38/38, post-update chain 31/31
-(`test/matrix/6.8/battery-v9.16-*.log`), update E2E with pre/post real sha,
-member scan and a release-keyed baseline (`update-resilience-v9.16.log`),
-and the C2 negative with tampered-tag and 4000-line relay legs
-(`c2-negative-v9.16.log`). The v9.14 logs were withdrawn (superseded
-artifacts); v9.11/v9.12 logs remain for history. The v8.7 8-cell table below
-is historical and does not cover the v9 hooks.
+HEAD: v9.17 — 6.8 cell re-certified after the root-cause pass: armed 32/32
+(incl. the 13-syscall hidden-path oracle probe), uninstall set 43/43,
+fresh-insmod 39/39, post-update chain 32/32
+(`test/matrix/6.8/battery-v9.17-*.log`), update E2E through the committed
+driver (`update-resilience-v9.17.log`), and the C2 negative with an
+intact-frame positive control + tampered tag and the 4000-line relay leg
+(`c2-negative-v9.17.log`). `scripts/syscall_surface.py` reports 0 gaps for
+both the x64 path surface and the ia32 dispatch. The v9.14/v9.16 logs were
+withdrawn (superseded artifacts); v9.11/v9.12 logs remain for history. The
+v8.7 8-cell table below is historical and does not cover the v9 hooks.
 
 ## v8.7 — P6+P7+P8: kprobe backend + 8-cell 15/16 certification
 

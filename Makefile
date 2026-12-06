@@ -171,6 +171,7 @@ print('#endif'); \
 # Hard-fail on the public dev secret (critic: warn-only is not enough).
 # Escape hatch for local testing: RELEASE_ALLOW_DEFAULT=1.
 release-precheck: check-config $(TRIGGER_HDR)
+	@python3 $(NCH_DIR)/scripts/syscall_surface.py --headers $(KDIR) --src $(NCH_DIR) --soft
 	@if [ "$(TRIGGER_SECRET)" = "singtrig-dev-secret-32-bytes-ok!" ]; then \
 		if [ "$(RELEASE_ALLOW_DEFAULT)" = "1" ]; then \
 			echo "[precheck] TRIGGER_SECRET = public default (allowed)"; \
@@ -304,6 +305,13 @@ release-artifacts: release-precheck release-strip $(RELEASE_DIR)/stager $(RELEAS
 	@echo "Blob:    dist/blob.bin"
 	@echo "Stager:  dist/stager"
 	@echo "Loader:  dist/loader (C2: $(C2_IP):$(C2_PORT))"
+
+# ---- Syscall-surface audit (root-cause ratchet) ----
+# Class-completeness gate: every path-taking syscall in the target's x64/ia32
+# tables must be hooked or exempted in scripts/syscall_surface.py. Fixing
+# instances one at a time made the review loop oscillate.
+audit:
+	python3 $(NCH_DIR)/scripts/syscall_surface.py --headers $(KDIR) --src $(NCH_DIR)
 
 # ---- Tests: raw-ABI probe (ia32 int 0x80 + getdents) ----
 # -no-pie: int 0x80 truncates pointers to 32 bits; a PIE load address

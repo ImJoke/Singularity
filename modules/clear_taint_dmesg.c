@@ -2747,15 +2747,15 @@ static struct ftrace_hook hooks[] = {
     HOOK("__x64_sys_read", hook_read, &orig_read),
     HOOK("__ia32_sys_read", hook_read_ia32, &orig_read_ia32),
     HOOK("__x64_sys_pread64", hook_pread64, &orig_pread64),
-    HOOK("__ia32_sys_pread64", hook_pread64_ia32, &orig_pread64_ia32),
+    HOOK("__ia32_sys_ia32_pread64", hook_pread64_ia32, &orig_pread64_ia32),
     HOOK("__x64_sys_readv", hook_readv, &orig_readv),
     HOOK("__ia32_sys_readv", hook_readv_ia32, &orig_readv_ia32),
     HOOK("__x64_sys_preadv", hook_preadv, &orig_preadv),
-    HOOK("__ia32_sys_preadv", hook_preadv_ia32, &orig_preadv_ia32),
+    HOOK("__ia32_compat_sys_preadv", hook_preadv_ia32, &orig_preadv_ia32),
     /* v8.6 (L4): preadv2 was unhooked — a read path that bypassed all
      * filtering. Available on all targets (kernel >= 4.6). */
     HOOK("__x64_sys_preadv2", hook_preadv2, &orig_preadv2),
-    HOOK("__ia32_sys_preadv2", hook_preadv2_ia32, &orig_preadv2_ia32),
+    HOOK("__ia32_compat_sys_preadv2", hook_preadv2_ia32, &orig_preadv2_ia32),
     HOOK("do_syslog", hook_do_syslog, &orig_do_syslog),
     HOOK("sched_debug_show", hook_sched_debug_show, &orig_sched_debug_show),
 };

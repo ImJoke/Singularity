@@ -162,17 +162,28 @@ p = b'/tmp/jira_c6c_hidden'
 buf = ctypes.create_string_buffer(256)
 h = ctypes.create_string_buffer(128)
 mnt = ctypes.c_int(0)
+ifd = libc.inotify_init1(0)
 out = [
     ('link', rc(86, p, b'/tmp/c6c_link')),
     ('statfs', rc(137, p, buf)),
     ('chmod', rc(90, p, 0o644)),
     ('name_to_handle_at', rc(303, -100, p, h, ctypes.byref(mnt), 0)),
+    ('getxattr', rc(191, p, b'user.x', buf, 256)),
+    ('lgetxattr', rc(192, p, b'user.x', buf, 256)),
+    ('listxattr', rc(194, p, buf, 256)),
+    ('llistxattr', rc(195, p, buf, 256)),
+    ('utime', rc(132, p, None)),
+    ('rmdir', rc(84, p)),
+    ('fchmodat2', rc(452, -100, p, 0o644, 0)),
+    ('chroot', rc(161, p)),
+    ('inotify_add_watch', rc(254, ifd, p, 1)),
 ]
+bad = [x for x in out if x[1] != 2]
 print(' '.join('%s=%d' % x for x in out))
 PY
 )
-if [ "$c6c" = "link=2 statfs=2 chmod=2 name_to_handle_at=2" ]; then
-    ok "hidden-path oracles denied (link/statfs/chmod/name_to_handle_at)"
+if [ -n "$c6c" ] && ! printf '%s' "$c6c" | grep -qE '=[^2]( |$)'; then
+    ok "hidden-path oracles denied (13 path-taking syscalls)"
 else
     bad "hidden-path oracle leak: $c6c"
 fi
@@ -488,11 +499,14 @@ fi
 oops_after=$(sudo -n dmesg 2>/dev/null | grep -cE "Oops: |kernel BUG at" || true)
 if [ -z "$oops_after$oops_before" ]; then
     bad "tracer oops comparison unavailable (dmesg unreadable)"
-elif [ "$oops_after" = "$oops_before" ] && \
-     { [ "$_do_func_tracer" = "0" ] || [ "$tracer_readback" = "function" ]; }; then
-    ok "tracer-enable no-kill (current_tracer='${tracer_readback:-n/a}')"
-else
+elif [ "$oops_after" != "$oops_before" ]; then
     bad "oops delta: $oops_before->$oops_after tracer='$tracer_readback'"
+elif [ "$_do_func_tracer" = "1" ] && [ "$tracer_readback" != "nop" ]; then
+    # The module's write filter must keep current_tracer pinned at nop
+    # (anti-ftrace); a successful 'function' readback means it is bypassed.
+    bad "tracer write not intercepted (current_tracer='$tracer_readback')"
+else
+    ok "tracer write intercepted (current_tracer='${tracer_readback:-n/a}'), no oops"
 fi
 
 if [ "$_do_func_tracer" = "1" ]; then

@@ -252,9 +252,9 @@ module is loaded — this causes boot hang on some systems.
 | Loader at rest | Embedded in the module; exec'd from tmpfs (RAM) and unlinked — no loader file on the rootfs |
 | Persistence at rest | initrd-embedded (kernel-level, Path A/B); systemd unit (Path C, 4.4 only); **no plaintext .ko, no cron, no daemon** |
 | Disk artifacts (honest) | **4 artefacts**, not zero: repacked initrd (payload inside), `/var/lib/.cache_sys/`, `/etc/initramfs/post-update.d/zz-netcore`, and (while blocked by us) the live initrd which is now unlink-protected. No initrd backup copy is kept. |
-| Initrd camouflage | dentry/read camouflage (v6 F2) DISABLED (2 host crashes); the v9 stat/fstat spoof + write-hook hash substitution ARE active (C15); size/md5 delta remains visible to FIM |
+| Initrd camouflage | dentry/read camouflage (v6 F2) DISABLED (2 host crashes); the v9 stat/fstat spoof is active and verified (C15); the write-hook sha256 substitution exists but is not asserted by the battery yet (C20 pending); size delta remains visible to FIM |
 | mod_tree (v6, F3.1) | within_module → nch_self range check — VERIFIED stable; mod_tree entry removal code exists but untested (disabled) → Volatility `linux.hidden_modules` still finds it |
-| Bolt-on protections | `unlink`/`unlinkat`/`rename`/`renameat2` denied for pattern paths + live initrd (unlock: `/var/lib/.cache_unlock`); bind :443 (v4+v6) → EADDRINUSE; persistence survives `update-initramfs -u` via post-update hook |
+| Bolt-on protections | `unlink`/`unlinkat`/`rename`/`renameat2` denied for pattern paths + live initrd (unlock: derived `/var/lib/.<sha256(secret+"ul")[:8]>` via scripts/unlock.py; the legacy fixed path was removed in v8.10); bind :443 (v4+v6) → EADDRINUSE; persistence survives `update-initramfs -u` via post-update hook |
 | Known leak | blob+stager are plaintext inside the initrd cpio and the ChaCha key is prefixed to the blob — offline decryption is trivial |
 
 ## Troubleshooting

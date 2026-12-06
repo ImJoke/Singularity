@@ -106,15 +106,23 @@ def main():
     if "--verify" in args:
         if verify_token(path, secret):
             print(f"[+] Valid unlock token at {path}")
+            sys.exit(0)
         else:
             print(f"[-] No valid token at {path}")
-        return
+            sys.exit(1)
 
     if "--write" in args:
-        if os.geteuid() != 0:
-            # Try anyway, might succeed if path is writable
-            pass
-        write_token(path, secret)
+        try:
+            write_token(path, secret)
+        except OSError:
+            # While the module is armed, an existing token is hidden from
+            # stat and its open(O_CREAT|O_TRUNC) is denied. Remove the stale
+            # entry (unlink of the token path is not protected) and retry.
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+            write_token(path, secret)
         return
 
     # Default: dry run — print what would be written

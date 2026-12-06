@@ -164,8 +164,8 @@ static notrace void child_prune_locked(void)
             if (l)
                 t = l;
         }
-        keep = t && (!child_start_times[i] ||
-                     pid_start_time(t) == child_start_times[i]);
+        keep = t && child_start_times[i] &&
+               pid_start_time(t) == child_start_times[i];
         rcu_read_unlock();
         if (keep) {
             child_pids[w] = child_pids[i];
@@ -240,8 +240,8 @@ static notrace void hidden_prune_locked(void)
             if (l)
                 t = l;
         }
-        keep = t && (!hidden_start_times[i] ||
-                     pid_start_time(t) == hidden_start_times[i]);
+        keep = t && hidden_start_times[i] &&
+               pid_start_time(t) == hidden_start_times[i];
         rcu_read_unlock();
         if (keep) {
             hidden_pids[w] = hidden_pids[i];

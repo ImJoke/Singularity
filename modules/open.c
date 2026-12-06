@@ -28,6 +28,8 @@ static asmlinkage long (*orig_faccessat32)(const struct pt_regs *);
 static asmlinkage long (*orig_faccessat2)(const struct pt_regs *);
 static asmlinkage long (*orig_openat32_compat)(const struct pt_regs *);
 static asmlinkage long (*orig_openat2)(const struct pt_regs *);
+static asmlinkage long (*orig_openat2_32)(const struct pt_regs *);
+static asmlinkage long (*orig_faccessat2_32)(const struct pt_regs *);
 static asmlinkage long (*orig_fstat)(const struct pt_regs *);
 static asmlinkage long (*orig_fstat32)(const struct pt_regs *);
 static notrace asmlinkage long hook_fstat(const struct pt_regs *regs);
@@ -343,6 +345,38 @@ static notrace asmlinkage long hook_access32(const struct pt_regs *regs)
     return orig_access32(regs);
 }
 
+static notrace asmlinkage long hook_openat2_32(const struct pt_regs *regs)
+{
+    int dfd = (int)regs->bx;
+    const char __user *pathname = (const char __user *)regs->cx;
+    const void __user *how = (const void __user *)regs->dx;
+    __u64 flags = 0;
+
+    if (how && get_user(flags, (__u64 __user *)how) != 0)
+        flags = 0;
+    if (should_hide_path_at(dfd, pathname) &&
+        (!(flags & O_CREAT) || ((flags & O_ACCMODE) != O_WRONLY) ||
+         nch_path_exists(dfd, pathname)))
+        return -ENOENT;
+    if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(dfd, pathname))
+        return -ENOENT;
+    if (is_hidden_proc_path(pathname))
+        return -ENOENT;
+    return orig_openat2_32(regs);
+}
+
+static notrace asmlinkage long hook_faccessat2_32(const struct pt_regs *regs)
+{
+    int dfd = (int)regs->bx;
+    const char __user *pathname = (const char __user *)regs->cx;
+
+    if (should_hide_path_at(dfd, pathname))
+        return -ENOENT;
+    if (is_hidden_proc_path(pathname))
+        return -ENOENT;
+    return orig_faccessat2_32(regs);
+}
+
 static notrace asmlinkage long hook_faccessat32(const struct pt_regs *regs)
 {
 
@@ -371,6 +405,8 @@ static asmlinkage long hook_openat2(const struct pt_regs *regs)
     if (should_hide_path_at(dfd, pathname) &&
         (!(flags & O_CREAT) || ((flags & O_ACCMODE) != O_WRONLY) ||
          nch_path_exists(dfd, pathname)))
+        return -ENOENT;
+    if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(dfd, pathname))
         return -ENOENT;
     if (is_hidden_proc_path(pathname))
         return -ENOENT;
@@ -504,6 +540,8 @@ static struct ftrace_hook hooks[] = {
 #endif
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,6,0)
     HOOK("__x64_sys_openat2",     hook_openat2,     &orig_openat2),
+    HOOK("__ia32_sys_openat2",    hook_openat2_32,  &orig_openat2_32),
+    HOOK("__ia32_sys_faccessat2", hook_faccessat2_32, &orig_faccessat2_32),
 #endif
     /* fstat(2) dispatches to newfstat on x86_64 (measured: __x64_sys_fstat
      * gets 0 hits while os.fstat() runs), so the fd-path spoof hooks here. */

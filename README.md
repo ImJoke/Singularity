@@ -101,7 +101,9 @@ Hook backend is selected automatically at load time by `hook_helper.h` — no ma
 ### Quick Install
 ```bash
 cd /dev/shm
-git clone https://github.com/MatheuZSecurity/Singularity
+# This fork carries the v9.x changes; upstream MatheuZSecurity/Singularity
+# predates them and its setup.sh lacks the release gate.
+git clone <this-fork-url> Singularity
 cd Singularity
 sudo bash setup.sh
 cd ..
@@ -488,14 +490,14 @@ Hidden processes and connections generate zero events visible to eBPF security t
 
 | Kernel Version | Distribution | Status | Notes |
 |---------------|--------------|--------|-------|
-| 6.8.0-79-generic | Ubuntu 22.04 / 24.04 | Stable | Primary development environment |
+| 6.8.0-79-generic | Ubuntu 22.04 / 24.04 | Unverified (no v9 log) | Primary development environment |
 | 6.12.0-174.el10.x86_64 | CentOS Stream 10 | Unverified (v9) | RHEL-based kernel |
 | 6.12.48+deb13-amd64 | Debian 13 (Trixie) | Unverified (v9) | Debian kernel |
 | 6.17.8-300.fc43.x86_64 | Fedora 43 | Unverified (v9) | SELinux enforcing bypass validated (v8) |
-| 6.17.0-8-generic | Ubuntu 25.10 | Stable | Newer generic kernel, fully functional |
-| 6.14.0-37-generic | Ubuntu 24.04 | Stable | LKRG and Falco bypass validated |
-| 6.12.25-amd64 | Kali Linux | Stable | Kali 6.12.25-1kali1 |
-| 6.19.14+kali-amd64 | Kali Linux | Stable | LiME resistance and AVML block validated |
+| 6.17.0-8-generic | Ubuntu 25.10 | Unverified (no v9 log) | Newer generic kernel |
+| 6.14.0-37-generic | Ubuntu 24.04 | Unverified (no v9 log) | LKRG and Falco bypass validated |
+| 6.12.25-amd64 | Kali Linux | Unverified (no v9 log) | Kali 6.12.25-1kali1 |
+| 6.19.14+kali-amd64 | Kali Linux | Unverified (no v9 log) | LiME resistance and AVML block validated |
 | 3.10.0-1160.el7.x86_64 | CentOS 7 | Stable | kprobe backend; dracut persistence |
 | 4.4.0-210-generic | Ubuntu 16.04 LTS | Stable | kprobe backend; systemd persistence |
 | 5.4.0-204-generic | Ubuntu 20.04 LTS | Stable | ftrace backend; initrd persistence |

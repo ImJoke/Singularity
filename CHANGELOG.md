@@ -1,3 +1,41 @@
+## v9.13 — round-2 critic fixes (2026-12-06)
+
+### Kernel
+- `openat2`: write-intent gate for the live initrd / zz-netcore (x64); ia32
+  `openat2` and `faccessat2` hooks registered.
+- `renameat` and `renameat2` hooked on x64 and ia32; bare `unlink`/`rename`
+  now return `ENOENT` like their *at variants (was `EPERM`).
+- Rename/unlink protection exempts hidden operator pids and the unlock
+  window (both the syscall predicates and the atomic kernel-string twin).
+- `hidden_pids`: the prune drops zero-start_time entries; the unlock probe is
+  refreshed once per hook call instead of twice.
+
+### Userspace
+- `scripts/unlock.py`: `--verify` exits 0/1; `--write` removes a stale
+  hidden token and retries, so a correct-secret uninstall works from any state.
+- `persist/uninstall.sh`: the residue gate covers all seven staged artifact
+  classes and re-scans every boot image (decompressor rc checked); initrd
+  fallback failures exit non-zero.
+- `server/dropper_server.py`: cache-hit checks `orig.ko.enc` (the file the
+  cache actually stores), not `blob.bin`.
+
+### Battery / evidence
+- C20: sha256 camouflage vs the recorded baseline digest.
+- C21: bare `renameat` (264), `openat2` write intent (437) and `faccessat2`
+  (439) must return ENOENT.
+- C17 and the C19 window control now use a real hidden marker; C19 stages
+  the artifact set inside the unlock window, so its "removed" assertions
+  cannot pass vacuously.
+- 39/39 on 6.8.0-147 (`battery-v9.13-39of39.log`); locked-update E2E with
+  pre/post real sha, member scan and `.new` check
+  (`update-resilience-v9.13.log`).
+
+### Docs
+- README kernel table marks cells without a committed v9 log as unverified;
+  the clone step names this fork (upstream predates the v9 gates).
+- OPERATOR: derived unlock path; the sha256-substitution claim is scoped to
+  what C15/C20 actually assert.
+
 # Changelog.
 
 ## [v9.12] - 2026-12-06

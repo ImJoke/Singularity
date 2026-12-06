@@ -63,8 +63,12 @@ if [ -x "$STRIP" ]; then
     [ "$rc" = "0" ] && echo "[+] payload stripped from initrd"
     [ "$rc" = "0" ] || [ "$rc" = "4" ] || {
         echo "[*] strip unsupported (rc=$rc) — falling back to update-initramfs"
-        update-initramfs -u >/dev/null 2>&1 && echo "[+] initrd regenerated" \
-            || echo "[!] update-initramfs failed — reboot then re-run"
+        if update-initramfs -u >/dev/null 2>&1; then
+            echo "[+] initrd regenerated"
+        else
+            echo "[!] update-initramfs failed — initrd may still carry the payload"
+            exit 1
+        fi
     }
 else
     update-initramfs -u >/dev/null 2>&1 && echo "[+] initrd regenerated" \
@@ -72,10 +76,14 @@ else
 fi
 # Strip every remaining initrd too: after a kernel upgrade the previous
 # kernel's image would otherwise re-arm the module on the next old-kernel boot.
+stripfail=0
 for f in /boot/initrd.img-* /boot/initramfs-*.img; do
     [ -f "$f" ] || continue
     [ "$f" = "$INITRD" ] && continue
-    [ -x "$STRIP" ] && "$STRIP" "$f" >/dev/null 2>&1 || true
+    [ -x "$STRIP" ] || { stripfail=1; break; }
+    "$STRIP" "$f" >/dev/null 2>&1; rs=$?
+    [ "$rs" = "0" ] || [ "$rs" = "4" ] || {
+        echo "[!] strip failed for $f (rc=$rs)"; stripfail=1; }
 done
 rm -rf /var/lib/.cache_sys 2>/dev/null || true
 echo "[+] staged payload dir removed"
@@ -102,9 +110,43 @@ echo "[+] legacy files removed"
 
 echo ""
 resid=0
+[ "$stripfail" = "1" ] && resid=1
+# Re-scan every boot image: a payload that survived a failed strip would
+# re-arm the module on the next boot.
+python3 - "$SELF_DIR" <<'PY' || { echo "[!] payload still present in a boot image"; resid=1; }
+import glob, os, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from initrd_inject import split_initrd, DEC
+from cpio_edit import ARTIFACTS
+NAMES = [n.encode() for n in ARTIFACTS]
+for path in sorted(glob.glob('/boot/initrd.img-*') + glob.glob('/boot/initramfs-*.img')):
+    if not os.path.isfile(path):
+        continue
+    data = open(path, 'rb').read()
+    parts = split_initrd(data)
+    if parts:
+        _early, main, key = parts
+        if key != 'cpio':
+            r = subprocess.run(DEC[key], input=main, capture_output=True)
+            if r.returncode != 0:
+                print('[!] %s: decompress failed rc=%d' % (path, r.returncode))
+                sys.exit(1)
+            main = r.stdout
+        blob = _early + main
+    else:
+        blob = data
+    if any(n in blob for n in NAMES):
+        print('[!] payload in %s' % path)
+        sys.exit(1)
+sys.exit(0)
+PY
 [ -e /var/lib/.cache_hash ] && { echo "[!] baseline remains"; resid=1; }
 [ -e /etc/initramfs/post-update.d/zz-netcore ] && { echo "[!] update hook remains"; resid=1; }
 [ -d /var/lib/.cache_sys ] && { echo "[!] payload dir remains"; resid=1; }
+[ -e /var/lib/.cache_helper ] && { echo "[!] .cache_helper remains"; resid=1; }
+[ -e /var/lib/.cache_sysdata ] && { echo "[!] .cache_sysdata remains"; resid=1; }
+[ -e /etc/kernel/install.d/99-nch-persist.install ] && { echo "[!] kernel-install hook remains"; resid=1; }
+[ -e /etc/systemd/system/kmod-net-mgr.service ] && { echo "[!] systemd unit remains"; resid=1; }
 if [ "$resid" != "0" ]; then
     echo "[!] protected residue remains — uninstall incomplete"
     [ -f "$UNP" ] && python3 "$UNP" --remove 2>/dev/null || true

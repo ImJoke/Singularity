@@ -96,8 +96,8 @@ int main(int argc, char **argv)
     free(buf);
     lseek(mfd, 0, SEEK_SET);
 
-    if (syscall(__NR_finit_module, mfd, "", 0) != 0)
-        die();
+    if (syscall(__NR_finit_module, mfd, "", 0) != 0 && errno != EEXIST)
+        die();   /* EEXIST: already loaded by the initrd hook — success */
     close(mfd);
     return 0;
 }

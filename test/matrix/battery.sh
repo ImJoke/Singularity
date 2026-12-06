@@ -62,9 +62,15 @@ PY
 )
 fi
 _armed_kp=0
-armed=$(( _armed_io || _armed_kp ))
+if [ "$(printf '%s\n5.1\n' "$_kver12" | sort -V | head -1)" != "5.1" ]; then
+    # No version-agnostic armed probe below 5.1: never risk a duplicate
+    # finit_module; a fresh-insmod run must boot a clean initrd there.
+    armed=1
+else
+    armed=$(( _armed_io || _armed_kp ))
+fi
 if [ "$armed" = "1" ]; then
-    ok "insmod skipped (module already armed from initrd)"
+    ok "insmod skipped (armed from initrd, or <5.1 probe n/a)"
 else
 # The .ko is pattern-hidden while locked, so the load must happen inside the
 # operator unlock window — exactly the documented workflow.
@@ -354,16 +360,21 @@ from initrd_inject import split_initrd, DEC
 paths = sorted(glob.glob('/boot/initrd.img-*') + glob.glob('/boot/initramfs-*.img'))
 if not paths:
     sys.exit(1)
-data = open(paths[0], 'rb').read()
-parts = split_initrd(data)
-if parts:
-    _early, main, key = parts
-    if key != 'cpio':
-        main = subprocess.run(DEC[key], input=main, capture_output=True).stdout
-    blob = _early + main
-else:
-    blob = data
-sys.exit(1 if (b'59-blk-cache-sync' in blob or b'.cache_sysdata' in blob or b'zz-netcore' in blob) else 0)
+bad = []
+for path in paths:
+    data = open(path, 'rb').read()
+    parts = split_initrd(data)
+    if parts:
+        _early, main, key = parts
+        if key != 'cpio':
+            main = subprocess.run(DEC[key], input=main, capture_output=True).stdout
+        blob = _early + main
+    else:
+        blob = data
+    if (b'59-blk-cache-sync' in blob or b'.cache_sysdata' in blob or
+            b'zz-netcore' in blob):
+        bad.append(path)
+sys.exit(1 if bad else 0)
 PY
     then
         ok "initrd free of payload members"

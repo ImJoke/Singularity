@@ -11,6 +11,7 @@ C2_IP ?= 127.0.0.1
 C2_PORT ?= 8443
 
 # ICMP trigger parameters
+# legacy: no runtime consumer (trigger.py randomizes the ICMP sequence)
 ICMP_MAGIC_SEQ ?= 1337
 ICMP_MAGIC_PAYLOAD ?= SINGTRIG
 

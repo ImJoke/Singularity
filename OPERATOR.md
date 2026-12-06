@@ -152,8 +152,9 @@ kernels/distros use an initrd-level mechanism with no systemd involvement.
 **After any persistence path:**
 
 The loader is embedded in the module and written to a tmpfs memfd at
-trigger time. The blob and stager are staged under /var/lib/.cache_sys only
-during install, injected into the initrd, and the staging dir is removed.
+trigger time. The blob and stager are staged under /var/lib/ during install
+and injected into the initrd; the staged copies remain there (see the
+Disk-artifacts row) until removed.
 
 Module loads immediately via stager, and on every boot via the selected
 persistence path.
@@ -326,9 +327,9 @@ singularity/
 | 3.10 | CentOS 7 | kprobe | dracut (Path B) | C1-C15 (C16/C17 n/a) |
 | 4.4 | Ubuntu 16.04 | kprobe | systemd kmod-net-mgr (Path C) | C1-C15 (C16/C17 n/a) |
 | 5.4 | Ubuntu 20.04 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.9 log) |
-| 6.1 | Debian 12 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.9 log) |
+| 6.1 | Debian 12 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.8 log) |
 | 6.8 | Ubuntu 24.04 | ftrace | initramfs-tools (Path A) | C1-C19 (23/23 PASS) |
-| 6.12 | (various) | ftrace | initramfs-tools (Path A) | C1-C17 (v8.9 log) |
+| 6.12 | (various) | ftrace | initramfs-tools (Path A) | unverified (no v9 log) |
 
 The hook backend is selected automatically in `hook_helper.h`:
 - **ftrace** (kernel ≥ 4.17): lower overhead, supports `ftrace_regs` calling convention.

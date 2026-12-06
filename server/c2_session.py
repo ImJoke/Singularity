@@ -129,18 +129,21 @@ def handshake(sock, secret, deadline=None):
 
 def relay(conn, sess, a):
     if a.auto_cmd:
-        sess.send(a.auto_cmd.encode() + b"\n")
         data = b""
         end = time.time() + a.timeout
         conn.settimeout(1.0)
-        while time.time() < end:
-            try:
-                data += sess.recv()
-            except socket.timeout:
-                if data:
+        try:
+            sess.send(a.auto_cmd.encode() + b"\n")
+            while time.time() < end:
+                try:
+                    data += sess.recv()
+                except socket.timeout:
+                    if data:
+                        break
+                except EOFError:
                     break
-            except EOFError:
-                break
+        except OSError:
+            pass
         sys.stdout.write(data.decode("utf-8", "replace"))
         return
 

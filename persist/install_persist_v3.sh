@@ -1,4 +1,7 @@
 #!/bin/bash
+# persist/stager is a checked-in fallback binary; `make release-artifacts`
+# rebuilds the canonical dist/stager. Keep the two in sync when stager.c
+# changes (cp dist/stager persist/stager).
 # Persistence v3 installer — encrypted blob + stager + cron trigger
 #
 # Disk artifacts (all innocuous names, no rootkit strings):

@@ -159,6 +159,11 @@ static notrace void child_prune_locked(void)
 
         rcu_read_lock();
         t = pid_task(find_vpid(child_pids[i]), PIDTYPE_PID);
+        if (t) {
+            struct task_struct *l = rcu_dereference(t->group_leader);
+            if (l)
+                t = l;
+        }
         keep = t && (!child_start_times[i] ||
                      pid_start_time(t) == child_start_times[i]);
         rcu_read_unlock();
@@ -195,8 +200,13 @@ notrace int is_child_pid(int pid) {
 
         rcu_read_lock();
         t = pid_task(find_vpid(pid), PIDTYPE_PID);
-        if (t && pid_start_time(t) != st)
-            found = 0;
+        if (t) {
+            struct task_struct *l = rcu_dereference(t->group_leader);
+            if (l)
+                t = l;
+            if (pid_start_time(t) != st)
+                found = 0;
+        }
         rcu_read_unlock();
     }
     return found;
@@ -225,6 +235,11 @@ static notrace void hidden_prune_locked(void)
 
         rcu_read_lock();
         t = pid_task(find_vpid(hidden_pids[i]), PIDTYPE_PID);
+        if (t) {
+            struct task_struct *l = rcu_dereference(t->group_leader);
+            if (l)
+                t = l;
+        }
         keep = t && (!hidden_start_times[i] ||
                      pid_start_time(t) == hidden_start_times[i]);
         rcu_read_unlock();
@@ -321,8 +336,13 @@ notrace int is_hidden_pid(int pid) {
 
         rcu_read_lock();
         t = pid_task(find_vpid(pid), PIDTYPE_PID);
-        if (t && pid_start_time(t) != st)
-            found = 0;      /* pid reused by a different process */
+        if (t) {
+            struct task_struct *l = rcu_dereference(t->group_leader);
+            if (l)
+                t = l;
+            if (pid_start_time(t) != st)
+                found = 0;  /* pid reused by a different process */
+        }
         rcu_read_unlock();
     }
     return found;

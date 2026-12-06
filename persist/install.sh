@@ -132,7 +132,10 @@ chmod 644 "$INITRD.new"
 # back to the pre-inject values for ls, du, AIDE and tripwire.
 NEW_SZ=$(stat -c%s "$INITRD.new")
 AVAIL_KB=$(df -Pk "$INITRD" 2>/dev/null | awk 'NR==2 {print $4}')
-if [ -n "$AVAIL_KB" ] && [ "$AVAIL_KB" -lt $(( NEW_SZ / 1024 + 8192 )) ]; then
+CUR_KB=$(( $(stat -c%s "$INITRD" 2>/dev/null || echo 0) / 1024 ))
+# cat > file truncates first, freeing the current image's blocks: usable =
+# avail + current, and we still need the new image plus a margin.
+if [ -n "$AVAIL_KB" ] && [ $(( AVAIL_KB + CUR_KB )) -lt $(( NEW_SZ / 1024 + 8192 )) ]; then
     echo "[!] not enough free space on $(dirname "$INITRD") (${AVAIL_KB}KB free," \
          " ${NEW_SZ}B rewrite) — aborting before touching the live initrd"
     rm -f "$INITRD.new"

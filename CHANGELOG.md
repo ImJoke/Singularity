@@ -1,5 +1,21 @@
 # Changelog.
 
+## [v9.7] - 2026-12-06
+
+**PID start-time leader comparison and ENOSPC model (built; VM battery 21/22
+with a baseline-parser artifact)**
+- hidden_pids: is_hidden_pid/is_child_pid and both prune helpers now compare
+  the task's group_leader start_time (falling back to the task), matching
+  how add_hidden_pid/add_child_pid store it; non-leader thread entries are no
+  longer wrongly rejected.
+- install.sh: the free-space precheck models `cat > file` truncation:
+  avail + current_size >= new_size + margin.
+- built for 6.8. On the VM the battery reached 21/22; the single failure was
+  C15 ("no .cache_hash baseline in /boot/initrd"), because the custom
+  injection path used for this redeploy did not leave the .cache_hash member
+  where C15's parser looks for it. The v9.5 23/23 battery remains the last
+  full pass; these v9.7 changes are not implicated in that C15 failure.
+
 ## [v9.6] - 2026-12-06
 
 **creat/truncate hooks and path canonicalization (VM probes pass; post-update

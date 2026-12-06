@@ -1,3 +1,33 @@
+## v9.15 — round-4 reviewer fixes (2026-12-06)
+
+### Packaging / build
+- `release-artifacts` prerequisites are serialized (`.NOTPARALLEL`): under
+  `make -j` the encrypt step could run while `release-strip` was still
+  rewriting the .ko (a reviewer reproduced the race: 2/6 parallel runs
+  produced 12-byte or wrong-length blobs). Serialized: 6/6 runs stable.
+- Loader/stager static-linking gates (`_LOADER_STATIC`, `_STAGER_STATIC`) are
+  derived from `TARGET_KVER`, not the build host's `uname -r`: a cross-build
+  for a <6.x target now gets a static stager as documented.
+- `release-precheck` fails fast with a `make setup` hint when `config.mk` is
+  absent (fresh clone no longer dies on a confusing secret error).
+
+### Tests / evidence
+- `e2e_test.sh` reads `C2_IP` from the repo-root `config.mk` (not the cwd) and
+  the remote-C2 skip note no longer calls the undefined `info` helper.
+- C2 armed probe requires passwordless `sudo` first: a sudo failure can no
+  longer be read as "module armed", which silently skipped the fresh-insmod
+  path. C9 accepts SIGKILL (137) as well as 128+59 (187) — both mean the
+  caller was killed without privesc.
+- The five v9.14 evidence logs are re-headered against `facd7eb`/v9.14 with
+  per-log `--what` text and generation times (the shared 28/28+v9.13 block was
+  stale); the armed log's bogus "004 bytes read" line is replaced by the
+  host-side cross-check note.
+- `scripts/evidence_header.py` gains `--commit`, `--tag`, `--note` so headers
+  can be regenerated deterministically for the commit that produced the body.
+
+### Docs
+- README kernel table and OPERATOR matrix cite the v9.14 evidence.
+
 ## v9.14 — round-3 critic fixes (2026-12-06)
 
 ### Kernel
@@ -35,8 +65,8 @@
 - `release-precheck` now requires `TRIGGER_SECRET` exactly 32 bytes without
   shell-hostile characters, `TRIGGER_SECRET_LEN=32`, a non-identifying
   `MODULE_NAME`, and a numeric `C2_PORT`.
-- Static selection follows `TARGET_KVER` (not the build host); the stager is
-  static for <6.x targets.
+- `TARGET_KVER` drives the module build (`KDIR` default); the loader/stager
+  static gates were still host-keyed until v9.15.
 - `setup.sh` gates before cleaning and installs via `release-kver` (stripped,
   scrubbed); `config.mk` is untracked (example tracked); `STAGER_PATH`/
   `BLOB_PATH` dead knobs removed; `e2e_test.sh` skips the relay check for a

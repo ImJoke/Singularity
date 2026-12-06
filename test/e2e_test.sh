@@ -84,11 +84,11 @@ if [ -f "$SCRIPT_DIR/config.mk" ]; then
     C2_PORT=$(awk '$1=="C2_PORT"{print $3}' "$SCRIPT_DIR/config.mk")
 fi
 C2_PORT=${C2_PORT:-8443}
-C2_IP_CFG=$(awk '$1=="C2_IP"{print $3}' config.mk 2>/dev/null | head -1)
+C2_IP_CFG=$(awk '$1=="C2_IP"{print $3}' "$SCRIPT_DIR/config.mk" 2>/dev/null | head -1)
 export TRIGGER_SECRET ICMP_MAGIC_SEQ
 
 if [ -n "$C2_IP_CFG" ] && [ "$C2_IP_CFG" != "127.0.0.1" ] && [ "$C2_IP_CFG" != "localhost" ]; then
-    info "C2_IP=$C2_IP_CFG is remote: the loader will connect there, not to this host — run the relay on $C2_IP_CFG, or rebuild with C2_IP=127.0.0.1 for a local check (relay check skipped)"
+    echo "  - C2_IP=$C2_IP_CFG is remote: the loader will connect there, not to this host — run the relay on $C2_IP_CFG, or rebuild with C2_IP=127.0.0.1 for a local check (relay check skipped)"
 elif [ ! -f "$C2SRV" ]; then
     bad "server/c2_session.py missing — cannot speak the encrypted relay"
 else

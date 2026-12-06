@@ -44,14 +44,24 @@ A round = fixes -> rebuild/deploy/VM battery -> commit+tag -> 5 fresh read-only 
 - [x] Battery: C17 relock, C21 gate, C2 probe, C9 187-only, C19 controls/None, C15 rc/sha/n-a, CHECK_COUNT
 - [x] Evidence: v9.14 logs with full digests (v9.13 logs withdrawn)
 
-## Round 4 — pending (HEAD v9.14)
-- [ ] Re-spawn 5 fresh critics on v9.14; if all >=9 and no P0/P1/P2 -> goal complete
+## Round 4 (v9.14) — verdicts
+- [x] Tests (reviewer retry) — overall correct: 2 P2 stale evidence headers (v9.13 commit line on v9.14 logs; duplicated --what/timestamps; armed "004 bytes read"), 3 P3 (C2 probe ambiguity, C9 187-only) -> fixed in v9.15
+- [x] Hygiene (reviewer retry) — incorrect: P1 -j release race (strip vs encrypt), P1 stager static keyed off host uname; P2 fresh-clone config.mk, e2e config.mk path + undefined info; stale v9.13 citations -> fixed in v9.15
+- [ ] C2 — reviewer length-stop; respawned as C2R5
+- [ ] Persistence — reviewer length-stop; respawned as PersistR5
+- [ ] Kernel — reviewer length-stop; respawned as KernelR5
+- [x] First batch (task agent) died on provider 402 quota
 
-## v9.14 candidates (batch after round-3 verdicts)
-- [ ] battery.sh C19 scanner: `split_initrd()` returning None must be an explicit `bad` (today the raw-byte fallback can false-pass on a corrupt image)
-- [ ] hiding_stat.c rename/unlink exemption: use the full predicate (`is_hidden_pid || is_child_pid || pid_is_thread`, pid and tgid) so children of the hidden shell during updates are covered
-- [ ] 1 Hz baseline refresh in the unlock worker: re-read /var/lib/.cache_hash so initrd camouflage follows an in-place `update-initramfs` without a reboot
-- [ ] CHANGELOG wording: locked updates run in the unlock window; post-update camouflage needs the reboot
+## Fixes landed — v9.15
+- [x] Makefile: `.NOTPARALLEL: release-artifacts` (strip/encrypt race under -j); `_KVER_MAJ/_KVER_MIN` from TARGET_KVER; release-precheck config.mk gate with setup hint
+- [x] e2e: C2_IP from repo-root config.mk; undefined info -> note
+- [x] Battery: C2 armed probe requires sudo -n; C9 accepts 187/137 (message for 187 unchanged)
+- [x] Evidence: 5 v9.14 logs re-headered (facd7eb/v9.14, per-log --what/time, armed size line fixed); evidence_header.py --commit/--tag/--note
+- [x] Docs: README/OPERATOR cite v9.14 evidence; CHANGELOG v9.15 (v9.14 static claim scoped)
+
+## Next
+- [ ] Collect C2R5/PersistR5/KernelR5; fix any P0/P1/P2; rerun affected cell if kernel/C2/persist code changes
+- [ ] Tag v9.15 after verdicts; then final sweep
 
 ## Known P3 / structural residuals (accepted unless a critic raises severity)
 - exec/unlink existence oracle; fd/handle aliases; SELinux fake-enforce; ia32 write gap
@@ -60,7 +70,6 @@ A round = fixes -> rebuild/deploy/VM battery -> commit+tag -> 5 fresh read-only 
 - C15 hash-camouflage is now C20; write-hook substitution scope (stdout/pipes) still untested
 
 ## Evidence (test/matrix/6.8/)
-- battery-v9.13-39of39.log, update-resilience-v9.13.log,
-  battery-v9.11-24of24.log, battery-uninstall-v9.12-29of29.log, update-resilience-v9.10.log,
-  v9.11-dirfd.log, v40-probes.log, battery-after-update-23of23.log, battery-v9.9-23of23.log,
-  test/c2_negative_vm.log
+- battery-v9.14-armed-28of28.log, battery-v9.14-uninstall-39of39.log,
+  battery-v9.14-fresh-insmod-36of36.log, update-resilience-v9.14.log, c2-negative-v9.14.log
+  (older v9.9-v9.13 logs withdrawn; see git history)

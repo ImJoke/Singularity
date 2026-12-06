@@ -344,7 +344,7 @@ singularity/
 | 4.4 | Ubuntu 16.04 | kprobe | systemd kmod-net-mgr (Path C) | C1-C15 (C16/C17 n/a) |
 | 5.4 | Ubuntu 20.04 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.9 log) |
 | 6.1 | Debian 12 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.8 log) |
-| 6.8 | Ubuntu 24.04 | ftrace | initramfs-tools (Path A) | C1-C21 (39/39 PASS, v9.13) |
+| 6.8 | Ubuntu 24.04 | ftrace | initramfs-tools (Path A) | C1-C21 (39/39 PASS, v9.14) |
 | 6.12 | (various) | ftrace | initramfs-tools (Path A) | unverified (no v9 log) |
 
 The hook backend is selected automatically in `hook_helper.h`:

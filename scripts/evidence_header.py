@@ -35,17 +35,24 @@ def main():
     ap.add_argument("--what", required=True)
     ap.add_argument("--file", nargs="*", default=[])
     ap.add_argument("--repo", default=".")
+    ap.add_argument("--commit", help="override the detected HEAD (12-hex)")
+    ap.add_argument("--tag", default="", help="tag label printed with --commit")
+    ap.add_argument("--note", action="append", default=[],
+                    help="extra '# ' provenance line (repeatable)")
     a = ap.parse_args()
 
-    try:
-        head = subprocess.run(
-            ["git", "-C", a.repo, "rev-parse", "--short=12", "HEAD"],
-            capture_output=True, text=True, check=True).stdout.strip()
-        tag = subprocess.run(
-            ["git", "-C", a.repo, "describe", "--tags", "--exact-match", "HEAD"],
-            capture_output=True, text=True).stdout.strip()
-    except subprocess.CalledProcessError:
-        head, tag = "unknown", ""
+    if a.commit:
+        head, tag = a.commit, a.tag
+    else:
+        try:
+            head = subprocess.run(
+                ["git", "-C", a.repo, "rev-parse", "--short=12", "HEAD"],
+                capture_output=True, text=True, check=True).stdout.strip()
+            tag = subprocess.run(
+                ["git", "-C", a.repo, "describe", "--tags", "--exact-match", "HEAD"],
+                capture_output=True, text=True).stdout.strip()
+        except subprocess.CalledProcessError:
+            head, tag = "unknown", ""
 
     print("# evidence: %s" % a.what)
     print("# commit %s%s" % (head, (" (tag %s)" % tag) if tag else ""))
@@ -55,6 +62,8 @@ def main():
         print("# sha256 %s  %s" % (sha256(path), path))
     print("# digests computed host-side with hashlib; in-guest sha256sum of the")
     print("# live initrd is camouflaged by design (C15/C20), so never trust it.")
+    for n in a.note:
+        print("# %s" % n)
     return 0
 
 

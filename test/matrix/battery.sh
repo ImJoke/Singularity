@@ -71,6 +71,9 @@ echo "=== C2: insmod ==="
 # (stat ENOENT) iff the module is already loaded. This works on every kernel
 # (no io_uring dependency) and never risks a duplicate finit_module.
 _armed_probe=/tmp/.cache_armed_probe
+# The probe reports "armed" on ENOENT, so sudo/creation failure must not be
+# mistaken for an armed module: require passwordless sudo first.
+sudo -n true 2>/dev/null || bad "sudo -n unavailable — armed probe cannot be trusted"
 sudo -n sh -c ": > $_armed_probe" 2>/dev/null
 if [ -e "$_armed_probe" ]; then armed=0; else armed=1; fi
 sudo -n rm -f "$_armed_probe" 2>/dev/null
@@ -128,6 +131,7 @@ case "$rc9" in
     0)  [ "$out" != "0" ] && ok "no-privesc-confirmed (uid=$out)" \
             || bad "privesc still works: uid->0";;
     187) ok "kill -59 killed the caller (128+59, no privesc)";;
+    137) ok "kill -59 killed the caller (SIGKILL, no privesc)";;
     *)  bad "C9 did not exercise (rc=$rc9 out='$out')";;
 esac
 

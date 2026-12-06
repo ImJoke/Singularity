@@ -1,6 +1,6 @@
 # evidence: battery 28/28 armed, 6.8.0-147, VM 102
-# commit 4dfdccf62b62 (tag v9.13)
-# generated 2026-12-06T13:12:03Z
+# commit facd7ebe3b0e (tag v9.14)
+# generated 2026-12-06T16:48:14Z
 # sha256 ce9cf8541e70fd1a93492f031ece81dce1e1f372aa8150925f34951af135a06c  net_core_helper.ko
 # sha256 b5c4f78b2c346b0d1e643089c31c43fa87b089dca81b63a79f9172ee4a856d9a  dist/blob.bin
 # sha256 32d49ea227adf6191c5bee4519e829602a6575c12f5bb40d14957a135ddb63bd  dist/stager
@@ -10,8 +10,7 @@
 # live initrd is camouflaged by design (C15/C20), so never trust it.
 # boot image /boot/initrd.img-6.8.0-147-generic (the update's post image)
 #   sha256 389ce32425f91842694c4c08af2e58fcc8c975c7c53983c7716e95202990c2ea
-#   measured in-guest with hashlib over the real bytes (004 bytes read) and
-#   cross-checked host-side while the VM was stopped before the boot
+#   sha256 cross-checked host-side while the VM was stopped before the boot
 # command: sudo -E TRIGGER_SECRET=<dev> bash test/matrix/battery.sh
 
 PASS: no stale unlock token

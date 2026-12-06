@@ -1,0 +1,22 @@
+# evidence: C2 negative (v9.18), 6.8.0-147, VM 102
+# commit f55aa9de4bca
+# generated 2026-12-06T22:42:06Z
+# sha256 cb3a1214327d25522a3a93ab3c2569437153bbb74869f28ad14d601fe61dd08f  net_core_helper.ko
+# sha256 435f8260dcbcc68ad7ce68e22d51f7a2c5b10591e2cbd5fac79d4ef866d6724e  dist/blob.bin
+# sha256 32d49ea227adf6191c5bee4519e829602a6575c12f5bb40d14957a135ddb63bd  dist/stager
+# sha256 bdc236a18fce99b10667b86b6f5e16000bc0f33fdb0b546965b15342ea186f5c  dist/loader
+# sha256 a304374eb5ea8b1d82a84b561dbf056319a79245d26e471dc9547be613b8f91c  dist/c2_session.py
+# sha256 8cc7968b93d07937bece6c36ce6573a09b295db5651aa9f07a415d940ee23bc3  scripts/trigger.py
+# sha256 00413c97eec8e082921e2ffa0461719176422175f0dd7af8329ebd98cf78a5e1  test/sysprobe.c
+# sha256 c3d28258f42882476146d81e6255564b117591211ee0c6696b666d4d2ba60c98  scripts/syscall_surface.py
+# sha256 209426cba04730983c8bffeb2967335fab2ae7274a10c926c47c57630fd94bc1  test/matrix/battery.sh
+# sha256 208dc0d143f94de07dc7224f0990dfbbfee110c0936006775a1b08be3a925e94  test/c2_negative_vm.sh
+# digests computed host-side with hashlib; in-guest sha256sum of the
+# live initrd is camouflaged by design (C15/C20), so never trust it.
+# staged test/sysprobe sha256 eca5c9e27eeb4acc... (built from the committed test/sysprobe.c)
+# legs: correct secret; wrong secret; tamper with dir-0 intact-frame positive control; 4000-line relay
+PASS: correct secret -> root shell executed id -u (0)
+PASS: wrong secret -> handshake rejected, no command executed
+PASS: intact frame accepted, tampered HMAC tag rejected
+PASS: large relay output complete (4000 numbered lines, 1..4000)
+ALL_PASS

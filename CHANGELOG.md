@@ -2,16 +2,25 @@
 
 ## [v9.6] - 2026-12-06
 
-**creat/truncate hooks and path canonicalization (built; VM verification
-pending for this exact build at commit time)**
+**creat/truncate hooks and path canonicalization (VM probes pass; post-update
+reboot unconfirmed)**
 - open.c: creat(2)/truncate(2) (x64 + ia32) are hooked — creat on an
   existing hidden target and truncate of a hidden or live-initrd path return
   ENOENT; new-file creation still works.
 - hiding_stat.c: the unlink/rename protection resolves relative paths
   (user_path_at + d_path) before matching, so `cd <dir> && rm zz-netcore`
   hits the same check as the absolute form.
-- built for 6.8 with release-kver; the v9.5 armed/update battery and update
-  E2E remain the last VM-verified evidence for the previous build.
+- live probes on the armed 6.8 VM (v40): truncate(hidden) -> ENOENT,
+  creat(existing hidden) -> ENOENT, creat(new) -> allowed,
+  truncate(live initrd) -> ENOENT, and a relative `rm zz-netcore` -> EPERM.
+- locked-state `update-initramfs -u` (unlock.py --verify = no token) rc=0 and
+  the regenerated image contains the payload (real bytes, 27226883).
+- the post-update reboot was not reachable over SSH for ~2 min; the rootfs
+  syslog shows userspace activity from that boot (pollinate at 06:55), so the
+  image reached userspace and the failure was a slow/absent network, not a
+  proven unbootable image. The VM was nevertheless recovered with the
+  known-good v40 image; no post-update battery was recorded for this build.
+- the v9.5 armed/update battery remains the last full VM-verified battery.
 
 ## [v9.5] - 2026-12-06
 

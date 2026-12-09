@@ -122,6 +122,22 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 39 (2026-12-09): AF_UNIX socket hiding recorded as a kernel-side limit, not a defect.
+
+`unix_seq_show` has no ftrace call site on 6.8: it is absent from
+`/sys/kernel/debug/tracing/available_filter_functions` (79,350 lines; only
+`unix_fs_perm.part.0` carries the `unix` prefix), so `ftrace_set_filter_ip`
+rejects it and the `HOOK("unix_seq_show")` in `hiding_tcp.c` never installs.
+Confirmed with three AF_UNIX listeners (control, a `blob.bin`-pattern path,
+and a `net-core-helper`-pattern path): all three stay visible in `ss -x -l`
+and `/proc/net/unix` while armed. The hook skips via
+`fh_install_hooks_optional` (`-ENOENT`), which is the intended failure mode
+for an untraceable symbol — nothing else changes. The inet side of
+`hiding_tcp` remains proven (C2 port 8443 hidden from `ss -ltn` and
+`/proc/net/tcp`, control port 9999 visible). The `unix_diag` netlink filter
+path (`is_inode_hidden` on `udiag_ino`) needs a live C2 that registers hidden
+inodes, so it is recorded unprovable here, not claimed.
+
 Round 38 (2026-12-09): proving the last features found a real concealment defect in `selfdefense.c`.
 
 **`nch_self()` used one min..max span over all module sections.** The sections are not contiguous, so the span from the lowest base to the highest end swallowed every module allocated in between. Measured with an observer module built for the purpose (`/tmp/probe/probe.c`):

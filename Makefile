@@ -35,6 +35,9 @@ obj-m += $(MODULE_NAME).o
 TARGET_KVER ?= $(shell uname -r)
 export TARGET_KVER
 KDIR ?= /lib/modules/$(TARGET_KVER)/build
+# BTF source for `make btf`: the target kernel's own BTF. When the build host
+# runs a different kernel (or has only headers), mirror the guest's file here.
+VMLINUX_BTF ?= /sys/kernel/btf/vmlinux
 
 # Hook backend: >=4.17 uses ftrace IPMODIFY; <4.17 (3.10 RHEL7 / 4.4
 # Photon) uses the kprobe backend — no __x64_sys_* wrappers exist there.
@@ -260,6 +263,25 @@ check-config:
 	@if [ ! -f $(NCH_DIR)/config.mk ]; then \
 		echo "!! ERROR: config.mk missing — run 'make setup' (it generates one) or cp config.mk.example config.mk and set TRIGGER_SECRET"; \
 		exit 1; \
+	fi
+
+# The .ko is compiled with DWARF but kbuild emits .BTF only when a `vmlinux`
+# file exists in objtree, and distro headers do not ship one. Without .BTF the
+# kernel never registers /sys/kernel/btf/<module>, so nch_hidden_btf_id stays
+# 0 and bpf_hook has nothing to hide - the module silently lacked the
+# protection it appeared to have. `make btf` fills it in from the target's own
+# BTF (VMLINUX_BTF defaults to /sys/kernel/btf/vmlinux).
+.PHONY: btf
+btf:
+	@if readelf -S $(KO) 2>/dev/null | grep -q '\.BTF'; then \
+		echo "[btf] $(KO) already carries .BTF"; \
+	elif [ ! -f "$(VMLINUX_BTF)" ]; then \
+		echo "[btf] $(VMLINUX_BTF) missing - generate the .ko on a host of the same kernel"; \
+		exit 1; \
+	else \
+		PATH="$(NCH_DIR)/scripts/bin:$$PATH" pahole -J --btf_base "$(VMLINUX_BTF)" \
+			--lang_exclude=rust --btf_gen_floats --btf_gen_optimized \
+			--skip_encoding_btf_inconsistent_proto $(KO) && echo "[btf] added to $(KO)"; \
 	fi
 
 all: check-config $(TRIGGER_HDR) $(RELEASE_DIR)/loader $(LOADER_BLOB_HDR)

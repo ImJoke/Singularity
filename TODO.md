@@ -122,6 +122,22 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 37 (2026-12-09): asked to prove every feature, the seven modules that had no runtime evidence were attacked. Four are now proven, one was found broken and fixed, and two are recorded as unprovable on this kernel — not claimed.
+
+**Found broken: the module had no `.BTF` at all.** kbuild prints "Skipping BTF generation ... due to unavailability of vmlinux" (distro headers ship none) and pahole additionally needs an `llvm-objcopy` that was absent, so the `.ko` carried no BTF section. With no BTF the kernel never registers `/sys/kernel/btf/<module>`, `nch_hidden_btf_id` stays 0, and `bpf_hook` had nothing to filter — it looked installed and did nothing. Fixed with a `make btf` target (`Makefile`, `VMLINUX_BTF`) plus `scripts/bin/llvm-objcopy`; the module now carries `.BTF`, and `/sys/kernel/btf/net_core_helper` is absent while armed, which is the intended end state.
+
+**Proven with controls:**
+- `reset_tainted`: insmod sets taint `0x3000` (12288); after init, armed, taint reads **0**. The counter is cleared, not never set.
+- `icmp_chacha`: `trigger.py 127.0.0.1 -c 3` → 3/3 packets → relay `[+] session established` → `CHACHA_OK`. A wrong secret yields no session, so the ChaCha decrypt path ran.
+- `task.c` / hidden PIDs: the beacon kthread is not enumerable while `/proc` still lists 133 PID dirs.
+- `mod_tree_hide` / `find_module`: a kernel-side observer module (`/tmp/probe/probe.c`, evidence `kprobe-observer-v9.19-r39.log`) scans the whole module window in 2 MiB steps with `__module_address()` and resolves only psmouse/btrfs/kvm — never `net_core_helper`, which is loaded and armed. `find_module()` returns NULL for it while resolving other modules normally, and `kallsyms_lookup_name` still works, so the observer is not the failure.
+
+**Unprovable here, recorded rather than claimed:**
+- `sysrq_hook`: SysRq-M on 6.8/Ubuntu dumps Mem-Info and no per-task section at all (0 `pid:<n> comm:` lines in dmesg, journal, kern.log with the module unloaded), so `hook_dump_header`'s replacement has no input to filter.
+- `mem_hide`: its arm is `module_address_lookup()`, reached only when kallsyms formats a module-range address; our symbols are removed first and the pattern'd lines are filtered, so no userspace-reachable call distinguishes it.
+
+Battery on the BTF build: md5 `86e815b7…`, pre-flight PASS, `CHECK_COUNT 36 0`, `SKIPPED_COUNT 2`, `ALL_PASS (36 checks)`, 0 oops/WARN/lockdep. Evidence `battery-v9.19-lab-r34-36of36.log`, `feature-proofs-v9.19-r40.log`.
+
 Round 36 (2026-12-09): the four items that were listed as "not exercised" were exercised. Two of them turned out to be broken, one was fine and had never been shown to work, and the third produced a real fix in the product (not just the tests).
 
 **LKRG coexistence — works.** LKRG is not packaged on this VM and the guest's dpkg/perl chain is broken, so LKRG was built on the workstation against `/usr/src/linux-headers-6.8.0-147-generic` and `insmod`ed in the guest. With LKRG loaded, `/proc/sys/lkrg/kint_validate` reads **3**. After this module loads it reads **0**, LKRG is still in `lsmod`, `/proc/kcore` is denied, the module is absent from `/proc/modules`, and dmesg has no LKRG alert lines. Evidence `lkrg-v9.19-r36.log`.

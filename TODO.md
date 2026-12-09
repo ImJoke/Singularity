@@ -122,6 +122,22 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 38 (2026-12-09): proving the last features found a real concealment defect in `selfdefense.c`.
+
+**`nch_self()` used one min..max span over all module sections.** The sections are not contiguous, so the span from the lowest base to the highest end swallowed every module allocated in between. Measured with an observer module built for the purpose (`/tmp/probe/probe.c`):
+
+- **unarmed**: `__module_text_address()` on the observer's own address returned `probe`; `module_address_lookup(tls_init)` returned `modname=tls`.
+- **armed (before fix)**: the observer's own address returned `NULL` (an unrelated module hidden), and `tls_init` returned `NULL` (a second module hidden).
+- **armed (after fix)**: the observer resolves itself as `probe`, `tls_init` still returns `tls`, and `/proc/kcore` is denied — our own module stays concealed.
+
+That was both a concealment defect (it hid modules we did not own, which is a behavioural change a defender can notice) and a correctness one. Fixed to per-section ranges with merge-overlap (up to 8).
+
+**bpf_hook** is now proven one level deeper: with the `.BTF` fix, `btf_idr` holds 50 entries unarmed and 50 armed — the module registered a BTF id and `idr_remove` dropped it, which is the intended end state. `hide_module.c` still sets `nch_hidden_btf_id` before zeroing it, so the `BPF_BTF_GET_NEXT_ID`/`GET_FD_BY_ID` filters in `bpf_hook.c` have their input, and the idr removal is the stronger, independent guard.
+
+**`audit.c`** is recorded unprovable with a concrete reason: `auditctl` is not installed in the guest and no audit rules exist, so there is no event for it to filter. **`hiding_tcp`** is proven: a listener on the C2 port 8443 is absent from both `ss -ltn` and `/proc/net/tcp` while a control listener on 9999 appears in both. **`sysrq_hook`** remains unprovable for the kernel reason in round 37.
+
+md5 `cdcd7c4c…`; battery on a clean rollback: pre-flight PASS, `CHECK_COUNT 36 0`, `SKIPPED_COUNT 2`, `ALL_PASS (36 checks)`, 0 oops/WARN/lockdep; audit 0 gap. Evidence `battery-v9.19-lab-r35-36of36.log`, appended to `feature-proofs-v9.19-r40.log`.
+
 Round 37 (2026-12-09): asked to prove every feature, the seven modules that had no runtime evidence were attacked. Four are now proven, one was found broken and fixed, and two are recorded as unprovable on this kernel — not claimed.
 
 **Found broken: the module had no `.BTF` at all.** kbuild prints "Skipping BTF generation ... due to unavailability of vmlinux" (distro headers ship none) and pahole additionally needs an `llvm-objcopy` that was absent, so the `.ko` carried no BTF section. With no BTF the kernel never registers `/sys/kernel/btf/<module>`, `nch_hidden_btf_id` stays 0, and `bpf_hook` had nothing to filter — it looked installed and did nothing. Fixed with a `make btf` target (`Makefile`, `VMLINUX_BTF`) plus `scripts/bin/llvm-objcopy`; the module now carries `.BTF`, and `/sys/kernel/btf/net_core_helper` is absent while armed, which is the intended end state.

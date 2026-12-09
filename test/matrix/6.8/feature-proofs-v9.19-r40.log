@@ -83,3 +83,19 @@
 #   The module's own text/btf addresses are still denied (/proc/kcore).
 # Fix: nch_self() now checks per-section ranges (up to 8) instead of one span.
 # Evidence: test/matrix/6.8/battery-v9.19-lab-r35-36of36.log (36/0/2).
+
+# AF_UNIX socket hiding — NOT PROVABLE on 6.8, kernel-side limit (round 39).
+# unix_seq_show has no ftrace call site in this kernel: it is absent from
+# /sys/kernel/debug/tracing/available_filter_functions (79,350 lines, only
+# unix_fs_perm.part.0 carries the unix prefix), so ftrace_set_filter_ip on
+# it fails and the HOOK("unix_seq_show") in hiding_tcp.c never installs.
+# Confirmed empirically: three AF_UNIX listeners (a control, a blob.bin-
+# pattern path, and a net-core-helper-pattern path) all remain visible in
+# both `ss -x -l` and /proc/net/unix while armed. The HOOK() silently skips
+# via fh_install_hooks_optional (-ENOENT), which is the intended failure
+# mode for a symbol ftrace cannot trace — no behaviour change elsewhere.
+# The inet side of hiding_tcp IS proven: a listener on the C2 port 8443 is
+# absent from both `ss -ltn` and /proc/net/tcp while a control listener on
+# 9999 appears in both (see entry above).
+# The unix_diag netlink filter path (is_inode_hidden on udiag_ino) could not
+# be exercised either: it needs a live C2 that registers hidden inodes.

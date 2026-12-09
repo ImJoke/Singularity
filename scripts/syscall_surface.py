@@ -38,21 +38,21 @@ PATH_SYSCALLS = [
     "listxattr", "llistxattr", "removexattr", "lremovexattr",
     "inotify_add_watch", "fanotify_mark", "name_to_handle_at",
     "execve", "execveat",
+    # mount namespace / device path surface (root adversary)
+    "mount", "umount", "oldumount", "pivot_root", "swapon", "quotactl",
+    "open_tree", "fspick", "mount_setattr", "move_mount",
+    # ia32-only dispatch entries (no x64 twin, so the dispatch dimension
+    # cannot see them): the 32-bit old-stat and truncate ABI.
+    "ia32_truncate64", "ia32_ftruncate64", "fstat64",
 ]
 
 # Hooks that intentionally do not deny hidden paths, with the reason the
 # decision is safe (documented here so a critic sees the judgement).
 EXEMPT = {
     "fstat": "fd-based: no path; camo handled by the fstat hook",
-    "fstat64": "fd-based: no path; camo handled by the fstat hook",
     "statfs64": "x64 userspace uses statfs; ia32 statfs64 covered by the compat hook",
-    "symlink": "the module's own loader staging is not a symlink; creation of a hidden name cannot reveal a pre-existing one",
-    "symlinkat": "same as symlink",
-    "mkdir": "hidden names are refused by the write hook; no existence oracle on an existing hidden path",
-    "mkdirat": "same as mkdir",
     "ftruncate": "fd-based: open(hidden) is denied, so no hidden fd exists",
-    "mknod": "same as mkdir",
-    "mknodat": "same as mkdir",
+    "ia32_ftruncate64": "fd-based: open(hidden) is denied, so no hidden fd exists",
 }
 
 RE_HOOK = re.compile(r'HOOK\(\s*"([^"]+)"')
@@ -148,7 +148,9 @@ def main():
             continue
         base = sym[len("__x64_sys_"):]
         for (nr, b), entries in tables["ia32"].items():
-            if b != base and b != "ia32_" + base:
+            cand = {base, "ia32_" + base, base + "_time32",
+                    base + "_time64", base + "64", "ia32_" + base + "64"}
+            if b not in cand:
                 continue
             if not (entries & hooked):
                 gaps.append({"arch": "ia32-dispatch", "nr": nr, "sym": b,

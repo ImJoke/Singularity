@@ -1,0 +1,8 @@
+# Zero-copy source-fd deny (round 33) — VM 112 clean rollback, module md5 23b0045b
+# Single process: opens /proc/kcore fd BEFORE arming, runs the syscalls, then
+# waits for insmod in another session and runs the same calls on the SAME fd.
+# Baseline 'kcore present (unarmed proof)' confirmed on the fresh boot.
+PRE ={"read": {"rc": 16, "errno": 0}, "splice": {"rc": 16, "bytes": "04003e00"}, "sendfile": {"rc": 16, "bytes": "40000000"}}
+POST={"read": {"rc": -1, "errno": 2}, "splice": {"rc": -1, "errno": 2}, "sendfile": {"rc": -1, "errno": 2}}
+# Before the fix, splice/sendfile never entered __x64_sys_read, so the hoisted
+# deny could not see them and returned real kcore bytes while armed.

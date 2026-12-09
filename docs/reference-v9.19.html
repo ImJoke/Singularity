@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Singularity v9.19 — Technical Reference</title>
+<style>
+:root{
+  --bg:#0d1117;--bg2:#161b22;--bg3:#21262d;--bg4:#2d333b;
+  --border:#30363d;--text:#e6edf3;--muted:#8b949e;--muted2:#6e7681;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;
+  --yellow:#e3b341;--purple:#bc8cff;--orange:#ffa657;--cyan:#79c0ff;
+  --pink:#f778ba;--teal:#39d353;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;min-height:100vh}
+#nav{width:230px;min-width:230px;position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--bg2);border-right:1px solid var(--border);padding:0 0 32px;flex-shrink:0;scrollbar-width:thin}
+#nav .logo{padding:16px 14px 10px;border-bottom:1px solid var(--border);margin-bottom:8px}
+#nav .logo strong{font-size:15px;display:block}
+#nav .logo span{font-size:11px;color:var(--muted);font-family:monospace;display:block;margin-top:2px}
+#nav h3{font-size:10px;color:var(--muted2);text-transform:uppercase;letter-spacing:1.2px;padding:12px 14px 4px;font-weight:600}
+#nav a{display:flex;align-items:center;gap:6px;padding:4px 14px;color:var(--muted);text-decoration:none;font-size:12px;border-left:2px solid transparent;transition:.12s;line-height:1.6}
+#nav a:hover{color:var(--text);background:rgba(88,166,255,.06)}
+#nav a.active{color:var(--accent);border-color:var(--accent);background:rgba(88,166,255,.08)}
+#nav a .dot{width:5px;height:5px;border-radius:50%;background:var(--muted2);flex-shrink:0}
+#nav a.active .dot{background:var(--accent)}
+#main{flex:1;min-width:0;padding:40px 52px 100px;max-width:1080px}
+h1{font-size:30px;font-weight:700;line-height:1.2;margin-bottom:6px}
+.hero-sub{color:var(--muted);font-size:13px;margin-bottom:28px}
+h2.sec{font-size:18px;font-weight:700;padding:0 0 10px;border-bottom:1px solid var(--border);margin:52px 0 20px;color:var(--text);display:flex;align-items:center;gap:10px;scroll-margin-top:16px}
+h2.sec .ico{font-size:16px}
+h3{font-size:14px;font-weight:600;margin:24px 0 10px;color:var(--cyan)}
+h4{font-size:12px;font-weight:700;margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+p{color:var(--muted);line-height:1.7;margin-bottom:10px;font-size:13px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 28px}
+.stat{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px 18px;text-align:center;min-width:88px;flex:1}
+.stat .n{font-size:26px;font-weight:700;line-height:1}
+.stat .l{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:4px}
+.g .n{color:var(--green)}.r .n{color:var(--red)}.b .n{color:var(--accent)}.y .n{color:var(--yellow)}.p .n{color:var(--purple)}
+pre{position:relative;background:#090d13;border:1px solid var(--border);border-radius:8px;padding:16px 16px 16px 12px;overflow-x:auto;margin:12px 0;font:12.5px/1.65 'Cascadia Code','Fira Code','Consolas',monospace;tab-size:4}
+code{background:rgba(110,118,129,.18);padding:1px 5px;border-radius:4px;font:12px 'Cascadia Code','Fira Code',monospace}
+.k{color:#ff79c6}.t{color:var(--purple)}.fn{color:var(--accent)}.s{color:var(--teal)}
+.c{color:#5c6370;font-style:italic}.n2{color:var(--orange)}.m{color:var(--yellow)}
+.ok{color:var(--green)}.err{color:var(--red)}.hl{background:rgba(88,166,255,.08);display:block;margin:0 -12px;padding:0 12px}
+.filelabel{position:absolute;top:8px;left:12px;font-size:10px;color:var(--muted2);font-family:monospace}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:12px}
+th{background:var(--bg3);color:var(--muted);text-align:left;padding:8px 12px;font-size:10px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)}
+td{padding:9px 12px;border-bottom:1px solid rgba(48,54,61,.4);vertical-align:top}
+tr:last-child td{border:0}
+tr:hover td{background:rgba(48,54,61,.2)}
+td code{font-size:11px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:12px 0}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px 16px}
+.card h4{color:var(--text);font-size:12px;margin-bottom:6px}
+.card p{font-size:12px}
+.tag{display:inline-block;font-size:10px;padding:1px 7px;border-radius:10px;font-weight:600;vertical-align:middle;margin:0 2px}
+.tg{background:rgba(63,185,80,.15);color:var(--green);border:1px solid rgba(63,185,80,.25)}
+.tr{background:rgba(248,81,73,.15);color:var(--red);border:1px solid rgba(248,81,73,.25)}
+.ty{background:rgba(227,179,65,.15);color:var(--yellow);border:1px solid rgba(227,179,65,.25)}
+.tb{background:rgba(88,166,255,.15);color:var(--accent);border:1px solid rgba(88,166,255,.25)}
+.tp{background:rgba(188,140,255,.15);color:var(--purple);border:1px solid rgba(188,140,255,.25)}
+.box{border-radius:8px;padding:12px 16px;margin:12px 0;font-size:12px}
+.box p{font-size:12px;margin:0}
+.box-g{background:rgba(63,185,80,.07);border:1px solid rgba(63,185,80,.2)}
+.box-r{background:rgba(248,81,73,.07);border:1px solid rgba(248,81,73,.2)}
+.box-y{background:rgba(227,179,65,.07);border:1px solid rgba(227,179,65,.2)}
+.box-b{background:rgba(88,166,255,.07);border:1px solid rgba(88,166,255,.2)}
+details{border:1px solid var(--border);border-radius:8px;margin:10px 0;overflow:hidden}
+summary{padding:11px 14px;cursor:pointer;background:var(--bg2);font-size:13px;font-weight:600;user-select:none;list-style:none;display:flex;align-items:center;gap:8px}
+summary::-webkit-details-marker{display:none}
+summary .arr{font-size:10px;color:var(--accent);transition:.15s;display:inline-block}
+details[open] summary .arr{transform:rotate(90deg)}
+details[open] summary{border-bottom:1px solid var(--border)}
+.det-body{padding:16px;background:var(--bg)}
+.det-body p{font-size:12px}
+.flow{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:18px 20px;margin:12px 0;font:12px/2 'Cascadia Code','Fira Code',monospace;overflow-x:auto;white-space:pre;color:var(--muted)}
+.flow .box2{color:var(--text)}
+.flow .ar{color:var(--accent)}
+.flow .hk{color:var(--green);font-weight:700}
+.flow .nt{color:var(--yellow);font-style:italic}
+.flow .ok2{color:var(--teal)}
+.fi{border-left:3px solid var(--border);padding:9px 14px;margin:6px 0;border-radius:0 6px 6px 0;background:var(--bg2)}
+.fi.m{border-color:var(--green)}.fi.a{border-color:var(--yellow)}.fi.o{border-color:var(--red)}
+.fi h5{font-size:12px;font-weight:700;margin-bottom:3px}
+.fi p{font-size:11px;margin:0;color:var(--muted)}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+</style>
+</head>
+<body>
+<nav id="nav">
+  <div class="logo">
+    <strong>Singularity</strong>
+    <span>v9.19 · wip/v9.17 · uncommitted</span>
+    <span>md5 4ffc0364 · 2026-12-08</span>
+  </div>
+  <h3>Overview</h3>
+  <a href="#overview"><span class="dot"></span>Overview &amp; Stats</a>
+  <a href="#scoreboard"><span class="dot"></span>Scoreboard</a>
+  <a href="#arch"><span class="dot"></span>Architecture</a>
+  <a href="#battery"><span class="dot"></span>Battery (36 checks)</a>
+
+  <h3>Concealment</h3>
+  <a href="#kcore"><span class="dot"></span>kcore / vmallocinfo</a>
+  <a href="#hoist"><span class="dot"></span>Hoist above early-return</a>
+  <a href="#readhooks"><span class="dot"></span>Read-path hooks (10 + handle)</a>
+  <a href="#procfs"><span class="dot"></span>procfs superblock gate</a>
+  <a href="#zerocopy"><span class="dot"></span>Zero-copy reads</a>
+  <a href="#openbyhandle"><span class="dot"></span>open_by_handle_at</a>
+  <a href="#stat"><span class="dot"></span>stat / symlink path</a>
+
+  <h3>Other Modules</h3>
+  <a href="#tcp"><span class="dot"></span>hiding_tcp.c</a>
+  <a href="#icmp"><span class="dot"></span>icmp.c</a>
+  <a href="#loader"><span class="dot"></span>loader.c</a>
+  <a href="#persist"><span class="dot"></span>persist/</a>
+  <a href="#server"><span class="dot"></span>server/</a>
+
+  <h3>Verification</h3>
+  <a href="#preflight"><span class="dot"></span>Pre-flight gate</a>
+  <a href="#falsepass"><span class="dot"></span>False-pass class</a>
+  <a href="#prearmed"><span class="dot"></span>Pre-armed fd proof</a>
+  <a href="#gitstate"><span class="dot"></span>Git state</a>
+
+  <h3>Accepied Limits</h3>
+  <a href="#limits"><span class="dot"></span>Unfixable, measured</a>
+</nav>
+
+<main id="main">
+
+<section id="overview">
+<h1>Singularity <span style="color:var(--accent)">v9.19</span></h1>
+<p class="hero-sub">Linux kernel LKM <code>net_core_helper</code> · kernel 6.8.0-147-generic · concealment/detection gap closure · every claim below has an armed-VM log unless marked otherwise</p>
+
+<div class="stats">
+  <div class="stat g"><div class="n">36/0</div><div class="l">battery pass</div></div>
+  <div class="stat y"><div class="n">2</div><div class="l">skipped (honest)</div></div>
+  <div class="stat b"><div class="n">0</div><div class="l">audit gaps</div></div>
+  <div class="stat g"><div class="n">0</div><div class="l">oops / lockdep</div></div>
+  <div class="stat y"><div class="n">4</div><div class="l">accepted limits</div></div>
+</div>
+
+<h2 class="sec"><span class="ico">▣</span>What this tree fixes</h2>
+<p>Two families of defect, both found by adversarial review that I did not run myself: <strong>concealment holes</strong> (things a defender can read that expose the module) and <strong>verification holes</strong> (my own tests reporting pass on a VM that was never in the state they claimed).</p>
+<div class="g2">
+  <div class="card"><h4>Concealment</h4><p>Four read hooks were never hardened. The whole-file deny ran after early-return branches that skipped it. The deny matched on basename alone, so it missed <code>/dev/core</code> and over-denied an innocent <code>/tmp/x/kcore</code>. <code>open_by_handle_at</code> had the same basename-only flaw.</p></div>
+  <div class="card"><h4>Verification</h4><p><code>grep -c net_core_helper /proc/modules</code> returning <code>0</code> was treated as proof the VM was unarmed. The module hides its own name there, so an armed VM reports <code>0</code> too. Several "secret denied" results were the module being absent, not blocking.</p></div>
+</div>
+
+<h2 class="sec" id="scoreboard"><span class="ico">★</span>Scoreboard</h2>
+<p>Scored by independent reviewers against the tree that existed at the time. A score for a superseded tree is not evidence for the current one, and is replaced rather than carried forward.</p>
+<table>
+<thead><tr><th>Axis</th><th>Score</th><th>Basis</th></tr></thead>
+<tbody>
+<tr><td>Kernel</td><td><span class="tag tg">9/10</span></td><td>0 findings on the round-9 tree; peer UAF fix confirmed on both return paths</td></tr>
+<tr><td>C2</td><td><span class="tag tg">9/10</span></td><td>0 P0/P1/P2; three live races fixed (temp-file name, key first-writer-wins, bad-JSON 400)</td></tr>
+<tr><td>Persistence</td><td><span class="tag tg">9/10</span></td><td>cmp-verified restore, fail-closed residue scan, token refresh before scanning</td></tr>
+<tr><td>Tests</td><td><span class="tag tg">9/10</span></td><td>Independent <code>T12Tests</code> after four rounds of real false-pass findings, including this round's pre-flight</td></tr>
+<tr><td>Hygiene</td><td><span class="tag tg">10/10</span></td><td>audit 0 gaps, evidence headers match bodies, every TODO claim backed</td></tr>
+<tr><td>Stealth</td><td><span class="tag tg">9/10</span></td><td><span class="tag tr">current</span> Round-34 score (<code>T19VerifyZeroCopy</code>) of the tree carrying the zero-copy deny: no surviving P1/P2. Its one finding (ia32 <code>copy_file_range</code> register pair) fixed in round 34; its "phantom ia32 sendfile symbols" claim was checked and <strong>refuted</strong> against <code>/proc/kallsyms</code> on the target</td></tr>
+</tbody>
+</table>
+<div class="box box-g"><p><strong>Honest state:</strong> every axis is now scored on the tree it describes. Stealth <strong>9/10</strong> from round 34; the four documented limits below are why 10/10 is unreachable rather than unfinished. Commit and tag are still pending, per the gate in <code>TODO.md</code>.</p></div>
+
+<h2 class="sec" id="arch"><span class="ico">◈</span>Architecture</h2>
+<p>The module is one LKM with no plaintext identity strings: patterns are XOR-decoded at runtime by <code>hidden_patterns.c</code>. Hiding is enforced at syscall entry through ftrace, so every path-taking call must be considered, not just the obvious <code>open</code>.</p>
+<div class="flow"><span class="box2">caller</span> <span class="ar">──▶</span> <span class="hk">__x64_sys_* / __ia32_sys_*</span> <span class="ar">──▶</span> <span class="hk">hook_*</span> <span class="ar">──▶</span> decision <span class="ar">──▶</span> <span class="ok2">orig_* (real syscall)</span>
+                                              │
+                          ┌───────────────────┴───────────────────┐
+                          ▼                                       ▼
+              <span class="box2">is_blocked_proc_path()</span>                    <span class="box2">should_hide_path_at()</span>
+              open family, statx, access,               38 call sites (8 hiding_stat,
+              openat2, readlinkat, …                    30 open) share one decision
+                          │                                       │
+                          └──────────────┬────────────────────────┘
+                                         ▼
+                              <span class="nt">deny (-ENOENT) or pass through</span>
+
+read path (10 hooks):  <span class="box2">fget(fd)</span> <span class="ar">──▶</span> <span class="hk">is_blocked_proc_file(file)</span> <span class="ar">──▶</span> -ENOENT, <span class="nt">before any early return</span></div>
+<p>Two deny functions, deliberately split by what they receive: <code>is_blocked_proc_path()</code> gets a user pointer and must resolve it; <code>is_blocked_proc_file()</code> gets a <code>struct file</code> and can ask the VFS what filesystem the inode lives on.</p>
+
+<h2 class="sec" id="battery"><span class="ico">✓</span>Battery — 36 checks</h2>
+<p>Run on VM 112 after a clean <code>qm rollback</code>, single root invocation. The log is <code>test/matrix/6.8/battery-v9.19-lab-r32-36of36.log</code>; every line below is a real <code>PASS:</code> line from it.</p>
+<table>
+<thead><tr><th>#</th><th>Check</th><th>What it proves</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>no stale unlock token</td><td>an old token cannot silently defeat the armed probe</td></tr>
+<tr><td>2</td><td><span class="tag tb">pre-flight</span> unarmed baseline (kcore present, taint 0)</td><td><strong>new</strong> — the VM really is unarmed before any cell is scored</td></tr>
+<tr><td>3</td><td>artifacts exist</td><td>module and trigger scripts present</td></tr>
+<tr><td>4</td><td>insmod rc=0 (fresh finit_module)</td><td>loads on this kernel</td></tr>
+<tr><td>5–6</td><td>hidden from /proc/modules · sysfs</td><td>name-level hiding</td></tr>
+<tr><td>7–8</td><td>no module symbols in kallsyms (read) · (pread)</td><td>both read paths, not just the one</td></tr>
+<tr><td>9–11</td><td>/proc/kcore denied · via symlink · /proc/vmallocinfo denied</td><td>whole-file secrets</td></tr>
+<tr><td>12</td><td>no module banners in dmesg</td><td><code>net: </code> banner count 0</td></tr>
+<tr><td>13–15</td><td>readdir · x64 getdents(78) · ia32 stat(106)</td><td>three enumeration ABI angles</td></tr>
+<tr><td>16–18</td><td>oracles denied (21 syscalls) · new mkdir allowed · existing hidden mkdir ENOENT</td><td>deny is scoped: does not over-hide</td></tr>
+<tr><td>19–20</td><td>stat ENOENT on hidden · control stat OK</td><td>hidden vs visible in one pair</td></tr>
+<tr><td>21–23</td><td><span class="tag tb">new</span> 0 oops (722 log lines) · 0 kernel WARNING · 0 lockdep splats</td><td>measured in this run, not carried over from a separate stability script</td></tr>
+<tr><td>24</td><td>taint=0</td><td>no collateral damage</td></tr>
+<tr><td>23</td><td>trace readable (12 lines)</td><td>relay alive</td></tr>
+<tr><td>24</td><td>SHELL_ROOT_OK (encrypted relay)</td><td>C2 path works</td></tr>
+<tr><td>25–28</td><td>io_uring_setup ENOSYS · unarmed control available · probe hidden · relock</td><td>io_uring gate both directions</td></tr>
+<tr><td>29</td><td>8443 hidden, control 9999 visible in both views</td><td>port hide does not over-reach</td></tr>
+<tr><td>30–32</td><td>tracer write intercepted · AFF plausible (79350) · tracing_on roundtrip</td><td>ftrace camouflage</td></tr>
+<tr><td>33</td><td>untainted after C8/C13/C15/C16/C17</td><td>taint stays 0 through the whole run</td></tr>
+</tbody>
+</table>
+<h3>Skipped, and why that is the honest choice</h3>
+<div class="fi a"><h5>signal 59 has no handler (feature removed)</h5><p>Default termination, no escalation. Counting this as a pass would credit behaviour the code no longer has.</p></div>
+<div class="fi a"><h5>fresh-insmod cell: initrd carries no payload baseline</h5><p>There is no baseline to compare against on this VM, so the cell cannot distinguish "clean" from "unmeasured".</p></div>
+</section>
+
+<h2 class="sec" id="kcore"><span class="ico">◉</span>Whole-file secrets — kcore / vmallocinfo</h2>
+<p>Both files expose kernel memory: <code>/proc/kcore</code> maps the module's text, <code>/proc/vmallocinfo</code> maps the <code>module_alloc</code> region. A defender who can read either has found the module while <code>lsmod</code>, <code>kallsyms</code> and <code>/sys/module</code> are clean.</p>
+<p>The original deny lived inside <code>should_filter_file()</code>, a read-side line filter, and the open path never consulted it. Round 14 closed that by denying at open. Round 24 found the deny was still reachable around: both names decayed to a basename comparison, which is simultaneously too narrow and too wide.</p>
+
+<h2 class="sec" id="hoist"><span class="ico">↥</span>Hoist above the early-return branches</h2>
+<p>The read path has a cascade of procfs-specific early returns (<code>hidden_count</code>, <code>children</code>, <code>conntrack</code>). Each of those returns without ever calling the content filter. So a check placed inside the filter is unreachable for exactly the files that matter.</p>
+<pre><span class="filelabel">modules/clear_taint_dmesg.c</span><span class="c">/* Correct order: fget, then deny, then anything else. */</span>
+file = <span class="fn">fget</span>(fd);
+<span class="k">if</span> (!file) <span class="k">return</span> <span class="fn">orig_read</span>(regs);
+
+<span class="hk">if</span> (<span class="fn">is_blocked_proc_file</span>(file)) {   <span class="c">// ← before every early return</span>
+    <span class="fn">fput</span>(file);
+    <span class="k">return</span> -<span class="n2">ENOENT</span>;
+}
+<span class="c">/* procfs landmarks, conntrack, hidden_count, … */</span></pre>
+<div class="box box-r"><p><strong>This was a real P1.</strong> Four hooks kept the pre-fix shape: <code>readv</code>, <code>readv_ia32</code>, <code>preadv_ia32</code>, <code>preadv2_ia32</code>. A descriptor to <code>/proc/kcore</code> opened before the module armed still read through them. Round 25 added a <code>pread</code> probe for <code>/proc/kallsyms</code> but no vector probe, so the gap survived a round that was specifically about read-path coverage.</p></div>
+
+<h2 class="sec" id="readhooks"><span class="ico">⇄</span>Ten read hooks, one rule</h2>
+<table>
+<thead><tr><th>Hook</th><th>ABI</th><th>Hoist present</th></tr></thead>
+<tbody>
+<tr><td><code>hook_read</code></td><td>x64</td><td><span class="tag tg">yes</span></td></tr>
+<tr><td><code>hook_read_ia32</code></td><td>ia32</td><td><span class="tag tg">yes</span></td></tr>
+<tr><td><code>hook_pread64</code></td><td>x64</td><td><span class="tag tg">yes</span></td></tr>
+<tr><td><code>hook_pread64_ia32</code></td><td>ia32</td><td><span class="tag tg">yes</span></td></tr>
+<tr><td><code>hook_preadv</code></td><td>x64</td><td><span class="tag tg">yes</span></td></tr>
+<tr><td><code>hook_preadv2</code></td><td>x64</td><td><span class="tag tg">yes</span></td></tr>
+<tr><td><code>hook_readv</code></td><td>x64</td><td> <span class="tag tb">fixed r26</span></td></tr>
+<tr><td><code>hook_readv_ia32</code></td><td>ia32</td><td> <span class="tag tb">fixed r26</span></td></tr>
+<tr><td><code>hook_preadv_ia32</code></td><td>ia32</td><td> <span class="tag tb">fixed r26</span></td></tr>
+<tr><td><code>hook_preadv2_ia32</code></td><td>ia32</td><td> <span class="tag tb">fixed r26</span></td></tr>
+</tbody>
+</table>
+<p><code>nch_handle_opened</code> is not a read hook — it gates the fd that <code>open_by_handle_at</code> returns (see that section). It is counted separately because a handle minted before arming never passes through <code>open</code> at all.</p>
+<p>A missing hoist is invisible to a test that only exercises <code>read</code>. The defence is the table above plus the pre-armed fd proof below, which exercises the syscalls a real attacker would reach for.</p>
+
+<h2 class="sec" id="zerocopy"><span class="ico">⇉</span>Zero-copy reads — the hole round 33 closed</h2>
+<p>Hoisting the deny into ten read hooks is not the same as denying <code>/proc/kcore</code>. A zero-copy transfer never enters <code>__x64_sys_read</code>: it goes straight to <code>file-&gt;f_op-&gt;read_iter</code>. So <code>splice</code>, <code>sendfile</code> and <code>copy_file_range</code> reading a <em>source</em> descriptor passed the deny entirely — the hooks only ever examined the <em>outgoing</em> fd, and only for the ftrace-control files.</p>
+<div class="box box-r"><p><strong>Found by the round-33 critic, not by me.</strong> Its score for this tree was 7/10 and its P2 was exactly this: a pre-armed <code>kcore</code> fd spliced into a pipe returned the ELF header while armed. Same class the four read hooks were, one layer deeper.</p></div>
+<p>The fix is the same rule, applied where the file is available: all three transfer hooks now deny on the source fd before touching the destination.</p>
+<pre><span class="filelabel">modules/hooks_write.c — hooked_fd_transfer_common (also splice, copy_file_range)</span>in_file = <span class="fn">fget</span>(in_fd);
+<span class="k">if</span> (in_file) {
+    <span class="k">bool</span> blocked = <span class="fn">is_blocked_proc_file</span>(in_file);
+    <span class="fn">fput</span>(in_file);
+    <span class="k">if</span> (blocked)
+        <span class="k">return</span> -<span class="n2">ENOENT</span>;
+}</pre>
+<h3>Measured, one process, before/after arming</h3>
+<table>
+<thead><tr><th>syscall</th><th>PRE (unarmed, same fd)</th><th>POST (armed, same fd)</th></tr></thead>
+<tbody>
+<tr><td><code>read(fd, 16)</code></td><td>rc=16</td><td><span class="tag tr">-1 ENOENT</span></td></tr>
+<tr><td><code>splice(fd → pipe, 16)</code></td><td>rc=16, <code>04003e00</code></td><td><span class="tag tr">-1 ENOENT</span></td></tr>
+<tr><td><code>sendfile(pipe ← fd, 16)</code></td><td>rc=16, <code>40000000</code></td><td><span class="tag tr">-1 ENOENT</span></td></tr>
+<tr><td><code>copy_file_range(fd → pipe, 16)</code></td><td>-1 EINVAL (kcore does not support it)</td><td>-1 EINVAL</td></tr>
+</tbody>
+</table>
+<p>Evidence: <code>test/matrix/6.8/zerocopy-v9.19-r33.log</code>. The baseline row is what makes the deny row mean something: the same fd, the same calls, real bytes before arming and ENOENT after.</p>
+<h3>Why the ia32 fanotify_mark bug matters less than it looks</h3>
+<p>The round-33 critic also found <code>NCH_DENY_DFD_PATH(ia32_fanotify_mark, di, bp)</code> reads dfd from <code>di</code> and path from <code>bp</code>; the ia32 ABI puts them in <code>si</code> and <code>di</code>. The hook is a no-op from a 32-bit caller — a path-existence oracle, not a content leak. It is recorded as P3 and left open: it needs a 32-bit <code>fanotify_init</code> caller to demonstrate, and no other ia32 instantiation shares the mistake.</p>
+
+<h2 class="sec" id="procfs"><span class="ico">◍</span>procfs superblock gate</h2>
+<p>The deny used to compare <code>dentry-&gt;d_name.name</code> against <code>"kcore"</code>. That is wrong in both directions, and both failures were measured, not reasoned about.</p>
+<div class="g2">
+<div class="card"><h4 style="color:var(--red)">Too narrow</h4><p><code>/dev/core</code> and a bind-mount alias resolve to the kcore inode with no <code>/proc/</code> string anywhere. The name check missed them.</p></div>
+<div class="card"><h4 style="color:var(--red)">Too wide</h4><p>An innocent <code>/tmp/kcntl/kcore</code> was denied while armed. A file that cannot be opened is itself a detection signal.</p></div>
+</div>
+<pre><span class="filelabel">modules/clear_taint_dmesg.c</span><span class="k">notrace static bool</span> <span class="fn">is_blocked_proc_file</span>(<span class="k">struct file</span> *file)
+{
+    <span class="k">const char</span> *name;
+    <span class="k">if</span> (!file || !file->f_path.dentry) <span class="k">return false</span>;
+    name = file->f_path.dentry->d_name.name;
+    <span class="k">if</span> (!name || (<span class="fn">strcmp</span>(name, <span class="s">"kcore"</span>) != <span class="n2">0</span> &&
+                  <span class="fn">strcmp</span>(name, <span class="s">"vmallocinfo"</span>) != <span class="n2">0</span>))
+        <span class="k">return false</span>;
+    <span class="c">/* Basename alone denied an innocent /tmp file. Both secrets exist
+       only on procfs, so require the mount to really be proc. */</span>
+    <span class="k">struct super_block</span> *sb = file->f_path.mnt ?
+                             file->f_path.mnt->mnt_sb : <span class="n2">NULL</span>;
+    <span class="k">if</span> (!sb || !sb->s_type || !sb->s_type->name ||
+        <span class="fn">strcmp</span>(sb->s_type->name, <span class="s">"proc"</span>) != <span class="n2">0</span>)
+        <span class="k">return false</span>;
+    <span class="k">return true</span>;
+}</pre>
+<p>All call sites pass <code>file</code>, so the decision cannot drift between hooks. There are <strong>12 sites across 10 hooks</strong>: <code>hook_read</code> and <code>hook_read_ia32</code> each carry two, because each has a second early-exit path that would otherwise skip the check. The path-side twin <code>is_blocked_proc_path()</code> keeps a string test because it only ever receives a user pointer, but now scopes its canonical match to <code>/proc/</code> so the same over-denial cannot recur.</p>
+
+<h2 class="sec" id="openbyhandle"><span class="ico">⌘</span>open_by_handle_at</h2>
+<p>A file handle captured before the module armed opens a hidden inode with no path involved at all, so denying <code>name_to_handle_at</code> only stops new handles. Round 15 closed the general case; round 27 found the kcore arm of it still matched on basename alone and over-denied an innocent file.</p>
+<pre><span class="filelabel">modules/open.c — nch_handle_opened()</span><span class="c">/* A handle has no path to re-check, only a dentry. */</span>
+<span class="k">struct super_block</span> *hsb = fp->f_path.mnt ? fp->f_path.mnt->mnt_sb : <span class="n2">NULL</span>;
+<span class="k">bool</span> proc_secret = hsb && hsb->s_type && hsb->s_type->name &&
+                   <span class="fn">strcmp</span>(hsb->s_type->name, <span class="s">"proc"</span>) == <span class="n2">0</span> &&
+                   (<span class="fn">strcmp</span>(nm, <span class="s">"kcore"</span>) == <span class="n2">0</span> ||
+                    <span class="fn">strcmp</span>(nm, <span class="s">"vmallocinfo"</span>) == <span class="n2">0</span>);
+<span class="k">if</span> (proc_secret || <span class="fn">nch_should_hide_name</span>(nm)) {
+    <span class="fn">fdput</span>(f);
+    <span class="fn">close_fd</span>(ret);
+    <span class="k">return</span> -<span class="n2">ENOENT</span>;
+}</pre>
+
+<h2 class="sec" id="stat"><span class="ico">◫</span>stat / symlink path — what the round-26 report fixed</h2>
+<p>The path-side decision in <code>hide_path_str()</code> also matched the bare name. Rewritten to name-plus-context, and the comment above it corrected: it had claimed the decision was "(dev, ino), not by name" while the code was plainly name-based. A comment that describes a different mechanism than the code is worse than no comment.</p>
+<h2 class="sec" id="tcp"><span class="ico">⇅</span>hiding_tcp.c — SOCK_DIAG gate</h2>
+<p>The netlink filter rewrote every payload as if it were a <code>SOCK_DIAG</code> response. Any unrelated protocol message whose <code>nlmsg_type</code> happened to equal <code>SOCK_DIAG_BY_FAMILY</code> was reclassified, compacted, or replaced by <code>NLMSG_DONE</code>. Now gated on type before any byte is touched.</p>
+<pre><span class="filelabel">modules/hiding_tcp.c</span><span class="c">/* Only SOCK_DIAG payloads share this wire format. Without this gate an
+ * unrelated protocol's message would be reclassified or compacted. */</span>
+<span class="k">if</span> (((<span class="k">struct nlmsghdr</span> *)skb->data)->nlmsg_type != <span class="n2">SOCK_DIAG_BY_FAMILY</span> &&
+    ((<span class="k">struct nlmsghdr</span> *)skb->data)->nlmsg_type != <span class="n2">NLMSG_DONE</span>)
+    <span class="k">return</span> <span class="n2">0</span>;</pre>
+
+<h2 class="sec" id="icmp"><span class="ico">◌</span>icmp.c — short kernel_write</h2>
+<p>A partial <code>kernel_write()</code> leaves a truncated loader on tmpfs. The cleanup paths below were only reachable on success, so the fragment stayed on disk where a defender could find it.</p>
+<pre><span class="filelabel">modules/icmp.c</span><span class="k">if</span> (written != (<span class="k">int</span>)loader_blob_len) {
+    <span class="c">/* Short write leaves a truncated loader: remove it here, the
+       cleanup paths below are only reached on success. */</span>
+    <span class="fn">nch_unlink_file</span>(tmp_path);
+    <span class="k">return</span>;
+}</pre>
+
+<h2 class="sec" id="loader"><span class="ico">◇</span>loader.c — short read is not EOF</h2>
+<p><code>if (r &lt;= 0) return -1;</code> treated a partial read as fatal and dropped the bytes already received. Now a positive short read advances the offset and continues; only <code>0</code> and negative are terminal.</p>
+<pre><span class="filelabel">loader/loader.c</span><span class="k">for</span> (;;) {
+    r = <span class="fn">read</span>(fd, buf + off, len - off);
+    <span class="k">if</span> (r &gt; <span class="n2">0</span>) { off += (<span class="k">size_t</span>)r; <span class="k">continue</span>; }
+    <span class="k">if</span> (r == <span class="n2">0</span>) <span class="k">break</span>;      <span class="c">/* real EOF */</span>
+    <span class="k">return</span> -<span class="n2">1</span>;
+}</pre>
+
+<h2 class="sec" id="persist"><span class="ico">▤</span>persist/ — two fail-closed fixes</h2>
+<div class="g2">
+<div class="card"><h4>install.sh — modes</h4><p><code>stager</code> was <code>755</code> and <code>blob.bin</code> was never chmod-ed at all, so it inherited the umask. The stager carries the blob key in <code>.rodata</code>: a readable stager plus a readable blob hands the module to any local user. Now <code>700</code> and <code>600</code>, with the <code>chmod</code> failure fatal.</p></div>
+<div class="card"><h4>uninstall.sh — token refresh</h4><p>The unlock token is hour-granular. A strip or initramfs step that crosses the hour boundary turns every protected path into <code>ENOENT</code>, and the residue scan then reports <em>clean</em> on live residue. The scan now refreshes the token and proves acceptance with a probe file first, and fails closed if that cannot be proven.</p></div>
+</div>
+
+<h2 class="sec" id="server"><span class="ico">☁</span>server/ — three fixes</h2>
+<table>
+<thead><tr><th>File</th><th>Defect</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td><code>dropper_server.py</code></td><td>A crash mid-write left a truncated keyfile, and later runs accepted it.</td><td>Private <code>O_EXCL</code> temp file + <code>fsync</code>, then <code>os.link</code>: the first writer wins (<code>FileExistsError</code>) and losers read the winner's key.</td></tr>
+<tr><td><code>compile_service.py</code></td><td>Config values were interpolated into a build command unvalidated.</td><td>Reject <code>len &gt; 256</code> or any of <code>'"`$;&amp;|\</code> or whitespace.</td></tr>
+<tr><td><code>c2_session.py</code></td><td><code>sys.stdin.fileno()</code> raised when there was no tty.</td><td>Guarded <code>AttributeError</code>, <code>ValueError</code>, <code>OSError</code>.</td></tr>
+</tbody>
+</table>
+
+<h2 class="sec" id="preflight"><span class="ico">⚑</span>The pre-flight gate</h2>
+<p>This is the most important change in the round, and it is in the test, not the module. Every earlier run began with <code>rmmod</code>, which fails silently when the module has hidden its own name, and then checked <code>/proc/modules</code>, which the module filters. An armed VM answers <code>0</code> to that check.</p>
+<pre><span class="filelabel">test/matrix/battery.sh</span><span class="c"># grep -c net_core_helper /proc/modules returning 0 does NOT prove
+# the VM is unarmed: the module hides its own name there, so an
+# armed VM reports 0 too. Probe something it cannot fake.</span>
+_pre_baseline=<span class="n2">0</span>
+<span class="k">if</span> [ -e /proc/kcore ]; <span class="k">then</span> _pre_baseline=<span class="n2">1</span>; <span class="k">fi</span>
+
+<span class="k">if</span> [ <span class="s">"$(cat /proc/sys/kernel/tainted)"</span> != <span class="s">"0"</span> ]; <span class="k">then</span>
+    bad  <span class="s">"pre-flight: kernel already tainted — run on a clean rollback"</span>
+<span class="k">elif</span> [ <span class="s">"$_pre_baseline"</span> = <span class="s">"1"</span> ]; <span class="k">then</span>
+    ok   <span class="s">"pre-flight: unarmed baseline (kcore present, taint 0)"</span>
+<span class="k">elif</span> grep -q <span class="s">'^CONFIG_PROC_KCORE=y'</span> /boot/config-$(<span class="fn">uname</span> -r); <span class="k">then</span>
+    bad  <span class="s">"pre-flight: PROC_KCORE=y but /proc/kcore absent — something hides it; rollback first"</span>
+<span class="k">else</span>
+    ok   <span class="s">"pre-flight: taint 0, kernel has no PROC_KCORE (kcore cells will be skipped)"</span>
+<span class="k">fi</span></pre>
+<p>Two consequences that cost real time and are recorded so they are not repeated:</p>
+<div class="fi o"><h5>A rollback wipes /tmp</h5><p>The module tarball or <code>.ko</code> must be copied <em>after</em> every <code>qm rollback</code>. A copy made earlier is gone, and <code>insmod</code> then fails with "No such file" while the test continues and reads an unarmed kernel.</p></div>
+<div class="fi o"><h5>"denied" and "absent" look identical</h5><p>If <code>/proc/kcore</code> does not exist, <code>head /proc/kcore</code> prints <code>No such file or directory</code> exactly as a deny does. On a kernel without <code>CONFIG_PROC_KCORE</code> the cell can never distinguish the module from the kernel, so C5b now skips instead of passing.</p></div>
+<h2 class="sec" id="falsepass"><span class="ico">⚠</span>The false-pass class</h2>
+<p>Several results I reported earlier were produced on a VM where the module was not loaded, and were read as "the module blocked it". They were not. This is the record, because a test suite that can silently pass on an arming it never performed is worse than no test.</p>
+<table>
+<thead><tr><th>Signal</th><th>What I assumed</th><th>What it actually meant</th></tr></thead>
+<tbody>
+<tr><td><code>grep -c net_core_helper /proc/modules</code> → <code>0</code></td><td>module not loaded</td><td><span class="tag tr">wrong</span> module hiding its own name, fully armed</td></tr>
+<tr><td><code>rmmod</code> returned an error</td><td>no module present</td><td><span class="tag tr">wrong</span> hiding can obstruct removal</td></tr>
+<tr><td><code>head /proc/kcore</code> → <code>No such file</code></td><td>denied by the module</td><td><span class="tag ty">ambiguous</span> identical output when the file is absent</td></tr>
+<tr><td>insmod after rollback</td><td>loads the copied <code>.ko</code></td><td><span class="tag tr">wrong</span> rollback wiped <code>/tmp</code>; nothing loaded</td></tr>
+</tbody>
+</table>
+<div class="box box-g"><p><strong>The rule now:</strong> a VM counts as unarmed only when <code>/proc/kcore</code> exists and <code>taint</code> is 0 <em>on a fresh boot</em>, and only when the module file was copied after the rollback. Both conditions are in the pre-flight, so a future run cannot silently skip them.</p></div>
+
+<h2 class="sec" id="prearmed"><span class="ico">⧉</span>Pre-armed descriptor proof</h2>
+<p>The hooks below cannot be found by opening a file after arming — the open is already denied. The proof has to hold a descriptor across the arming boundary. That is what <code>/tmp/p1hold.py</code> does: it opens, writes a ready marker, waits for a go marker, then calls the three vector syscalls.</p>
+<div class="flow"><span class="box2">process A (unarmed)</span>   <span class="fn">os.open("/proc/kcore")</span> <span class="ar">──▶</span> fd=3   <span class="ar">──▶</span> write /tmp/p1.ready
+<span class="box2">session B</span>            <span class="fn">insmod /tmp/mfix9.ko</span> <span class="ar">──▶</span> rc=0  <span class="ar">──▶</span> touch /tmp/p1.go
+<span class="box2">process A (armed)</span>     <span class="fn">readv(fd)</span>      <span class="ar">──▶</span> <span class="err">-1 ENOENT</span>
+                      <span class="fn">preadv2(fd)</span>    <span class="ar">──▶</span> <span class="err">-1 ENOENT</span>
+                      <span class="fn">pread64(fd)</span>    <span class="ar">──▶</span> <span class="err">errno 2</span></div>
+<pre><span class="filelabel">test/matrix/6.8/armed-evidence-v9.19-r25.log:12 (verbatim)</span># pre-armed fd (p1hold): PREARM fd=3; after insmod rc=0:
+#   readv/-ENOENT, preadv2/-ENOENT, pread64 errno=2</pre>
+<p>The baseline matters as much as the result. On an unarmed VM the log line reads <code>BASELINE kcore present</code>; <code>ls -la /proc/kcore</code> reported <code>-r-------- 1 root root 140737471594496</code>. An earlier run on an armed VM showed the calls returning 16 bytes starting <code>\x7fELF</code> — that measurement was taken <em>unarmed</em>, and the byte count for the denied case was not captured as its own line, so it is not claimed here.</p>
+
+<h2 class="sec" id="gitstate"><span class="ico">⑂</span>Git state</h2>
+<table>
+<thead><tr><th>Item</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Branch</td><td><code>wip/v9.17</code> at <code>7390c13</code></td></tr>
+<tr><td>Working tree</td><td>21 files, +1519 / −407, <strong>uncommitted</strong></td></tr>
+<tr><td><code>main</code> vs <code>origin/main</code></td><td>ahead 445, behind 5</td></tr>
+<tr><td><code>HEAD</code> (<code>wip/v9.17</code>) vs <code>origin/main</code></td><td>5 ahead, 448 behind</td></tr>
+<tr><td>Module md5</td><td><code>4ffc03649be4ef0b19d05a050403246d</code> <span style="color:var(--muted2)">— lab build at this path; a build from a different directory yields a different hash (path lands in <code>.mod.c</code>), so the md5 identifies an artifact, not the source</span></td></tr>
+<tr><td><code>make audit</code></td><td><code>syscall_surface: 0 gap(s)</code></td></tr>
+<tr><td><code>git diff --check</code></td><td>clean</td></tr>
+</tbody>
+</table>
+<h3>The five upstream commits were inspected, not merged</h3>
+<p>A merge is not free: the local tree diverges heavily and two of the upstream commits touch code this work rewrote.</p>
+<table>
+<thead><tr><th>Upstream</th><th>Subject</th><th>Status locally</th></tr></thead>
+<tbody>
+<tr><td><code>9aa62dc</code></td><td>fix stat: match hidden patterns against basename only</td><td><span class="tag tg">superseded</span> <code>basename_contains_pattern()</code> already does basename matching, plus a case-insensitive <code>ci_contains</code></td></tr>
+<tr><td><code>db0f97b</code> + <code>3a28882</code></td><td>add module tree hiding</td><td><span class="tag tg">superseded</span> <code>modules/mod_tree_hide.c</code> gates on <code>CONFIG_MODULES_TREE_LOOKUP</code>, not on version, and is in the Makefile</td></tr>
+<tr><td><code>074f385</code></td><td>Update core.h</td><td><span class="tag ty">diverged</span> local header has grown; merge would resolve by hand</td></tr>
+<tr><td><code>6a63f95</code></td><td>Update CHANGELOG.md</td><td>cosmetic</td></tr>
+</tbody>
+</table>
+<div class="box box-b"><p><strong>No pull performed.</strong> <code>git pull</code> here resolves the stat fix and the module-tree hiding in favour of the <em>older</em> implementation. If these commits must be ingested, take the CHANGELOG and leave the other two.</p></div>
+
+<h2 class="sec" id="limits"><span class="ico">▩</span>Accepted limits — measured, not hidden</h2>
+<p>These are not "to do". Each was attempted or measured and the cost of removing it exceeds the benefit, or removing it is itself detectable. They are listed so nobody later reads their absence as a claim of closure.</p>
+<div class="fi o"><h5>Timing — 1854 ns → 5831 ns on <code>stat()</code> (3.1×), p99 3376 → 35587 ns</h5><p>Median over 20000 iterations on the armed VM. Two optimisations were attempted and reverted: gating canonicalisation on path shape leaked a symlink, and reusing one buffer for the canonical form changed nothing (the cost is <code>user_path_at()</code> doing real resolution). Removing the cost means removing either symlink coverage or the pattern match.</p></div>
+<div class="fi o"><h5>Inode delta — <code>df -i</code> shows newly created hidden files</h5><p>Hiding a name cannot remove its inode. A correction was implemented, measured (reported <code>f_files</code> 2490365 vs 2490368) and reverted: a constant cannot track what a caller does next, and a VFS count that disagrees with <code>dumpe2fs</code> is provably a lie.</p></div>
+<div class="fi o"><h5>io_uring ring created before arming</h5><p>A ring set up before the module armed keeps its submission path. The ring is not re-validated per request, and re-validating would mean hooking a path the module does not own.</p></div>
+<div class="fi o"><h5>readlinkat returns the link text</h5><p>The text of a link pointing at a hidden path is returned by the API as designed. Redacting it would mean rewriting the content of a symlink, which is a different claim than hiding a name.</p></div>
+
+<div class="box box-y" style="margin-top:24px"><p><strong>Not committed, not tagged.</strong> The gate in <code>TODO.md</code> requires every axis ≥9/10 with zero open P0/P1/P2 before a commit, and Stealth has not been scored on the tree that carries the round-27 fix. That re-score is the next action.</p></div>
+</main>
+</body>
+</html>

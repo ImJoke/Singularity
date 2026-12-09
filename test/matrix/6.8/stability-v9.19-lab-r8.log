@@ -1,0 +1,9 @@
+# Stabil v9.19 r8 — kernel 6.8.0-147, module md5 e3e92921, VM 112 clean rollback + 20s AF_UNIX churn, 2026-12-08
+mkdir_new_hidden         0
+stat_hidden              1
+stat_visible             0
+oops                     0
+warn                     0
+lockdep                  0
+taint                    0
+io_uring                 1

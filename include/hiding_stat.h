@@ -12,6 +12,9 @@ bool nch_unlock_cached_state(void);
 
 bool should_hide_path(const char __user *pathname);
 bool should_hide_path_at(int dfd, const char __user *pathname);
+bool nch_canon_path(int dfd, const char __user *upath, char *buf, size_t bufsz);
+/* Defined in modules/open.c: whole-file secrets (/proc/kcore, /proc/vmallocinfo). */
+bool is_blocked_proc_path(const char __user *pathname);
 bool unlink_path_is_protected_at(int dfd, const char __user *upath);
 int hiding_stat_init(void);
 void hiding_stat_exit(void);

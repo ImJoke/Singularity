@@ -132,6 +132,15 @@ def run_build(job):
         with open(cfg_path, "a") as f:
             for k, v in job.cfg.items():
                 if re.fullmatch(r"[A-Z0-9_]+", k):
+                    # Makefile injection: `$(shell ...)` in a value runs at
+                    # parse time, and a newline would add an arbitrary rule.
+                    # Only plain opaque tokens may be written into config.mk.
+                    # Mirrors the Makefile's own gate: length, and no shell
+                    # metacharacters that make(1) or the shell would expand.
+                    if len(v) > 256 or re.search(r"[\'\"`$;&|\\\s]", v):
+                        job.state, job.error = (
+                            "failed", "unsafe config value for %s" % k)
+                        return
                     # `:=` overrides config.mk defaults; `?=` would silently
                     # keep the repo default secret/IP/module name.
                     f.write(f"{k} := {v}\n")
@@ -207,8 +216,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    MAX_BODY = 64 * 1024 * 1024   # source tarballs are ~15 MB; refuse unbounded reads
+
     def _body(self):
-        n = int(self.headers.get("Content-Length", 0))
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+        except (TypeError, ValueError):
+            return b""
+        if n < 0 or n > self.MAX_BODY:
+            return b""
         return self.rfile.read(n) if n else b""
 
     def log_message(self, *a):
@@ -267,12 +283,16 @@ class Handler(BaseHTTPRequestHandler):
 
         if p.startswith("/ko/"):
             jid = p.split("/", 2)[2]
+            # jid names a path component: an unvalidated '../..' walks out of
+            # KO_ROOT. Job ids are 16 hex chars (secrets.token_hex(8)).
+            if not re.fullmatch(r"[0-9a-f]{8,64}", jid):
+                return self._send(400, {"err": "bad job id"})
             f = os.path.join(KO_ROOT, jid, "module.ko")
             if not os.path.isfile(f):
                 return self._send(404, {"err": "not ready"})
-            return self._send(200, open(f, "rb").read(),
-                              "application/octet-stream",
-                              {"X-SHA256": hashlib.sha256(open(f, "rb").read()).hexdigest()})
+            data = open(f, "rb").read()
+            return self._send(200, data, "application/octet-stream",
+                              {"X-SHA256": hashlib.sha256(data).hexdigest()})
 
         return self._send(404, {"err": "nope"})
 
@@ -334,7 +354,10 @@ class Handler(BaseHTTPRequestHandler):
             ssh_host = req.get("ssh_host", "")
             ssh_user = req.get("ssh_user", "lab")
             ssh_key  = req.get("ssh_key", "")
-            ssh_port = int(req.get("ssh_port", 22))
+            try:
+                ssh_port = int(req.get("ssh_port", 22))
+            except (TypeError, ValueError):
+                return self._send(400, {"err": "ssh_port must be an integer"})
             tarball  = req.get("tarball", os.path.join(os.path.dirname(REPO), "tk-cell2.tar.gz"))
             if not ssh_host:
                 return self._send(400, {"err": "ssh_host required"})
@@ -414,6 +437,13 @@ def run_test(kver, ssh_host, ssh_user, ssh_key, ssh_port, tarball, tid):
 def main():
     for d in (WORK, HDR_ROOT, JOB_ROOT, KO_ROOT, HIST_ROOT):
         os.makedirs(d, exist_ok=True)
+    # This service can drive `make` on a build host. With no token configured
+    # it must not be reachable from the network: refuse to start rather than
+    # expose an unauthenticated build/test endpoint.
+    if not TOKEN:
+        print("[!] CS_TOKEN is empty — refusing to start unauthenticated",
+              file=sys.stderr, flush=True)
+        sys.exit(2)
     srv = ThreadingHTTPServer((BIND, PORT), Handler)
     print(f"compile-service on {BIND}:{PORT}  repo={REPO}  work={WORK}", flush=True)
     srv.serve_forever()

@@ -13,7 +13,8 @@
 # sha256 208dc0d143f94de07dc7224f0990dfbbfee110c0936006775a1b08be3a925e94  test/c2_negative_vm.sh
 # digests computed host-side with hashlib; in-guest sha256sum of the
 # live initrd is camouflaged by design (C15/C20), so never trust it.
-# staged test/sysprobe sha256 eca5c9e27eeb4acc... (built from the committed test/sysprobe.c)
+# staged test/sysprobe sha256 7f3d923a031464b16dc7089bffcf838181711772e2019cb1b57274fcfd09b437
+# test/sysprobe.c sha256 2138ee3e9462efd75271c27d93672637e3d9e5009aef8541476417fa5ec4122f
 # legs: correct secret; wrong secret; tamper with dir-0 intact-frame positive control; 4000-line relay
 PASS: correct secret -> root shell executed id -u (0)
 PASS: wrong secret -> handshake rejected, no command executed

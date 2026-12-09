@@ -300,59 +300,59 @@ fail:
     beacon_exit();
 
 #ifndef CORE_MIN
-    if (stage >= 20)
+    if (stage >= 19)
         hiding_notify_exit();
 #endif
 #ifndef MEMHIDE_OFF
-    if (stage >= 19)
+    if (stage >= 18)
         mem_hide_exit();
 #endif
 #ifndef CORE_MIN
-    if (stage >= 18)
-        taskstats_hook_exit();
     if (stage >= 17)
-        hooking_audit_exit();
+        taskstats_hook_exit();
     if (stage >= 16)
-        trace_pid_cleanup();
+        hooking_audit_exit();
     if (stage >= 15)
-        hiding_icmp_exit();
+        trace_pid_cleanup();
     if (stage >= 14)
-        bpf_hook_exit();
+        hiding_icmp_exit();
     if (stage >= 13)
-        hiding_readlink_exit();
+        bpf_hook_exit();
     if (stage >= 12)
-        hiding_chdir_exit();
+        hiding_readlink_exit();
     if (stage >= 11)
+        hiding_chdir_exit();
+    if (stage >= 10)
         hooks_write_exit();
 #endif
 #ifndef CTD_OFF
-    if (stage >= 10)
+    if (stage >= 9)
         clear_taint_dmesg_exit();
 #endif
 #ifndef CORE_MIN
 #ifndef HIDTCP_OFF
-    if (stage >= 9)
+    if (stage >= 8)
         hiding_tcp_exit();
 #endif
 #endif
 #ifndef CORE_MIN
 #ifndef HIDSTAT_OFF
-    if (stage >= 8)
+    if (stage >= 7)
         hiding_stat_exit();
 #endif
 #endif
 #ifndef CORE_MIN
-    if (stage >= 7)
-        hiding_directory_exit();
     if (stage >= 6)
-        boot_camouflage_exit();
+        hiding_directory_exit();
     if (stage >= 5)
-        hiding_open_exit();
+        boot_camouflage_exit();
     if (stage >= 4)
+        hiding_open_exit();
+    if (stage >= 3)
         reset_tainted_exit();
 #endif
 #ifndef SELFDEF_OFF
-    if (stage >= 3)
+    if (stage >= 2)
         selfdefense_exit();
 # if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
     else if (stage >= 1)
@@ -360,7 +360,7 @@ fail:
 # endif
 #endif
 #ifndef LKRG_OFF
-    if (stage >= 2)
+    if (stage >= 1)
         lkrg_bypass_exit();
 #endif
     return ret;

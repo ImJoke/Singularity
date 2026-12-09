@@ -64,18 +64,42 @@ def at_rest_cipher(data, key):
 
 
 def get_at_rest_key():
+    # Atomic create: ThreadingHTTPServer can run two first uploads at once,
+    # and two different keys would leave one blob permanently undecryptable.
     keyfile = os.path.join(ROOT, ".at_rest_key")
-    if os.path.exists(keyfile):
+    try:
         return bytes.fromhex(open(keyfile).read())
+    except (OSError, ValueError):
+        pass
     key = secrets.token_bytes(32)
-    with open(keyfile, "wb") as f:
-        f.write(key.hex().encode())
-    os.chmod(keyfile, 0o600)
-    return key
+    # Write the key to a private temp file, then link() it into place. link()
+    # fails with FileExistsError once the path exists, so the first writer
+    # wins and everyone else reads the winner's submitted key.
+    tmp = "%s.tmp.%d.%s" % (keyfile, os.getpid(), secrets.token_hex(8))
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(key.hex().encode())
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.link(tmp, keyfile)
+            return key
+        except FileExistsError:
+            return bytes.fromhex(open(keyfile).read())
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
 
 def cache_dir(kver):
-    safe = re.sub(r"[^A-Za-z0-9._+-]", "_", kver)
-    return os.path.join(CACHE, safe)
+    # Path-traversal guard: only real kernel-version strings may name a
+    # cache dir (compile_service.py enforces the same shape for /build).
+    if not isinstance(kver, str) or not re.fullmatch(
+            r"[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z._+-]*", kver):
+        raise ValueError("bad kernel string")
+    return os.path.join(CACHE, kver)
 
 
 def make_source_tar(seed):
@@ -83,18 +107,22 @@ def make_source_tar(seed):
     tmp = os.path.join(CACHE, f"src_{seed}")
     if os.path.exists(tmp):
         subprocess.run(["rm", "-rf", tmp], check=True)
-    subprocess.run(
-        [sys.executable, OBFUSCATOR,
-         "--input", SRC_REPO, "--output", tmp, "--seed", str(seed)],
-        check=True, capture_output=True)
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
-        for root, _, files in os.walk(tmp):
-            for f in files:
-                p = os.path.join(root, f)
-                tf.add(p, arcname=os.path.relpath(p, tmp))
-    subprocess.run(["rm", "-rf", tmp], check=True)
-    return buf.getvalue()
+    # The obfuscator can fail (bad seed, missing input): without this guard the
+    # temp tree leaks into the cache dir on every failure.
+    try:
+        subprocess.run(
+            [sys.executable, OBFUSCATOR,
+             "--input", SRC_REPO, "--output", tmp, "--seed", str(seed)],
+            check=True, capture_output=True)
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for root, _, files in os.walk(tmp):
+                for f in files:
+                    p = os.path.join(root, f)
+                    tf.add(p, arcname=os.path.relpath(p, tmp))
+        return buf.getvalue()
+    finally:
+        subprocess.run(["rm", "-rf", tmp], check=False)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -112,9 +140,23 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    MAX_BODY = 64 * 1024 * 1024   # a .ko is ~12 MB; refuse unbounded reads
+
     def _body(self):
-        n = int(self.headers.get("Content-Length", 0))
-        return self.rfile.read(n) if n else b""
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+        except (TypeError, ValueError):
+            return b""
+        if n < 0 or n > self.MAX_BODY:
+            return b""
+        if not n:
+            return b""
+        data = self.rfile.read(n)
+        # rfile.read(n) returns short when the peer disconnects mid-body:
+        # a truncated .ko must never be cached as if it were whole.
+        if len(data) != n:
+            return b""
+        return data
 
     def log_message(self, *a):  # quiet
         pass
@@ -125,9 +167,17 @@ class Handler(BaseHTTPRequestHandler):
         p = self.path
 
         if p == "/hello":
-            info = json.loads(self._body() or b"{}")
+            try:
+                info = json.loads(self._body() or b"{}")
+            except (ValueError, UnicodeDecodeError):
+                return self._send(400, {"err": "bad json"})
+            if not isinstance(info, dict):
+                return self._send(400, {"err": "json must be an object"})
             kver = info.get("kernel", "")
-            cd = cache_dir(kver)
+            try:
+                cd = cache_dir(kver)
+            except ValueError:
+                return self._send(400, {"err": "bad kernel string"})
             hit = os.path.exists(os.path.join(cd, "orig.ko.enc"))
             strategy = "cached-blob" if hit else "build-then-upload"
             log_op("hello", {"info": info, "strategy": strategy})
@@ -135,15 +185,40 @@ class Handler(BaseHTTPRequestHandler):
 
         if p.startswith("/cache/"):
             kver = p.split("/", 2)[2]
-            cd = cache_dir(kver)
+            try:
+                cd = cache_dir(kver)
+            except ValueError:
+                return self._send(400, {"err": "bad kernel string"})
             os.makedirs(cd, exist_ok=True)
             ko = self._body()
+            if not ko:
+                return self._send(400, {"err": "empty body"})
             # 4.4: orig.ko at-rest — encrypted with the server secret.
             # Plaintext never rests on disk; /blob re-ciphers fresh per
             # request from the encrypted copy.
             at_rest_key = get_at_rest_key()
-            with open(os.path.join(cd, "orig.ko.enc"), "wb") as f:
-                f.write(at_rest_cipher(ko, at_rest_key))
+            # temp + rename: /blob may read concurrently and must never see a
+            # half-written ciphertext.
+            enc_path = os.path.join(cd, "orig.ko.enc")
+            # A fixed ".tmp" name is shared by concurrent uploads of the same
+            # kernel: two writers interleave into one file, and the second
+            # os.replace finds it already renamed away (FileNotFoundError ->
+            # dropped connection). Embed pid+random in the name so each upload
+            # owns its temp file and the rename is the only shared step.
+            tmp_path = "%s.tmp.%d.%s" % (enc_path, os.getpid(),
+                                         secrets.token_hex(8))
+            try:
+                with open(tmp_path, "wb") as f:
+                    f.write(at_rest_cipher(ko, at_rest_key))
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp_path, enc_path)
+            finally:
+                # Only present if the write or replace above failed.
+                try:
+                    os.unlink(tmp_path)
+                except FileNotFoundError:
+                    pass
             # plaintext never written; legacy static blob removed
             blob_old = os.path.join(cd, "blob.bin")
             if os.path.exists(blob_old):
@@ -165,7 +240,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, tar, ctype="application/gzip")
 
         if p == "/report":
-            rep = json.loads(self._body() or b"{}")
+            try:
+                rep = json.loads(self._body() or b"{}")
+            except ValueError:
+                return self._send(400, {"err": "bad json"})
             log_op("report", rep)
             return self._send(200, {"ok": True})
 
@@ -176,7 +254,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"err": "bad token"})
         if self.path.startswith("/blob/"):
             kver = self.path.split("/", 2)[2]
-            cd = cache_dir(kver)
+            try:
+                cd = cache_dir(kver)
+            except ValueError:
+                return self._send(400, {"err": "bad kernel string"})
             enc_path = os.path.join(cd, "orig.ko.enc")
             if not os.path.exists(enc_path):
                 return self._send(404, {"err": "no cache for this kernel"})
@@ -225,8 +306,17 @@ if __name__ == "__main__":
     if not os.path.exists(OBFUSCATOR):
         print(f"[!] obfuscator not found: {OBFUSCATOR}")
         sys.exit(1)
-    print(f"[*] dropper server on :{PORT} (token: {'set' if TOKEN else 'OFF'})")
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    # This endpoint accepts module uploads and serves them to targets. With no
+    # token it must not be reachable from the network, so bind loopback only.
+    if not TOKEN:
+        print("[!] TOKEN unset — binding 127.0.0.1 only (set TOKEN for remote)",
+              file=sys.stderr, flush=True)
+        bind_host = "127.0.0.1"
+    else:
+        bind_host = os.environ.get("BIND", "0.0.0.0")
+    print(f"[*] dropper server on {bind_host}:{PORT} "
+          f"(token: {'set' if TOKEN else 'OFF'})", flush=True)
+    ThreadingHTTPServer((bind_host, PORT), Handler).serve_forever()
 
 # 4.5 TLS note (production):
 # The lab runs plain HTTP on localhost. For production, front this server

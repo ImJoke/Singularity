@@ -73,6 +73,34 @@ static notrace bool hide_path_str(const char *buf, bool unlocked)
     bool ret = false;
     int i, pid;
 
+    /*
+     * Whole-file secrets: /proc/kcore and /proc/vmallocinfo.
+     *
+     * This function only ever sees a path string, so the test is name plus
+     * context, not inode. The inode form lives on the open side
+     * (is_blocked_proc_file in clear_taint_dmesg.c), where a struct file is
+     * available; here the context check is what keeps a same-named file in
+     * /tmp readable. Matching on the bare name hid innocent files (measured:
+     * /tmp/kcntl/kcore was denied while armed) and missed /dev/core, which
+     * resolves to the kcore inode without a /proc path.
+     */
+    {
+        const char *bn2 = strrchr(buf, '/');
+        const char *base = bn2 ? bn2 + 1 : buf;
+        if (strcmp(base, "kcore") == 0 || strcmp(base, "vmallocinfo") == 0) {
+            /* Only the procfs entries, not same-named files elsewhere: the
+             * canonical form carries the mount path, so /tmp/x/kcore stays
+             * readable. A /dev/core literal used to sit here and was dead
+             * code — it could only run when the basename was already
+             * "kcore", while /dev/core's basename is "core". The devtmpfs
+             * alias is covered where a struct file exists
+             * (is_blocked_proc_file, open.c's handle path), not by string. */
+            if (strncmp(buf, "/proc/", 6) == 0 ||
+                strstr(buf, "/proc/") != NULL)
+                return true;
+        }
+    }
+
     /* v6.18: pattern-hidden initrd backup must stay stat-able, else
      * cp/mv/[ -f ] (incl. our own uninstall restore) fail with ENOENT
      * while open() still works. */
@@ -519,6 +547,12 @@ static notrace asmlinkage long hooked_sys_statx(const struct pt_regs *regs)
     if (should_hide_path_at(dfd, pathname))
         return -ENOENT;
 
+    /* The two whole-file secrets are not pattern names, so they need their
+     * own gate here too: statx(tmp-symlink-to-kcore) succeeded while open()
+     * on the same target was denied. */
+    if (is_blocked_proc_path(pathname))
+        return -ENOENT;
+
     ret = real_sys_statx(regs);
     if (ret != 0)
         return ret;
@@ -542,6 +576,9 @@ static notrace asmlinkage long hooked_sys_statx32(const struct pt_regs *regs)
     long ret;
 
     if (should_hide_path_at(dfd, pathname))
+        return -ENOENT;
+
+    if (is_blocked_proc_path(pathname))
         return -ENOENT;
 
     ret = real_sys_statx32(regs);
@@ -578,7 +615,6 @@ static notrace asmlinkage long hooked_sys_stat(const struct pt_regs *regs) {
 
 static notrace asmlinkage long hooked_sys_stat32(const struct pt_regs *regs) {
     const char __user *pathname = (const char __user *)regs->bx;
-    long ret;
 
     if (should_hide_path(pathname))
         return -ENOENT;
@@ -644,7 +680,7 @@ static notrace asmlinkage long hooked_sys_newstat32(const struct pt_regs *regs) 
         return -ENOENT;
     /* x86 __ARCH_WANT_OLD_STAT: this stub receives __old_kernel_stat
      * (32 bytes); never copy a larger compat_stat over it. */
-    return real_sys_newstat(regs);
+    return real_sys_newstat32(regs);
 }
 
 static notrace asmlinkage long hooked_sys_newlstat(const struct pt_regs *regs) {
@@ -674,7 +710,7 @@ static notrace asmlinkage long hooked_sys_newlstat32(const struct pt_regs *regs)
         return -ENOENT;
     /* x86 __ARCH_WANT_OLD_STAT: this stub receives __old_kernel_stat
      * (32 bytes); never copy a larger compat_stat over it. */
-    return real_sys_newlstat(regs);
+    return real_sys_newlstat32(regs);
 }
 
 static asmlinkage long (*real_sys_getpriority)(const struct pt_regs *);
@@ -1021,8 +1057,11 @@ notrace noinline bool unlink_path_is_protected_at(int dfd, const char __user *up
     buf[PATH_MAX - 1] = '\0';
 
     /* Raw OR canonical: relative paths, //, /./, /../ and symlink aliases
-     * must all hit the same protection. */
-    bool unlocked = nch_unlock_active();
+     * must all hit the same protection. The unlock gate above already
+     * proved the token is absent, so do not probe the token file again:
+     * each probe is a filp_open + read on every hooked write/unlink/rename.
+     */
+    bool unlocked = false;
 
     ret = unlink_str_protected(buf, unlocked);
     if (!ret) {

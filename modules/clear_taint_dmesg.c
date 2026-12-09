@@ -1133,6 +1133,35 @@ notrace static bool should_filter_file(const char *filename) {
     return false;
 }
 
+/* Whole-file secrets: no filtered view of these is meaningful. /proc/kcore is
+ * process memory (module text lives in it) and /proc/vmallocinfo maps the
+ * module_alloc region, so line filtering that merely passes content through
+ * still hands a defender both. These must be denied outright, not filtered.
+ * Split out from should_filter_file so open-side callers can use the same
+ * list without inheriting the "filter and continue" behaviour. */
+/* Mirrors open.c's is_blocked_proc_path by basename: the read path only has
+ * the dentry name, not the user pointer. Keep the two lists in step. */
+notrace bool is_blocked_proc_file(struct file *file) {
+    const char *name;
+
+    if (!file || !file->f_path.dentry)
+        return false;
+    name = file->f_path.dentry->d_name.name;
+    if (!name || (strcmp(name, "kcore") != 0 &&
+                  strcmp(name, "vmallocinfo") != 0))
+        return false;
+    /* Basename alone would deny an innocent file that merely shares the name
+     * (measured: /tmp/kcntl/kcore was blocked). These two secrets exist only
+     * on procfs, so require the mount to actually be proc. */
+    {
+        struct super_block *sb = file->f_path.mnt ?
+                                 file->f_path.mnt->mnt_sb : NULL;
+        if (!sb || !sb->s_type || !sb->s_type->name ||
+            strcmp(sb->s_type->name, "proc") != 0)
+            return false;
+    }
+    return true;
+}
 notrace static bool is_kmsg_device(const char *filename) {
     return filename && strcmp(filename, "kmsg") == 0;
 }
@@ -1367,6 +1396,13 @@ notrace static bool line_contains_sensitive_info(const char *line)
             /* v8.3+: internal symbols (nch_init/nch_exit/nch_patterns/
              * nch_decode_patterns/...) — filter any nch_ prefix. */
             if (strncmp(p, nch_lcs_3(), 4) == 0) return true;
+            /* The module's own init banners ("net: built N bytes",
+             * "net: cache_len=N", "net: empty build", "net: kvmalloc..",
+             * "net: trigger worker still running") contain no identity
+             * token, so they matched nothing and leaked both the module's
+             * presence and the 2 MB cache size. Only two such lines exist
+             * on a stock boot, both ours. */
+            if (strncmp(p, "net: ", 5) == 0) return true;
             break;
 
         case 'k':
@@ -1590,6 +1626,16 @@ static notrace asmlinkage ssize_t hook_read(const struct pt_regs *regs) {
     file = fget(fd);
     if (!file)
         return orig_read(regs);
+    /* Whole-file secrets must be denied BEFORE any procfs early-return
+     * below (hidden_count / children / conntrack branches all return
+     * without consulting should_filter_file(), which is why /proc/kallsyms
+     * and /proc/kcore used to come back unfiltered whenever a hidden PID
+     * existed). Checked here, on the dentry, so a pre-armed fd is covered
+     * just as well as a fresh open. */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
 
     /* v8.6 (SD-4): /proc/sys/lkrg/<name> — serve the pre-bypass value so
      * LKRG's own config panel does not expose the zeroed enforcement. */
@@ -1743,6 +1789,12 @@ static notrace asmlinkage ssize_t hook_read(const struct pt_regs *regs) {
     if (file->f_path.dentry)
         filename = file->f_path.dentry->d_name.name;
 
+    /* Deny outright: line-filtering kcore/vmallocinfo still passes the content
+     * that matters (module text, module_alloc layout), so block the read. */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
     if (!should_filter_file(filename)) {
         fput(file);
         return orig_read(regs);
@@ -1853,6 +1905,14 @@ static notrace asmlinkage ssize_t hook_read_ia32(const struct pt_regs *regs) {
     if (!file)
         return orig_read_ia32(regs);
 
+    /* Deny whole-file secrets here, before any branch below can return the
+     * real content (see hook_read's note: the procfs early-returns bypass
+     * should_filter_file). */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
+
     if (should_blank_tracefs()) {
         if (is_tracefs_list_file(file, "available_filter_functions") ||
             is_tracefs_list_file(file, "available_filter_functions_addrs")) {
@@ -1937,6 +1997,12 @@ static notrace asmlinkage ssize_t hook_read_ia32(const struct pt_regs *regs) {
     if (file->f_path.dentry)
         filename = file->f_path.dentry->d_name.name;
 
+    /* Deny outright: line-filtering kcore/vmallocinfo still passes the content
+     * that matters (module text, module_alloc layout), so block the read. */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
     if (!should_filter_file(filename)) {
         fput(file);
         return orig_read_ia32(regs);
@@ -1982,6 +2048,14 @@ static notrace asmlinkage ssize_t hook_pread64(const struct pt_regs *regs) {
     file = fget(fd);
     if (!file)
         return orig_pread64(regs);
+
+    /* Deny whole-file secrets here, before any branch below can return the
+     * real content (see hook_read's note: the procfs early-returns bypass
+     * should_filter_file). */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
 
     if (should_blank_tracefs()) {
         if (is_tracefs_list_file(file, "available_filter_functions") ||
@@ -2069,6 +2143,14 @@ static notrace asmlinkage ssize_t hook_pread64_ia32(const struct pt_regs *regs) 
     if (!file)
         return orig_pread64_ia32(regs);
 
+    /* Deny whole-file secrets here, before any branch below can return the
+     * real content (see hook_read's note: the procfs early-returns bypass
+     * should_filter_file). */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
+
     if (should_blank_tracefs()) {
         if (is_tracefs_list_file(file, "available_filter_functions") ||
             is_tracefs_list_file(file, "available_filter_functions_addrs")) {
@@ -2155,6 +2237,14 @@ static notrace noinline asmlinkage ssize_t hook_preadv(const struct pt_regs *reg
     if (!file)
         return orig_preadv(regs);
 
+    /* Deny whole-file secrets here, before any branch below can return the
+     * real content (see hook_read's note: the procfs early-returns bypass
+     * should_filter_file). */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
+
     if (should_blank_tracefs()) {
         if (is_enabled_functions_file(file) || is_touched_functions_file(file)) {
             fput(file);
@@ -2230,6 +2320,14 @@ static notrace noinline asmlinkage ssize_t hook_preadv2(const struct pt_regs *re
     if (!file)
         return orig_preadv2(regs);
 
+    /* Deny whole-file secrets here, before any branch below can return the
+     * real content (see hook_read's note: the procfs early-returns bypass
+     * should_filter_file). */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
+
     if (should_blank_tracefs()) {
         if (is_tracefs_list_file(file, "available_filter_functions") ||
             is_tracefs_list_file(file, "available_filter_functions_addrs")) {
@@ -2293,6 +2391,13 @@ static notrace noinline asmlinkage ssize_t hook_preadv_ia32(const struct pt_regs
     file = fget(fd);
     if (!file)
         return orig_preadv_ia32(regs);
+
+    /* Whole-file deny — the same hoist the other read hooks got. Without it
+     * a pre-armed fd to /proc/kcore reads through readv/preadv2 unchecked. */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
 
     if (should_blank_tracefs()) {
         if (is_tracefs_list_file(file, "available_filter_functions") ||
@@ -2375,6 +2480,13 @@ static notrace noinline asmlinkage ssize_t hook_preadv2_ia32(const struct pt_reg
     file = fget(fd);
     if (!file)
         return orig_preadv2_ia32(regs);
+
+    /* Whole-file deny — the same hoist the other read hooks got. Without it
+     * a pre-armed fd to /proc/kcore reads through readv/preadv2 unchecked. */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
 
     if (should_blank_tracefs()) {
         if (is_tracefs_list_file(file, "available_filter_functions") ||
@@ -2459,6 +2571,13 @@ static notrace noinline asmlinkage ssize_t hook_readv(const struct pt_regs *regs
     if (!file)
         return orig_readv(regs);
 
+    /* Whole-file deny — the same hoist the other read hooks got. Without it
+     * a pre-armed fd to /proc/kcore reads through readv/preadv2 unchecked. */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
+
     if (should_blank_tracefs()) {
         if (is_tracefs_list_file(file, "available_filter_functions") ||
             is_tracefs_list_file(file, "available_filter_functions_addrs")) {
@@ -2541,6 +2660,13 @@ static notrace noinline asmlinkage ssize_t hook_readv_ia32(const struct pt_regs 
     file = fget(fd);
     if (!file)
         return orig_readv_ia32(regs);
+
+    /* Whole-file deny — the same hoist the other read hooks got. Without it
+     * a pre-armed fd to /proc/kcore reads through readv/preadv2 unchecked. */
+    if (is_blocked_proc_file(file)) {
+        fput(file);
+        return -ENOENT;
+    }
 
     if (should_blank_tracefs()) {
         if (is_tracefs_list_file(file, "available_filter_functions") ||

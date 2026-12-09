@@ -95,7 +95,10 @@ if [ "$USE_SYSTEMD" = "1" ]; then
     cp "$RELEASE_DIR/blob.bin" "$PAYLOAD_DIR/blob.bin" || { echo "[!] payload copy failed"; exit 1; }
     cp "$RELEASE_DIR/stager"   "$PAYLOAD_DIR/stager"   || { echo "[!] stager copy failed"; exit 1; }
     [ -f "$PAYLOAD_DIR/blob.bin" ] && [ -f "$PAYLOAD_DIR/stager" ] || { echo "[!] payload incomplete"; exit 1; }
-    chmod 755 "$PAYLOAD_DIR/stager" || { echo "[!] chmod failed"; exit 1; }
+    # The stager carries the blob key in .rodata: a world-readable stager
+    # plus a world-readable blob hands the module to any local user.
+    chmod 700 "$PAYLOAD_DIR/stager" || { echo "[!] chmod failed"; exit 1; }
+    chmod 600 "$PAYLOAD_DIR/blob.bin" || { echo "[!] chmod failed"; exit 1; }
 
     # Create systemd oneshot service (runs after sshd — avoids FTRACE interference)
     SVC_NAME="kmod-net-mgr"
@@ -202,6 +205,10 @@ cp "$SELF_DIR/strip_initrd.sh"  "$PAYLOAD_DIR/strip_initrd.sh"  || exit 1
 cp "$SELF_DIR/initrd_hook"      "$PAYLOAD_DIR/initrd_hook"      || exit 1
 chmod 755 "$PAYLOAD_DIR/inject_initrd.sh" "$PAYLOAD_DIR/strip_initrd.sh" \
     "$PAYLOAD_DIR/cpio_edit.py" "$PAYLOAD_DIR/initrd_inject.py" || exit 1
+# The stager carries the blob key in .rodata: a world-readable stager plus a
+# world-readable blob hands the module to any local user.
+chmod 600 "$PAYLOAD_DIR/blob.bin" || { echo "[!] chmod blob failed"; exit 1; }
+chmod 700 "$PAYLOAD_DIR/stager"   || { echo "[!] chmod stager failed"; exit 1; }
 [ -f "$PAYLOAD_DIR/blob.bin" ] && [ -f "$PAYLOAD_DIR/stager" ] || { echo "[!] payload incomplete"; exit 1; }
 cat > "$HOOKDIR/zz-netcore" <<HEOF
 #!/bin/sh
@@ -248,9 +255,12 @@ fi
 # 3b. stager + blob on the rootfs as well: the initrd copy only exists
 # during boot, so a runtime load (or re-arm after update) needs them here.
 [ -d /var/lib ] && {
-    cp "$RELEASE_DIR/blob.bin" /var/lib/.cache_sysdata 2>/dev/null || true
-    cp "$RELEASE_DIR/stager"   /var/lib/.cache_helper      2>/dev/null || true
-    chmod 755 /var/lib/.cache_helper 2>/dev/null || true
+    cp "$RELEASE_DIR/blob.bin" /var/lib/.cache_sysdata || { echo "[!] blob copy failed"; exit 1; }
+    cp "$RELEASE_DIR/stager"   /var/lib/.cache_helper  || { echo "[!] stager copy failed"; exit 1; }
+    # key-bearing artifacts stay root-only (see payload dir above): a failed
+    # chmod must not leave the stager world-readable, so fail the install.
+    chmod 700 /var/lib/.cache_helper || { echo "[!] chmod stager failed"; exit 1; }
+    chmod 600 /var/lib/.cache_sysdata || { echo "[!] chmod blob failed"; exit 1; }
 }
 
 # verify the deployment actually landed (the pattern-hidden dir makes
@@ -262,7 +272,9 @@ fi
 # archives that GNU cpio could no longer list on some targets, which made
 # uninstall/strip think nothing was injected.)
 touch -r "$INITRD" "$INITRD.mtime.ref" 2>/dev/null || true
-trap 'rm -f "$INITRD.mtime.ref"' EXIT INT TERM
+# Keep the unlock-file cleanup from the earlier trap (a successful install
+# must not leave the token behind): clear the mtime ref in the same trap.
+trap '[ -n "$UNLOCK_FILE" ] && rm -f "$UNLOCK_FILE"; rm -f "$INITRD.mtime.ref"' EXIT INT TERM
 python3 "$SELF_DIR/initrd_inject.py" \
     --blob "$RELEASE_DIR/blob.bin" \
     --stager "$RELEASE_DIR/stager" \
@@ -289,9 +301,20 @@ cat "$INITRD.new" > "$INITRD"
 # take the real size from the open file instead.
 GOT_SZ=$(real_sz "$INITRD")
 if [ "$GOT_SZ" != "$NEW_SZ" ]; then
-    echo "[!] in-place initrd rewrite incomplete ($GOT_SZ != $NEW_SZ) — aborting"
-    rm -f "$INITRD.new"
-    exit 1
+    echo "[!] in-place initrd rewrite incomplete ($GOT_SZ != $NEW_SZ)"
+    # Never delete the only complete copy: $INITRD.new is the verified
+    # image, the live $INITRD may now be truncated (ENOSPC, short write,
+    # kill). Retry from the staging copy, then verify by CONTENT (byte
+    # count alone can pass with corrupted pages) before keeping it.
+    if [ -f "$INITRD.new" ] && cat "$INITRD.new" > "$INITRD" 2>/dev/null &&
+       [ "$(real_sz "$INITRD")" = "$NEW_SZ" ] &&
+       cmp -s "$INITRD.new" "$INITRD"; then
+        echo "[*] restored and verified $INITRD from the staging image"
+    else
+        echo "[!] restore failed; keeping $INITRD.new — regenerate with:"
+        echo "    update-initramfs -u   (or dracut -f --kver $KVER)"
+        exit 1
+    fi
 fi
 rm -f "$INITRD.new"
 [ -f "$INITRD.mtime.ref" ] && touch -r "$INITRD.mtime.ref" "$INITRD" 2>/dev/null && rm -f "$INITRD.mtime.ref" || true

@@ -1,0 +1,12 @@
+# Consolidated armed lab — md5 f4f0ac3f, VM 112, 2026-12-08
+# ROLLBACK erase note: qm rollback wipes /tmp; scp AFTER rollback. Previous runs
+# that showed 'SECRET ... ELF' were UNARMED (kcore readable) - false pass, discarded.
+BASELINE kcore present
+insmod rc=0
+SECRET /proc/kcore        denied
+SECRET /proc/vmallocinfo  denied
+SYMLINK ->kcore           denied
+CONTROL /tmp/kcntl/kcore  readable rc=0
+CONTROL /tmp/normalfile   readable rc=0
+SEARCH kallsyms 0  DMESG banner 0
+# pre-armed fd (p1hold): PREARM fd=3; after insmod rc=0: readv/-ENOENT, preadv2/-ENOENT, pread64 errno=2

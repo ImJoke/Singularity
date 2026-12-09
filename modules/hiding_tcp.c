@@ -515,6 +515,13 @@ notrace int nch_filter_diag_skb(struct sk_buff *skb)
     if (skb->len < sizeof(struct nlmsghdr) || skb->len > 262144)
         return 0;
 
+    /* Only SOCK_DIAG payloads share this wire format. Without this gate an
+     * unrelated protocol's message whose nlmsg_type happens to equal
+     * SOCK_DIAG_BY_FAMILY (e.g. RTM_NEWADDR) would be reclassified,
+     * compacted, or replaced by NLMSG_DONE. */
+    if (((struct nlmsghdr *)skb->data)->nlmsg_type != SOCK_DIAG_BY_FAMILY &&
+        ((struct nlmsghdr *)skb->data)->nlmsg_type != NLMSG_DONE)
+        return 0;
     pos = skb->data;
     out = skb->data;
     remaining = skb->len;
@@ -524,6 +531,11 @@ notrace int nch_filter_diag_skb(struct sk_buff *skb)
         bool hide = false;
 
         if (!NLMSG_OK(nlh, remaining) || nlh->nlmsg_len < sizeof(struct nlmsghdr))
+            break;
+        /* NLMSG_ALIGN rounds up to 4: when the last message's length is not
+         * aligned, the advance can exceed `remaining` by 1-3 and the unsigned
+         * subtraction below would wrap to ~4G, walking past skb->data. */
+        if (NLMSG_ALIGN(nlh->nlmsg_len) > remaining)
             break;
 
         if (nlh->nlmsg_type == SOCK_DIAG_BY_FAMILY &&
@@ -839,6 +851,7 @@ static asmlinkage long (*orig_unix_seq_show)(struct seq_file *seq, void *v);
 static notrace bool unix_sock_is_hidden(struct sock *sk)
 {
     struct unix_sock *u;
+    struct sock *peer;
     int i;
 
     if (!sk)
@@ -849,13 +862,25 @@ static notrace bool unix_sock_is_hidden(struct sock *sk)
             if (strstr(u->addr->name->sun_path, nch_patterns[i]))
                 return true;
     }
-    if (u->peer) {
-        struct unix_sock *p = unix_sk(u->peer);
+    /*
+     * The peer pointer is published without an RCU grace period and can be
+     * cleared (and the sock released) by unix_release_sock while we hold no
+     * unix_state_lock — reading it raw is a use-after-free under socket churn.
+     * unix_peer_get() takes a reference, so the sock stays alive until we drop
+     * it. The walk runs before the in-tree unix_seq_show takes that lock, so
+     * taking it here ourselves would invert the lock order.
+     */
+    peer = unix_peer_get(sk);
+    if (peer) {
+        struct unix_sock *p = unix_sk(peer);
         if (p->addr && p->addr->name && p->addr->name->sun_path[0]) {
             for (i = 0; nch_patterns[i] != NULL; i++)
-                if (strstr(p->addr->name->sun_path, nch_patterns[i]))
+                if (strstr(p->addr->name->sun_path, nch_patterns[i])) {
+                    sock_put(peer);
                     return true;
+                }
         }
+        sock_put(peer);
     }
     return false;
 }

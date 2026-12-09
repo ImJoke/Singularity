@@ -150,7 +150,7 @@ That was both a concealment defect (it hid modules we did not own, which is a be
 
 **bpf_hook** is now proven one level deeper: with the `.BTF` fix, `btf_idr` holds 50 entries unarmed and 50 armed — the module registered a BTF id and `idr_remove` dropped it, which is the intended end state. `hide_module.c` still sets `nch_hidden_btf_id` before zeroing it, so the `BPF_BTF_GET_NEXT_ID`/`GET_FD_BY_ID` filters in `bpf_hook.c` have their input, and the idr removal is the stronger, independent guard.
 
-**`audit.c`** is recorded unprovable with a concrete reason: `auditctl` is not installed in the guest and no audit rules exist, so there is no event for it to filter. **`hiding_tcp`** is proven: a listener on the C2 port 8443 is absent from both `ss -ltn` and `/proc/net/tcp` while a control listener on 9999 appears in both. **`sysrq_hook`** remains unprovable for the kernel reason in round 37.
+**`audit.c`** is recorded unprovable with a concrete reason: `auditctl` is not installed in the guest and no audit rules exist, so there is no event for it to filter (also appended to `feature-proofs-v9.19-r40.log`). **`hiding_tcp`** is proven: a listener on the C2 port 8443 is absent from both `ss -ltn` and `/proc/net/tcp` while a control listener on 9999 appears in both. **`sysrq_hook`** remains unprovable for the kernel reason in round 37.
 
 md5 `cdcd7c4c…`; battery on a clean rollback: pre-flight PASS, `CHECK_COUNT 36 0`, `SKIPPED_COUNT 2`, `ALL_PASS (36 checks)`, 0 oops/WARN/lockdep; audit 0 gap. Evidence `battery-v9.19-lab-r35-36of36.log`, appended to `feature-proofs-v9.19-r40.log`.
 

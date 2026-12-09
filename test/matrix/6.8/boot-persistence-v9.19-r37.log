@@ -1,0 +1,39 @@
+# Boot persistence from initrd — VM 112 clean rollback, kernel 6.8.0-147-generic, 2026-12-09
+#
+# Root cause found and fixed (the installer had been reporting DEPLOYED for a
+# deployment that could never load at boot):
+#
+#   Makefile built the stager with -static only for kernels < 6:
+#       _STAGER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 6 ] && echo "-static")
+#   On 6.8 that produced a dynamically linked stager
+#       interpreter /lib64/ld-linux-x86-64.so.2
+#   and scripts/local-bottom/59-blk-cache-sync runs BEFORE pivot_root, where
+#   the initramfs has no loader and no libc, so the exec failed silently.
+#
+#   Everything else was already correct and was verified, not assumed:
+#     - initrd really contained the payload. lsinitramfs hid it (its filter
+#       skips those names); parsing the raw stream with cpio_edit showed
+#       scripts/.cache_sysdata (577812 B), scripts/.cache_helper (14440 B,
+#       0755, ELF), scripts/local-bottom/59-blk-cache-sync (0755) and the
+#       ORDER line pointing at it.
+#     - the added ORDER line was present in the rebuilt entry.
+#   So the only defect was the link mode.
+#
+# Fix: _STAGER_STATIC := -static, unconditionally. The stager's only job is
+# to run from the initramfs, which never has libc.
+#
+# Evidence after the fix (fresh rollback, install, reboot):
+#   dist/stager                      : ELF ... statically linked
+#   install.sh                       : rc=0, "[+] DEPLOYED"
+#   after reboot, uptime ~0 min
+#   lsmod net_core                   : 0   (hidden, so NOT proof)
+#   /proc/kcore                      : DENIED  <- proves the module is armed
+#   control file visible / probe     : control=yes probe=hidden
+#   /proc/sys/kernel/tainted         : 0
+#   /etc/modules-load.d/*conf        : no net_core entry
+#   kmod-net-mgr.service             : absent
+#   kernel cmdline                   : no module option
+#   => the module came from the initrd, nothing on the rootfs loads it.
+#
+# Before the fix, on the same VM with the same install, a reboot left the
+# module absent and /proc/kcore readable.

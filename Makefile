@@ -350,9 +350,13 @@ $(RELEASE_DIR)/chacha_tool: $(CHACHA_TOOL_SRC) $(CHACHA_SRC) | $(RELEASE_DIR)
 _KVER_MAJ := $(word 1,$(subst ., ,$(TARGET_KVER)))
 _KVER_MIN := $(word 2,$(subst ., ,$(TARGET_KVER)))
 _LOADER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 6 ] 2>/dev/null && echo "-static" || echo "")
-# Stager runs from the initramfs of the *target*: static below 6.x (targets
-# paired with glibc 2.17-2.31 cannot run a 24.04-built dynamic binary).
-_STAGER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 6 ] 2>/dev/null && echo "-static" || echo "")
+# The stager ALWAYS runs from the initramfs (scripts/local-bottom/59-blk-*,
+# before pivot_root), and an initrd carries no /lib64/ld-linux and no libc.
+# A dynamic stager therefore cannot exec there at all: on 6.8 the module
+# simply never loaded at boot while the installer still printed DEPLOYED
+# (measured on VM 112 — the initrd held the right entries, the ORDER listed
+# the hook, and the hook ran; the exec failed). Static on every kernel.
+_STAGER_STATIC := -static
 # -lutil: required for openpty() on glibc < 2.33 and static builds; glibc
 # >= 2.33 (Debian 12+, Ubuntu 24.04+) absorbed openpty into libc and removed
 # libutil.so. Auto-detect at build time so the same Makefile works everywhere.

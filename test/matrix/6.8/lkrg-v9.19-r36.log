@@ -1,0 +1,21 @@
+# LKRG coexistence — VM 112, kernel 6.8.0-147-generic, module md5 0d904c2d, 2026-12-09
+# LKRG: github.com/lkrg-org/lkrg, built on the host against
+#   /usr/src/linux-headers-6.8.0-147-generic (the VM has no compiler and a
+#   broken dpkg/perl chain, so building inside the guest was not possible),
+#   insmod'ed in the guest.
+#
+# Sequence:
+#   1. LKRG alone                         kint_validate = 3
+#   2. our module insmod'ed on top of it  LKRG still loaded (lsmod: 1)
+#   3. arming probe                       control visible, .cache_ probe hidden
+#
+# Results with both loaded and the module armed:
+#   lkrg in lsmod                     : 1   (LKRG not unloaded or disabled)
+#   /proc/sys/lkrg/kint_validate      : 0   (3 before, 0 after — bypass active)
+#   /proc/modules net_core_helper     : 0   (hidden)
+#   /proc/kcore                       : denied
+#   LKRG ALERT/WARNING lines in dmesg : 0
+#
+# Note on measurement: the guest is slow enough that multi-command remote
+# blocks time out while a single command returns; each value above was read
+# with its own short invocation, not batched.

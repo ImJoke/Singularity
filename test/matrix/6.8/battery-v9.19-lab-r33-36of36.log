@@ -1,11 +1,10 @@
-# Battery v9.19 round 32 — md5 4ffc0364, tee deny + ia32 cfr register fix
-# VM 112 clean rollback, pre-flight PASS, 2026-12-08
-# T19VerifyZeroCopy scored the zero-copy work 9/10; its one actionable finding
-#   (ia32 copy_file_range read fd_out/count from the wrong registers) is fixed.
-#   Its 'phantom ia32 sendfile symbols' claim was checked and refuted: all four
-#   symbols exist in 6.8 /proc/kallsyms, and insmod rc=0 proves no install unwind.
+# Battery v9.19 round 33 — md5 0d904c2d, ia32 fanotify fix + stager static
+# VM 112 clean rollback, pre-flight PASS, 2026-12-09
+# Changes: ia32_fanotify_mark (si,di); two redundant post-hoist deny calls
+#   removed from hook_read/hook_read_ia32; C6c label now states that the
+#   directory is hidden from its creator; Makefile builds the stager static.
 
-4ffc03649be4ef0b19d05a050403246d  net_core_helper.ko
+0d904c2d18b0f7ffbb41d324b0d5d9db  net_core_helper.ko
 PASS: no stale unlock token
 PASS: pre-flight: unarmed baseline (kcore present, taint 0)
 === C1: decode ===
@@ -31,7 +30,7 @@ PASS: x64 getdents(78) filters hidden, control visible
 PASS: ia32 stat(106) hides probe (ENOENT)
 === C6c: hidden-path oracle hooks ===
 PASS: hidden-path oracles denied (21 path-taking syscalls, exact errno)
-PASS: new hidden-pattern mkdir allowed
+PASS: new hidden-pattern mkdir allowed (created, then hidden from its creator)
 PASS: existing hidden mkdir denied (ENOENT)
 === C7: stat hide ===
 PASS: stat ENOENT on hidden
@@ -39,7 +38,7 @@ PASS: control file stat OK
 === C9: kill -59 no longer escalates (feature removed v9.x) ===
 SKIP: signal 59 has no handler (feature removed); default termination, no escalation
 === C10: oops / WARN / lockdep in dmesg ===
-PASS: 0 oops (722 log lines)
+PASS: 0 oops (731 log lines)
 PASS: 0 kernel WARNING
 PASS: 0 lockdep splats
 === C11: taint ===

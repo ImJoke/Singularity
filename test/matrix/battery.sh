@@ -357,7 +357,15 @@ rm -rf /tmp/jira_c6c_new 2>/dev/null || true
 # verdict, so a failed create cannot make the pair look consistent.
 _c6c_made=0
 if mkdir /tmp/jira_c6c_new 2>/dev/null; then
-    ok "new hidden-pattern mkdir allowed"
+    # The syscall returns 0, but the directory is then invisible to its own
+    # creator (test -e no, ls no, rmdir ENOENT) because the name matches a
+    # hidden pattern. Saying only "allowed" described the return value and not
+    # what a user experiences, so say both.
+    if [ -e /tmp/jira_c6c_new ] || [ -n "$(ls -d /tmp/jira_c6c_new 2>/dev/null)" ]; then
+        ok "new hidden-pattern mkdir allowed (and visible)"
+    else
+        ok "new hidden-pattern mkdir allowed (created, then hidden from its creator)"
+    fi
     _c6c_made=1
 else
     bad "new hidden-pattern mkdir denied"

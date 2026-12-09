@@ -1789,12 +1789,6 @@ static notrace asmlinkage ssize_t hook_read(const struct pt_regs *regs) {
     if (file->f_path.dentry)
         filename = file->f_path.dentry->d_name.name;
 
-    /* Deny outright: line-filtering kcore/vmallocinfo still passes the content
-     * that matters (module text, module_alloc layout), so block the read. */
-    if (is_blocked_proc_file(file)) {
-        fput(file);
-        return -ENOENT;
-    }
     if (!should_filter_file(filename)) {
         fput(file);
         return orig_read(regs);
@@ -1997,12 +1991,6 @@ static notrace asmlinkage ssize_t hook_read_ia32(const struct pt_regs *regs) {
     if (file->f_path.dentry)
         filename = file->f_path.dentry->d_name.name;
 
-    /* Deny outright: line-filtering kcore/vmallocinfo still passes the content
-     * that matters (module text, module_alloc layout), so block the read. */
-    if (is_blocked_proc_file(file)) {
-        fput(file);
-        return -ENOENT;
-    }
     if (!should_filter_file(filename)) {
         fput(file);
         return orig_read_ia32(regs);

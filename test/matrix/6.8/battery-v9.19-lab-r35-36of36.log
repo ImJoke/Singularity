@@ -1,7 +1,11 @@
-# Battery v9.19 round 34 — md5 86e815b7 with .BTF (make btf)
+# Battery v9.19 round 35 — md5 cdcd7c4c, nch_self per-section ranges
 # VM 112 clean rollback, pre-flight PASS, 2026-12-09
+# Fix: nch_self() used a single min..max span over all module sections,
+#   which swallowed unrelated modules (measured: __module_text_address() on
+#   a probe module returned NULL while armed, and module_address_lookup()
+#   returned NULL for the unrelated tls module). Now per-section ranges.
 
-86e815b717eb1aa6a247b9b5aad95c45  net_core_helper.ko
+cdcd7c4ccba958cf6842b0cb69ee7de3  net_core_helper.ko
 PASS: no stale unlock token
 PASS: pre-flight: unarmed baseline (kcore present, taint 0)
 === C1: decode ===
@@ -35,7 +39,7 @@ PASS: control file stat OK
 === C9: kill -59 no longer escalates (feature removed v9.x) ===
 SKIP: signal 59 has no handler (feature removed); default termination, no escalation
 === C10: oops / WARN / lockdep in dmesg ===
-PASS: 0 oops (722 log lines)
+PASS: 0 oops (731 log lines)
 PASS: 0 kernel WARNING
 PASS: 0 lockdep splats
 === C11: taint ===

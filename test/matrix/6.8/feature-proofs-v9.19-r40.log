@@ -67,3 +67,19 @@
 #   /proc/kallsyms module-range lines           : 22934 from other modules,
 #                                                 none naming this one
 #   battery after the BTF fix                   : 36 pass, 0 fail, 2 skip
+
+# mem_hide — PROVEN after a real fix (round 38).
+# Found while proving it: nch_self() used ONE min..max span over all module
+# sections. The sections are not contiguous, so the span swallowed unrelated
+# modules. Measured with an observer module (/tmp/probe/probe.c):
+#   before the fix, ARMED:
+#     __module_text_address() returned NULL for the observer's OWN address
+#       (self lookup(pinit)=NULL) — an unrelated module hidden.
+#     module_address_lookup(tls_init) returned NULL — another module hidden.
+#   baseline, module NOT loaded:
+#     self lookup(pinit)=probe ; mal(tls_init)=modname=tls
+#   after the fix, ARMED:
+#     self lookup(pinit)=probe ; mal(tls_init)=modname=tls
+#   The module's own text/btf addresses are still denied (/proc/kcore).
+# Fix: nch_self() now checks per-section ranges (up to 8) instead of one span.
+# Evidence: test/matrix/6.8/battery-v9.19-lab-r35-36of36.log (36/0/2).

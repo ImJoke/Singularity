@@ -25,12 +25,46 @@ static DEFINE_SPINLOCK(sd_lock);
 /* v6 F3.1: module text range for nch_self() — replaces within_module()
  * (which goes through mod_tree; we want mod_tree removal later without
  * breaking our own hooks). Filled once at selfdefense_init. */
-static unsigned long nch_text_start = 0;
-static unsigned long nch_text_end = 0;
-
+/* One range PER SECTION, never a single min..max span. The sections are not
+ * contiguous, so a span from the lowest base to the highest end swallows
+ * every module allocated in between. Measured on VM 112: with this module
+ * armed, a test module could not resolve its OWN address through
+ * __module_text_address() — it fell inside our span — and
+ * module_address_lookup() returned NULL for the unrelated tls module. */
+#define NCH_SELF_RANGES 8
+static unsigned long nch_rng_lo[NCH_SELF_RANGES];
+static unsigned long nch_rng_hi[NCH_SELF_RANGES];
+static int nch_nrng;
 bool notrace nch_self(unsigned long addr)
 {
-    return addr >= nch_text_start && addr < nch_text_end;
+    int i;
+    for (i = 0; i < nch_nrng; i++) {
+        if (addr >= nch_rng_lo[i] && addr < nch_rng_hi[i])
+            return true;
+    }
+    return false;
+}
+static notrace void nch_add_range(unsigned long b, unsigned long z)
+{
+    int i;
+    if (!b || !z)
+        return;
+    /* Merge overlapping/adjacent ranges so the table stays small without
+     * ever spanning a gap. */
+    for (i = 0; i < nch_nrng; i++) {
+        if (b <= nch_rng_hi[i] && b + z >= nch_rng_lo[i]) {
+            if (b < nch_rng_lo[i])
+                nch_rng_lo[i] = b;
+            if (b + z > nch_rng_hi[i])
+                nch_rng_hi[i] = b + z;
+            return;
+        }
+    }
+    if (nch_nrng < NCH_SELF_RANGES) {
+        nch_rng_lo[nch_nrng] = b;
+        nch_rng_hi[nch_nrng] = b + z;
+        nch_nrng++;
+    }
 }
 
 /* v6 F3.1: call this FIRST in module init — before any ftrace hook is
@@ -46,23 +80,13 @@ notrace void sd_init_self_range(void)
 #if defined(NCH_HAVE_MOD_MEM)
     {
         enum mod_mem_type s;
-        unsigned long lo = ~0UL, hi = 0;
-        for (s = 0; s < MOD_MEM_NUM_TYPES; s++) {
-            unsigned long b = (unsigned long)THIS_MODULE->mem[s].base;
-            unsigned long z = (unsigned long)THIS_MODULE->mem[s].size;
-            if (!b || !z)
-                continue;
-            if (b < lo)
-                lo = b;
-            if (b + z > hi)
-                hi = b + z;
-        }
-        nch_text_start = lo;
-        nch_text_end   = hi;
+        for (s = 0; s < MOD_MEM_NUM_TYPES; s++)
+            nch_add_range((unsigned long)THIS_MODULE->mem[s].base,
+                          (unsigned long)THIS_MODULE->mem[s].size);
     }
 #else
-    nch_text_start = NCH_TEXT_BASE(THIS_MODULE);
-    nch_text_end   = nch_text_start + (unsigned long)NCH_TEXT_SIZE(THIS_MODULE);
+    nch_add_range(NCH_TEXT_BASE(THIS_MODULE),
+                  (unsigned long)NCH_TEXT_SIZE(THIS_MODULE));
 #endif
 }
 
@@ -866,8 +890,7 @@ notrace int selfdefense_init(void)
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,17,0)
     /* v8.8 (SD-3): install kretprobes for kallsyms_lookup_name and
      * __module_address so callers can't resolve our hooked symbol
-     * addresses. nch_text_start/end are set by sd_init_self_range()
-     * in main.c before this runs. */
+     * nch_rng_lo/hi are set by sd_init_self_range() in main.c before this runs. */
     sd_kret_install_one(&sd_kret_kallsyms, "kallsyms_lookup_name",
                         sd_kallsyms_ret_handler, &sd_kret_kallsyms_active);
     sd_kret_install_one(&sd_kret_module_addr, "__module_address",

@@ -99,3 +99,10 @@
 # 9999 appears in both (see entry above).
 # The unix_diag netlink filter path (is_inode_hidden on udiag_ino) could not
 # be exercised either: it needs a live C2 that registers hidden inodes.
+
+# audit.c — NOT PROVABLE in this lab, tooling limit (round 38).
+# auditctl is not installed in the guest and no audit rules exist, so there
+# is no audit event for hook_audit_log_start/hook_netlink_unicast to filter.
+# The hooks install without error (module loads, battery 36/0/2, 0 oops), but
+# the behaviour they alter does not occur on this host. Record as unprovable
+# with the concrete reason, not claimed.

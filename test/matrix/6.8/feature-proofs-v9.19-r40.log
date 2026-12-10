@@ -210,3 +210,7 @@
 # round 37). SysRq-T's table comes from print_task() (the .isra.0 hook)
 # or sched_show_task; either way the row for a hidden task does not
 # survive into the dump. Recorded as proven for the task-table vector.
+# (correction to the count above: the SysRq-T dump contains 148
+# "task:<comm> ... pid:" rows total — every non-hidden task on the box —
+# while the beacon kthread's name appears 0 times. 148 present, 1 absent:
+# the filter is row-granular, not a general dump failure.)

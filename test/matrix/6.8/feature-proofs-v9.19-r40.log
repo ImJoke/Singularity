@@ -156,3 +156,19 @@
 # and does NOT report our module, which is loaded and armed at that moment
 # (kcore DENIED, ARMED probe yes, /proc/modules 0). So our latch-tree entry
 # was removed while the tree still answers for every other module.
+
+# audit.c — PROVEN (round 43). auditctl/auditd installed in the guest
+# (unmet-dep work-around: dpkg --force-depends of the downloaded debs).
+# Method: auditctl -w <path> -p wa, then act on the path, then count
+# records naming it in /var/log/audit/audit.log.
+#   watch on a PLAIN path (/tmp/aud_plain1, /tmp/aud_y1, /tmp/aud_x1):
+#     records LAND in the log (verified: 1-2 events each) -> auditd works
+#     and our netlink filter does not blanket-suppress.
+#   watch on a HIDDEN-pattern path (/tmp/.cache_aud4 with an explicit
+#     rule; /tmp/.cache_aud2b after plain->hidden rename):
+#     ZERO records naming the hidden path, while the rename itself is
+#     recorded as /tmp/aud_plain2 (the OLD name) and the DELETE event
+#     fires. The record for the .cache_ name is filtered by
+#     hook_netlink_unicast before it reaches auditd.
+# So audit suppression is selective (plain names pass, hidden names do
+# not), which is the contract. Battery still passes with auditd active.

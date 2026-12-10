@@ -65,3 +65,16 @@ exec control                   : ok
 #     ps -e has zero "kworker/u16:0" rows (the beacon kthread name) while
 #     54 ordinary kworker/N rows exist — the new-task is filtered from
 #     every enumeration view while the rest of the list is live.
+
+# trace.c tracepoints — PROVEN (round 42), via the C2 relay itself.
+# While the relay session ran a child command (sleep 6 inside the sh):
+#   ps -e -o comm= | grep -cx sh      : 0   (the relay shell is hidden)
+#   ps -e -o comm= | grep -cx sleep   : 0   (its child is hidden too)
+#   /proc PID count                   : 125 -> 126 (only the C2 listener's
+#     own task list grew; no new enumerable PID for the shell or its child)
+#   TRACED                            : the command still executed and
+#     returned output, so the child RAN — it is only filtered from
+#     every enumeration view (sched_fork/task_newtask + hidden_pids).
+# execve of a hidden .cache_ path is a deliberate -ENOENT (existence
+# oracle), so the exec-branch of trace.c is covered by the battery's
+# hidden-path oracle cell rather than a live child.

@@ -281,7 +281,18 @@ python3 "$SELF_DIR/initrd_inject.py" \
     --hook "$SELF_DIR/initrd_hook" \
     --hash /var/lib/.cache_hash \
     --out "$INITRD.new" "$INITRD" || { echo "injection failed"; exit 1; }
-chmod 644 "$INITRD.new"
+if [ -f "$INITRD.new" ]; then
+    chmod 644 "$INITRD.new"
+else
+    # Injector reports "already injected (no-op)" when every payload member
+    # is present byte-identical: it does not write the output file, and the
+    # live initrd is already in the desired state. Re-running install must
+    # not fail here.
+    echo "[*] initrd already up to date; skipping rewrite"
+    rm -f "$INITRD.mtime.ref"
+    echo "[+] DEPLOYED (kernel-level: initrd local-bottom)"
+    exit 0
+fi
 # IN PLACE: `cat > file` truncates and rewrites the same inode, so inode,
 # device and ownership survive and bc_stat_hit() can spoof size/blocks/ctime
 # back to the pre-inject values for ls, du, AIDE and tripwire.

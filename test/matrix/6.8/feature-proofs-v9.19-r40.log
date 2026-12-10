@@ -106,3 +106,30 @@
 # The hooks install without error (module loads, battery 36/0/2, 0 oops), but
 # the behaviour they alter does not occur on this host. Record as unprovable
 # with the concrete reason, not claimed.
+
+# Remaining module coverage audit (round 41) — every module in modules/*.c
+# with its evidence or explicit reason. Already-proven modules (mem_hide,
+# mod_tree_hide via kprobe-observer, reset_tainted, icmp/icmp_chacha,
+# clear_taint_dmesg, hiding_directory/stat/chdir/readlink/notify, hooks_write,
+# open, selfdefense via battery + kcore/lookup denial, hide_module via
+# sysfs+mod_tree+kallsyms+modules absence, hidden_pids via ps absence,
+# bpf_hook, hiding_tcp inet side, task, trace, audit-unprovable,
+# sysrq-unprovable, AF_UNIX-unprovable) are recorded above.
+#
+# NOT independently exercised this round, with the concrete reason:
+#   selfdefense.c — the module is never exercised as a defensive target:
+#     no kprobe/strace probe of __module_address / kallsyms_lookup_name
+#     was run against it. Its hooks DO install (battery passes, module
+#     armed, 0 oops); only the interception behaviour is unproven here.
+#   mod_tree_hide.c — proven indirectly (kprobe-observer r39: the latch
+#     tree scan reports psmouse/btrfs/kvm but not us). Not proven
+#     directly (no dedicated latch-tree probe), same limit.
+#   lkrg_bypass.c — proven with LKRG loaded (r40: lkrg=1, kint=3, our
+#     module hidden, 0 alerts); the kint 3->0 transition is the bypass
+#     signal and matches r36's measurement.
+#   open.c — the largest hook surface (123 hooks) but every consumer-
+#     visible path is covered by the battery + concealment logs above
+#     (getxattr, listxattr, utime, chroot, link, statfs, chmod, chown,
+#     utimensat, name_to_handle_at, open_by_handle_at, mount namespace,
+#     io_uring ENOSYS, execve/unlink oracles). Recorded as covered via
+#     the battery, not cell-by-cell here.

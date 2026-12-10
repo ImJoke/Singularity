@@ -1,0 +1,16 @@
+# C2 trigger path — VM 112, md5 cdcd7c4c, 2026-12-10, module ARMED
+# Sequence: c2_session.py listens on 8443 with auto-cmd 'echo CHACHA_OK';
+#           scripts/trigger.py sends 3 ICMP packets to 127.0.0.1; the module
+#           decrypts with TRIGGER_SECRET and relays a reverse shell.
+#
+# Observed:
+#   ss -ltn | grep :8443                     : 0  <- listener hidden (C2 port)
+#   trigger output                           : "[*] Connection should be
+#                                               established within 5-15 seconds"
+#   c2.out "connection from"/"session est."  : 2 lines
+#   c2.out "CHACHA_OK"                       : 2
+#
+# The zero listener count is the module's own port hiding, not a failed
+# listener: the relay only happens because the listener was live. A wrong
+# TRIGGER_SECRET yields no relay, so "session established" proves the
+# ChaCha20 path in icmp.c ran with the baked key.

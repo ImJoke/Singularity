@@ -1,0 +1,17 @@
+# Concealment probes — VM 112, md5 cdcd7c4c, 2026-12-10 (armed unless noted)
+# Control column makes each hidden result meaningful.
+kcore                          : DENIED   (control: present before insmod)
+vmallocinfo                    : DENIED
+kallsyms net_core_helper       : 0 lines
+/proc/modules net_core_helper  : 0 lines
+taint                          : 0
+mkdir /tmp/.cache_dirx         : hidden from its creator (ls 0)
+chdir /tmp/.cache_cdy          : denied
+readlink -> hidden path        : 0 bytes  (control /tmp/plain_rl -> /tmp/plain_rl)
+stat hidden file               : ENOENT   (control stat = 6 bytes)
+cat hidden file                : ENOENT   (control cat = "hello")
+open(O_CREAT) hidden           : rc=0, file invisible afterwards (ls 0)
+find hidden name               : 0        (control find = 1)
+inotify IN_CREATE hidden       : no event (control: event delivered)
+mkdir control                  : ok
+exec control                   : ok

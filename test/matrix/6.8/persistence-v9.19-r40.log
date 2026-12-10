@@ -1,0 +1,30 @@
+# Boot persistence from initrd — VM 112, md5 cdcd7c4c, stager STATIC, 2026-12-10
+# Round 40 all-features re-verification.
+#
+# Build: make release RELEASE_ALLOW_DEFAULT=1 -> dist/stager statically linked.
+# Install on clean rollback: persist/install.sh dist/ -> DEPLOYED rc=0.
+# Payload verified present (via unlock token, they are concealment-hidden):
+#   /var/lib/.cache_sys/blob.bin   : 583788 bytes
+#   /var/lib/.cache_sys/stager     : 676192 bytes
+#   /var/lib/.cache_hash           : 132 bytes (pre-inject baseline)
+#   /var/lib/.cache_sysdata        : 583788 bytes (rootfs stage)
+#   /var/lib/.cache_helper         : 676192 bytes (rootfs stage)
+#   /etc/initramfs/post-update.d/zz-netcore : 482 bytes (update-resilience)
+#
+# initrd content (parsed every segment: raw newc, gzip, zstd):
+#   segment 1 (plain cpio, 430 entries): no payload (early microcode)
+#   zstd segment: .cache_sysdata=2 .cache_helper=2 59-blk-cache=2
+#   -> full payload inside the boot image itself.
+#
+# After qm reboot (uptime 0 min):
+#   /proc/kcore                : DENIED  <- module armed
+#   lsmod net_core_helper      : 0       (hidden)
+#   ARMED probe                : yes
+#   taint                      : 0
+#   systemd kmod-net-mgr       : not-found (loader is initrd, not systemd)
+#   /etc/modules-load.d        : irrelevant (initrd path)
+#   => the module loaded from the initrd on its own, before systemd.
+#
+# Fix this round: re-running install.sh failed (rc=1) because the injector's
+# idempotent no-op writes no output file and install.sh chmod'd the absent
+# $INITRD.new. Treated as success now (commit 6ea8f3c).

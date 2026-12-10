@@ -122,6 +122,46 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 40 (2026-12-10): full re-verification of every feature — one new bug found and fixed.
+
+**Build matrix (13 configs, all 0 errors):** default plus MTREE_OFF, MEMHIDE_OFF,
+SELFDEF_OFF, CTD_OFF, CORE_MIN, LKRG_OFF, HIDSTAT_OFF, HIDTCP_OFF individually,
+and five combos (SELFDEF_OFF+CORE_MIN, MTREE_OFF+SELFDEF_OFF, HIDTCP_OFF+HIDSTAT_OFF,
+MEMHIDE_OFF+CTD_OFF, LKRG_OFF+CORE_MIN).
+
+**Battery:** clean rollback, md5 cdcd7c4c, pre-flight PASS, `CHECK_COUNT 36 0`,
+`SKIPPED_COUNT 2`, 0 oops/WARN/lockdep (`battery-v9.19-lab-r40-36of36.log`).
+
+**Concealment probes with a control column** (`concealment-v9.19-r40.log`): every
+vector measured twice — hidden name vs a plain control in the same directory.
+mkdir/chdir/readlink/stat/cat/open/find/inotify: hidden side ENOENT or no event,
+control side works. kcore/vmallocinfo DENIED, kallsyms/proc/modules 0 lines, taint 0.
+
+**C2** (`c2-v9.19-r40.log`): trigger -> relay -> `CHACHA_OK`; the zero `ss` count
+for the listener is the module's own port hiding, the relay proves the listener
+lived.
+
+**Persistence** (`persistence-v9.19-r40.log`): `make release` stager is static;
+install DEPLOYED; payload verified byte-counted under the unlock token; initrd
+parsed segment by segment (plain newc 430 entries, then zstd) showing
+sysdata=2 helper=2 hook=2; after `qm reboot` the module is armed (`kcore DENIED`,
+ARMED probe yes) with no systemd unit and no rootfs loader.
+
+**LKRG** (`lkrg-v9.19-r40.log`): rebuilt from upstream against 6.8.0-147; loaded
+first (kint=3), our module on top: LKRG still in lsmod, our module hidden,
+kcore denied, 0 LKRG alerts.
+
+**Beacon** (`beacon-v9.19-r40.log`): BEACON_INTERVAL=30 build on a clean rollback;
+connection + `session established` + `uid=0(root)` within 75 s of insmod with no
+trigger — the kthread callback is proven end to end.
+
+**New bug found and fixed (6ea8f3c):** re-running `persist/install.sh` on an
+initrd that already carries the payload exited 1. `initrd_inject.py` is
+idempotent — when every member is present byte-identical it prints
+"already injected (no-op)" and writes no output file — and `install.sh` then ran
+`chmod` on the absent `$INITRD.new`, so a legitimate no-op re-install reported
+failure. `install.sh` now treats the no-op as success and exits 0.
+
 Round 39 (2026-12-09): AF_UNIX socket hiding recorded as a kernel-side limit, not a defect.
 
 `unix_seq_show` has no ftrace call site on 6.8: it is absent from

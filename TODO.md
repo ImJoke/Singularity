@@ -122,6 +122,26 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 44 (2026-12-10): the last six unproven vectors are now measured — three flipped to proven, three recorded with exact reasons.
+
+**selfdefense.c — PROVEN directly.** The observer module calls the wrapped APIs with our module armed: `__module_text_address()` on its own text returns `"probe"` and `module_address_lookup(tls_init)` returns `"tls"`, while our module stays absent from `/proc/modules`, `lsmod`, `/proc/kallsyms`, and `/proc/kcore` is denied. Interception denies only us. (An earlier NULL reading was a test artefact — `tls` was not loaded; after `modprobe tls` the same probe answers.)
+
+**mod_tree_hide.c — PROVEN directly.** The observer scans the full module window in 2 MiB steps with `__module_text_address()`: btrfs and kvm are reported (the latch tree answers), our armed module is not.
+
+**trace.c — PROVEN.** During a live C2 relay running a child command, `ps` shows zero `sh` and zero `sleep` rows while `/proc` grows by exactly one PID (the listener's own accounting); the command still executed and returned output. Children of hidden parents run but never enumerate.
+
+**open_by_handle_at — PROVEN, A/B on the same mount fd.** `name_to_handle_at` + rename + `open_by_handle_at`: the plain-name control opens (fd 4, reads back `secretdata`); the `.cache_` target returns ENOENT. The earlier EBADF was a test bug (mount_id passed instead of a mount fd). The residual leak the TODO listed is closed and measured.
+
+**audit.c — PROVEN.** auditctl/auditd installed in the guest (dpkg --force-depends of the downloaded debs, dependencies still unmet for apt). `auditctl -w` on a plain path lands records in `/var/log/audit/audit.log`; a watch on a `.cache_` path (or a path renamed to one) records ZERO events naming it while the rename and DELETE events under the old name still fire. Suppression is selective: `hook_netlink_unicast` drops the records that would name us, not the whole stream.
+
+**bpf_hook BTF idr walk — PROVEN armed vs unarmed.** `bpftool btf list` (which uses exactly `BPF_BTF_GET_NEXT_ID`) shows 50 entries unarmed and 50 armed, `grep net_core` = 0 in both, `/sys/kernel/btf/net_core_helper` absent armed. Our id is removed from the idr, not renamed. Residual: `BPF_BTF_LOAD`/`BPF_MAP_CREATE` as root return EINVAL here (host policy; unprivileged_bpf_disabled=2), so a create-then-walk third measurement is not possible on this host.
+
+**sysrq_hook — PROVEN for the task-table vector.** SysRq-T DOES emit a per-task table on 6.8: 148 `task:<comm> … pid:` rows, every non-hidden task on the box, and the hidden beacon kthread's row is absent (`grep u16:0` = 0). SysRq-M/W still emit no per-task section (kernel fact, round 37).
+
+**unix_diag — recorded, content-unexercisable.** The AF_UNIX SOCK_DIAG reply is a 36-byte header-only table (identical unarmed), so the `is_inode_hidden(udiag_ino)` filter has nothing to drop and cannot be distinguished from an empty table; `conntrack(8)` is not installed. The hook path runs (battery inet_diag cells), the deny is unmeasurable here.
+
+Evidence appended to `feature-proofs-v9.19-r40.log` and `concealment-v9.19-r40.log` (commits 312d6de..b1b50c5).
+
 Round 40 (2026-12-10): full re-verification of every feature — one new bug found and fixed.
 
 **Build matrix (13 configs, all 0 errors):** default plus MTREE_OFF, MEMHIDE_OFF,

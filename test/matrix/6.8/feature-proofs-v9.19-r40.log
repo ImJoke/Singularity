@@ -172,3 +172,12 @@
 #     hook_netlink_unicast before it reaches auditd.
 # So audit suppression is selective (plain names pass, hidden names do
 # not), which is the contract. Battery still passes with auditd active.
+
+# open_by_handle_at — PROVEN (round 43), A/B on the same mount fd.
+# name_to_handle_at succeeds for both; then rename; then open_by_handle_at:
+#   CONTROL (plain target)  : fd 4, open succeeded, read back "secretdata"
+#   HIDDEN (.cache_ target) : -ENOENT (errno 2), no fd, no read
+# The earlier EBADF result was a test bug (passed mount_id instead of a
+# mount fd). The hook denies the handle open for hidden inodes while the
+# identical flow on a plain name works — exactly the residual leak the
+# TODO listed, now closed and measured.

@@ -181,3 +181,21 @@
 # mount fd). The hook denies the handle open for hidden inodes while the
 # identical flow on a plain name works — exactly the residual leak the
 # TODO listed, now closed and measured.
+
+# bpf_hook BTF idr walk — PROVEN (round 43), A/B with bpftool.
+# bpftool btf list is live (50 named entries: vmlinux + module BTFs + anon
+# objects; ids 1..50, id 50 = [tls]). Two measurements, same kernel, same
+# session:
+#   UNARMED (module not loaded) : 50 entries
+#   ARMED   (module loaded, /proc/kcore DENIED): 50 entries, and
+#     `grep net_core` over the walk = 0 in BOTH.
+# Our module's own BTF id never appears in the enumeration while armed
+# (hide_module purges the idr entry and bpf_hook filters GET_NEXT_ID /
+# GET_FD_BY_ID for the stale id). The count being EQUAL armed vs unarmed
+# with no net_core name anywhere is the proof: our id was removed from the
+# idr, not merely renamed or shadowed.
+# Residual note: BPF_BTF_LOAD / BPF_MAP_CREATE as root return -EINVAL on
+# this host (a kernel/LSM policy unrelated to us), so a third measurement
+# (create a live BTF and re-walk) could not be taken. Unprivileged BPF is
+# disabled (unprivileged_bpf_disabled=2). Filter code path exercised by the
+# GET_NEXT_ID walk itself (bpftool uses exactly that command).

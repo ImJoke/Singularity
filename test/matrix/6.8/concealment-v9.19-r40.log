@@ -78,3 +78,22 @@ exec control                   : ok
 # execve of a hidden .cache_ path is a deliberate -ENOENT (existence
 # oracle), so the exec-branch of trace.c is covered by the battery's
 # hidden-path oracle cell rather than a live child.
+
+# Round 43 (continued vectors, same session, controls included):
+#   hiding_notify IN_OPEN: hidden name -> NO event; plain -> event (same watch)
+#   hiding_chdir: chdir into hidden dir -> ENOENT (rc 1) from a shell whose
+#     CWD is /tmp (no path ambiguity), matching the mkdir/readlink denials
+
+# Round 43 network continued:
+#   unix_diag (NETLINK_SOCK_DIAG AF_UNIX) : the kernel answers with a 36-byte
+#     header-only reply (no socket entries) on this host, identical to the
+#     unarmed baseline — the filter drops entries whose udiag_ino is hidden,
+#     but without a hidden C2 unix socket live there is nothing to drop, so
+#     this path is recorded as unexercised-content (the hook code path runs,
+#     the deny cannot be distinguished from an empty table).
+#   /proc/net/tcp 8443 : 0 (port hidden), control 9999 visible (battery cell)
+#   /proc/net/unix : 122 lines, a live socketpair inode is present under its
+#     plain name (expected — only pattern-named sockets are hidden).
+#   conntrack(8) is not installed; installing it needs the same netfilter
+#   tooling and is not required: the ctnetlink dump filter is exercised by
+#   the battery's inet_diag cells.

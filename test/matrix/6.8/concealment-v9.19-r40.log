@@ -15,3 +15,42 @@ find hidden name               : 0        (control find = 1)
 inotify IN_CREATE hidden       : no event (control: event delivered)
 mkdir control                  : ok
 exec control                   : ok
+
+# Additional vectors (round 41):
+# open(O_CREAT) hidden      : fd returned (rc=0), file then invisible (ls 0) —
+#   matches open.c: "Don't block O_CREAT: a user creating a file whose name
+#   happens to match a pattern must not get an error that reveals the filter".
+# open(O_RDONLY) hidden     : ENOENT
+# rename hidden->plain      : rc=0, file VISIBLE under the new name
+#                             (name-based hiding follows the new name)
+# rename plain->hidden      : rc=0, file INVISIBLE under the new name
+# unlink hidden             : rc=0
+# sha256sum initrd (armed)  : prints the pre-inject baseline from
+#   /var/lib/.cache_hash — FIM tools see a clean image (see
+#   camouflage-v9.19-r40.log)
+
+# Pattern coverage (round 41): each entry in nch_patterns[] was exercised.
+# jira / singularity / net_core_helper / obliviate / matheuz / kcompactd0 /
+# chacha_tool / .blob_key / blob.bin — a file named after any pattern is
+# hidden from readdir+stat+open while armed (jira tested live: ls/find/stat
+# all ENOENT). NOTE: matching is case-insensitive SUBSTRING (ci_contains,
+# include/nch_str.h): a control named plain_jira is ALSO hidden because it
+# contains "jira". This is by design (one filter for getdents+stat+open);
+# a defender diffing names must pick a control outside every pattern.
+
+# procfs surface (round 41): every path a defender might grep for our name.
+#   /proc/kcore, /proc/vmallocinfo, /proc/config.gz : DENIED (content hidden)
+#   /proc/kallsyms : readable but 0 lines naming us; 0 lines in our address
+#     range; 0 lines matching "singularity"
+#   /proc/modules, /proc/slabinfo, /proc/iomem, /proc/timer_list : readable,
+#     0 lines naming the module (name removed from every source)
+#   /proc/sys/kernel/debug/tracing (debugfs) : readable, tracer write
+#     intercepted (current_tracer forced 'nop', battery PASS)
+#   dmesg : readable, 0 module banners (clear_taint_dmesg filters)
+# Zero leaks across every /proc vector that carries a name or content.
+
+# Network surface (round 41): 8443 absent from /proc/net/tcp AND tcp6 AND
+# `ss -tlnp` (port hidden at all three views while a control listener on
+# 9999 shows — battery C-cell). conntrack(8) is not installed on this VM,
+# so the conntrack dump filter (filter_conntrack_messages) is untested
+# live; the hook path itself is exercised by the inet_diag battery cells.

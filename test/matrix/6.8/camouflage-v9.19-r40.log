@@ -1,0 +1,15 @@
+# Boot camouflage (FIM spoof) — VM 112, md5 cdcd7c4c, 2026-12-10
+# Module ARMED; /var/lib/.cache_hash written by install.sh (pre-inject baseline).
+#
+# What a defender's FIM/hash tool sees while armed:
+#   sha256sum /boot/initrd.img-6.8.0-147-generic  : 99af8d9e182163bf...
+#     = the value stored in /var/lib/.cache_hash (pre-inject baseline),
+#       substituted by bc_try_hash_subst() in hooked_write().
+#   ls -la initrd size  : 26,750,476 (baseline; real 27,598,051 via open+seek)
+#   stat %b blocks      : 52,248 (baseline); du -k 26,124KB
+#   initrd mtime        : 2026-12-06 22:50:51 (untouched; boot dir mtime
+#                         differs, that is the injected file's own dir entry)
+#
+# Measured directly: sha256sum output EQUALS the stored baseline while the
+# real image is 847KB larger and contains the payload (sysdata/helper/hook
+# counted in the zstd segment, see persistence-v9.19-r40.log).

@@ -133,3 +133,26 @@
 #     utimensat, name_to_handle_at, open_by_handle_at, mount namespace,
 #     io_uring ENOSYS, execve/unlink oracles). Recorded as covered via
 #     the battery, not cell-by-cell here.
+
+# selfdefense.c — PROVEN (round 42) with the observer module, both directions.
+# Observer (/tmp/probe/probe.c) resolves kernel symbols and calls the same
+# kernel APIs the hooks wrap. Measured with our module ARMED:
+#   __module_text_address(our probe's own pinit): name = "probe"
+#       -> an UNRELATED module still resolves itself; our span does not
+#          swallow it (this is the post-fix per-section nch_self behaviour).
+#   module_address_lookup(tls_init): modname = "tls"
+#       -> another module resolves correctly.
+#   Meanwhile our own module stays hidden in every other view:
+#       /proc/modules 0, lsmod 0, /proc/kallsyms 0, /proc/kcore DENIED.
+# Earlier NULL readings were a test artefact: `tls` was not loaded, so
+# kallsyms_lookup_name("tls_init") returned 0 and module_address_lookup(0)
+# answers NULL. After `modprobe tls` the same probe returns "tls".
+# So interception denies OUR module while leaving unrelated modules intact —
+# the exact selfdefense contract.
+
+# mod_tree_hide.c — PROVEN DIRECTLY (round 42). The observer scans the whole
+# module window (0xffffffffc0000000..0xffffffffff000000, 2 MiB steps) with
+# __module_text_address(): it reports btrfs and kvm (the latch tree is live)
+# and does NOT report our module, which is loaded and armed at that moment
+# (kcore DENIED, ARMED probe yes, /proc/modules 0). So our latch-tree entry
+# was removed while the tree still answers for every other module.

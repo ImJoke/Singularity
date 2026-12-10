@@ -94,9 +94,14 @@ static notrace bool hide_path_str(const char *buf, bool unlocked)
              * code — it could only run when the basename was already
              * "kcore", while /dev/core's basename is "core". The devtmpfs
              * alias is covered where a struct file exists
-             * (is_blocked_proc_file, open.c's handle path), not by string. */
-            if (strncmp(buf, "/proc/", 6) == 0 ||
-                strstr(buf, "/proc/") != NULL)
+             * (is_blocked_proc_file, open.c's handle path), not by string.
+             *
+             * v9.19: substring "/proc/" anywhere is NOT a proc path —
+             * kernel header trees contain .../include/config/arch/proc/
+             * and that directory names made rm -rf of the source tree fail
+             * (rmdir ENOENT on the hidden entry). The path must START with
+             * /proc/ (or be /proc itself). */
+            if (strncmp(buf, "/proc/", 6) == 0)
                 return true;
         }
     }

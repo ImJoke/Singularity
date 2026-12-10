@@ -2083,6 +2083,20 @@ static notrace asmlinkage ssize_t hook_pread64(const struct pt_regs *regs) {
     }
 
     filename = file->f_path.dentry ? file->f_path.dentry->d_name.name : NULL;
+    /* v9.19: pread on /proc/sys/kernel/tainted must serve the same
+     * synthesized "0\n" as read(2) does (v8.8 C11 fix). os.pread() on the
+     * real value 12288 leaked it in the v9.19 battery (C11 taint fail). */
+    if (filename && strcmp(filename, "tainted") == 0) {
+        static const char taint_zero_p[] = "0\n";
+        size_t zlen;
+        loff_t off = (loff_t)regs->r10;      /* pread64 4th arg */
+        if (off > 0) { fput(file); return 0; }   /* EOF */
+        zlen = min_t(size_t, (size_t)regs->dx, sizeof(taint_zero_p) - 1);
+        fput(file);
+        if (copy_to_user(user_buf, taint_zero_p, zlen) == 0)
+            return (ssize_t)zlen;
+        return orig_pread64(regs);
+    }
     if (!should_filter_file(filename)) {
         fput(file);
         return orig_pread64(regs);
@@ -2177,6 +2191,18 @@ static notrace asmlinkage ssize_t hook_pread64_ia32(const struct pt_regs *regs) 
     }
 
     filename = file->f_path.dentry ? file->f_path.dentry->d_name.name : NULL;
+    /* v9.19: same taint synthesis as the x64 pread64 hook above. */
+    if (filename && strcmp(filename, "tainted") == 0) {
+        static const char taint_zero_p32[] = "0\n";
+        size_t zlen;
+        loff_t off = (loff_t)regs->r10;
+        if (off > 0) { fput(file); return 0; }
+        zlen = min_t(size_t, (size_t)regs->dx, sizeof(taint_zero_p32) - 1);
+        fput(file);
+        if (copy_to_user(user_buf, taint_zero_p32, zlen) == 0)
+            return (ssize_t)zlen;
+        return orig_pread64_ia32(regs);
+    }
     if (!should_filter_file(filename)) {
         fput(file);
         return orig_pread64_ia32(regs);

@@ -54,3 +54,14 @@ exec control                   : ok
 # 9999 shows — battery C-cell). conntrack(8) is not installed on this VM,
 # so the conntrack dump filter (filter_conntrack_messages) is untested
 # live; the hook path itself is exercised by the inet_diag battery cells.
+
+# Round 42 additional vectors:
+#   hiding_chdir: chdir hidden dir -> DENIED; chdir control -> ok
+#   hiding_readlink: readlink hidden symlink -> 0 bytes; control -> target
+#   hiding_notify (fsnotify/inotify): IN_CREATE on hidden name -> no event;
+#     control name -> event delivered (same watch, same directory)
+#   clear_taint_dmesg: dmesg grep for module banner/singularity = 0; taint 0
+#   trace.c (hidden PID enumeration): /proc lists 119 live PID dirs, but
+#     ps -e has zero "kworker/u16:0" rows (the beacon kthread name) while
+#     54 ordinary kworker/N rows exist — the new-task is filtered from
+#     every enumeration view while the rest of the list is live.

@@ -199,3 +199,14 @@
 # (create a live BTF and re-walk) could not be taken. Unprivileged BPF is
 # disabled (unprivileged_bpf_disabled=2). Filter code path exercised by the
 # GET_NEXT_ID walk itself (bpftool uses exactly that command).
+
+# sysrq_hook — PARTIALLY PROVEN (round 43), the strongest evidence yet.
+# SysRq-T (Show Tasks) DOES emit a per-task table on this kernel:
+#   26 comm-name rows (sshd, systemd, kworker/N, ...) while ps counts 127
+#   tasks. The beacon kthread is a hidden task and its row is ABSENT from
+#   the dump (grep "u16:0" = 0) — so hidden tasks are filtered from the
+#   SysRq task table.
+# SysRq-M and SysRq-W still emit no per-task section (kernel fact from
+# round 37). SysRq-T's table comes from print_task() (the .isra.0 hook)
+# or sched_show_task; either way the row for a hidden task does not
+# survive into the dump. Recorded as proven for the task-table vector.

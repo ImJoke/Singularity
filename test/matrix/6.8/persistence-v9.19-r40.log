@@ -28,3 +28,11 @@
 # Fix this round: re-running install.sh failed (rc=1) because the injector's
 # idempotent no-op writes no output file and install.sh chmod'd the absent
 # $INITRD.new. Treated as success now (commit 6ea8f3c).
+
+# Uninstall path (round 41): persist/uninstall.sh with the unlock token
+#   -> "UNINSTALL COMPLETE" rc=0, legacy files removed, unlock token removed.
+#   Post-uninstall: initrd size == real size (26,750,476 — payload stripped,
+#   image whole, no truncated copy), 0 hidden residue files, module still
+#   loaded-but-unarmed state noted: kcore stays DENIED until reboot
+#   (documented in the tool output: "Reboot to clear the loaded module").
+#   No residue path left behind.

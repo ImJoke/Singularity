@@ -122,6 +122,31 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 45 (2026-12-10/11): battery covers all six vectors; two real bugs found and fixed; C15 now proven in the armed run.
+
+**Two bugs the expanded battery caught (both fixed, both lab-verified):**
+- `clear_taint_dmesg.c`: `pread64` on `/proc/sys/kernel/tainted` returned the real value `12288` while `read(2)` was synthesized to `0` — `os.pread()` is exactly what a defender's Python one-liner uses. Both x64 and ia32 pread hooks now serve the same `"0\n"` synthetic, with the same f_pos/offset EOF guard as the read path.
+- `hiding_stat.c`: `hide_path_str()` matched `"/proc/"` as a **substring**, so kernel header trees (`.../include/config/arch/proc/`) had their `kcore` directory hidden and `rm -rf` of a source tree failed with `rmdir ENOENT`. Now the path must start with `/proc/` (`strncmp(buf, "/proc/", 6)`), matching `open.c`'s `is_blocked_proc_path`.
+
+**C24 rewritten to the actual audit contract.** The old cell assumed a hidden PATH suppresses audit records. Measured: `/tmp/.audNNN_h` writes from a normal process still record (armed, `auditctl -w`). The real contract in `modules/audit.c` is hidden **process lineage**: comm starting `.cache_*` (loader signature), a pid in `hidden_pids`, or a payload naming `finit_module`/`init_module`/the module name. The new cell forks a child, `prctl(PR_SET_NAME, ".cache_audf")`, writes the watched hidden-pattern file: control process records 1, hidden-process write records 0. `auditd` was installed in the lab VM image so the cell runs instead of skipping.
+
+**C15 proven in the armed run (was coverage-only before).** Injected the payload into the running initrd (`inject_initrd.sh`, zst, 27598051 bytes, 461 entries) so `.cache_hash` exists and the stat-spoof cell runs: stat camouflaged (ino/size/ctime/ns/dev), fstat agrees, sha256 digest matches baseline, ia32 stat64/fstat64 agree, C21 errno triple correct.
+
+**Battery coverage note (bookkeeping, not module issues):**
+- Unarmed clean run: `43 pass, 0 fail, 3 skipped` — every QC cell including C24 passes.
+- Armed run (after initrd inject): `44 pass, 1 fail, 4 skipped`; the 1 fail is the pre-flight "kcore absent" assertion, which is the module doing its job.
+- 4 skips are out of reach by design: insmod (already armed), C5b (image lacks CONFIG_PROC_KCORE so deny cannot be distinguished from absence), existing-hidden mkdir (first create refused leaves nothing to retry), signal 59 (feature removed v9.x).
+- `observer.ko` is gitignored (`*.ko`); only `observer.c` + `Makefile` are committed, so another machine must `make -C test/matrix/6.8` before the battery can run C22.
+
+**Host Proxmox fixes (outside git, lost on host reboot):**
+- `sysctl -w net.ipv4.conf.vmbr1.rp_filter=0` — rp_filter=2 dropped all reply traffic from 10.10.1.0/24 (VM egress/ingress dead while the host's own pings worked; asymmetric route through vmbr1).
+- `ip addr add 10.10.1.254/24 dev vmbr1` — the bridge had no address in the lab subnet, so VMs had no gateway to reach the host or NAT out; VM SSH was down until this.
+- Host `/etc/resolv.conf` (127.0.0.53 → 8.8.8.8/1.1.1.1) — the stub resolver was dead and `systemd-resolved` is not installed on that Debian 13 host; without this the VM could not resolve archive.ubuntu.com to install `auditd`.
+- VM `/etc/resolv.conf` pointed at the host's stub (127.0.0.53) which does not exist inside the VM; repointed to 8.8.8.8/1.1.1.1.
+If the host reboots, re-apply the rp_filter and the vmbr1 address (persist them in `/etc/sysctl.d/` and `/etc/network/interfaces` if the lab is meant to survive reboots).
+
+Lab evidence: `battery-v9.19-lab-r45-43pass.log` (unarmed), `battery-v9.19-lab-r45-armed-38pass-c24.log` (armed, pre-initrd-inject, 38 pass) and the 44-pass armed run above.
+
 Round 44 (2026-12-10): the last six unproven vectors are now measured — three flipped to proven, three recorded with exact reasons.
 
 **selfdefense.c — PROVEN directly.** The observer module calls the wrapped APIs with our module armed: `__module_text_address()` on its own text returns `"probe"` and `module_address_lookup(tls_init)` returns `"tls"`, while our module stays absent from `/proc/modules`, `lsmod`, `/proc/kallsyms`, and `/proc/kcore` is denied. Interception denies only us. (An earlier NULL reading was a test artefact — `tls` was not loaded; after `modprobe tls` the same probe answers.)

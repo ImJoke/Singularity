@@ -51,7 +51,10 @@ Run terakhir (VM 112, kernel 6.8.0-147-generic): unarmed **43 pass / 0 fail / 3 
 | `taskstats` ghost-PID denial | task.c | **P r46** | child `.cache_*` yang menulis file ber-audit-watch → `/proc` absen + taskstats `ESRCH`; kontrol errno 0 |
 | Tracepoint `sched_fork` → `is_child_pid()` | trace.c | **P r46** | A/B: anak parent normal tercatat audit (+1), anak parent hidden tidak (+0) |
 | `fanotify_mark` pada path tersembunyi | open.c | **P r46** | `rc=-1 errno=2` (ENOENT), fd dari `fanotify_init` valid |
+| Tracepoint `inet_sock_set_state` → `sk_mark` (r47 fix) | modules/trace.c | **P r47** | Signature di 6.8 `TP_PROTO(const struct sock *sk, oldstate, newstate)` hanya 3 argumen; handler lama 10-arg membuat `family` terbaca dari register sampah → handler selalu bail. Setelah fix (baca `inet_daddr`/`inet_dport` langsung dari `struct sock`): SO_MARK = `0xDEADB00F` pada socket terhubung, `ss -ltn` menyembunyikan port 8443 |
+| `unix_diag` / `/proc/net/unix` (r47 fix) | hiding_tcp.c | **P r47** | `unix_seq_show` memang ftrace-able (di-block karena modul sendiri filternya di `available_filter_functions`) dan `/proc/net/unix` menyembunyikan socket pattern-name. `ss -x` dulu gagal karena slot inode kosong; ditambah `unix_diag_name_hidden()` yang cocokkan attr `UNIX_DIAG_NAME` di jalur `filter_sock_diag_messages` dan `nch_filter_diag_skb`: 3 listener (kontrol + 2 pola) → control terlihat, 2 pattern-hidden; `ss -xl` dan `ss -xal` sama |
 | `mem_hide` (observable proxy) | mem_hide.c | **P r46** | `/proc/kcore` ENOENT saat armed; arm `module_address_lookup` tetap tak terbedakan (proxy saja) |
+…
 | Boot camouflage vs FIM (sha256) | boot_camouflage.c | **P r46** | raw sha `31c72cb3…`, dibaca `99af8d9e…` = baseline `.cache_hash` |
 | Persistence jalur initrd `local-bottom` | persist/install.sh | **P r46** | payload terbukti di dalam initrd: `.cache_sysdata` 583788 B, `.cache_helper` 676192 B, hook 382 B, ORDER, `.cache_hash` |
 | Beacon call-home (interval pendek) | beacon.c | **P r46** | build interval 30 s + jitter 5 s, insmod tanpa trigger → sesi diterima t≈6 s |
@@ -61,22 +64,20 @@ Run terakhir (VM 112, kernel 6.8.0-147-generic): unarmed **43 pass / 0 fail / 3 
 
 | Fitur | Modul | Status | Alasan konkret |
 |---|---|---|---|
-| Hiding `unix_diag` / `/proc/net/unix` | hiding_tcp.c | tidak bisa | `unix_seq_show` tak ada di `available_filter_functions` 6.8 → ftrace tak bisa hook; 3 listener (kontrol + 2 pola) tetap terlihat, perilaku lain tak berubah |
 | SysRq-M / SysRq-W per-task section | sysrq_hook.c | tidak berlaku | kernel ini tak punya section per-task di M/W; hanya SysRq-T punya, dan itu terbukti |
 
 ## 3. Belum teruji langsung — alasan konkret, bukan klaim
 
 | Fitur | Modul | Kenapa belum |
 |---|---|---|
-| Tracepoint `inet_sock_set_state` → `sk_mark` | trace.c | Diukur r46: `SO_MARK` = 0 di kedua ujung sesi loopback, termasuk setelah trigger nyata; socket tetap tersembunyi lewat pencocokan port. Tracepoint sendiri terbukti aktif (ftrace merekam 12 event). Jalur `sk_mark` belum teramati → tidak diklaim |
 
 ## Ringkasan angka
 
 | Kategori | Jumlah |
 |---|---|
-| Fitur proven dengan bukti armed-VM | 47 |
-| Teruji tapi terhalang environment lab | 2 |
-| Belum teruji langsung (alasan jelas) | 1 (`sk_mark`) |
+| Fitur proven dengan bukti armed-VM | 49 |
+| Teruji tapi terhalang environment lab | 1 |
+| Belum teruji langsung (alasan jelas) | 0 |
 | Sel battery | 26 sel (C1–C26, sebagian multi-assertion) |
 | Run unarmed | 43 pass, 0 fail, 3 skip |
 | Run armed | 44 pass, 1 fail (pre-flight kcore), 4 skip |

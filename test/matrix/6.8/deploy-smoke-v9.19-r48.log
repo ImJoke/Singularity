@@ -1,0 +1,37 @@
+# deploy smoke test r48 — production-shape path (initrd persistence), not insmod
+# module md5 36c2ae18… (make release, RELEASE_ALLOW_DEFAULT=1 lab override)
+# VM 112, kernel 6.8.0-147-generic, rolled back to pre-battery (unarmed) first
+
+## 1. release build
+make release ... RELEASE_ALLOW_DEFAULT=1   rc=0
+dist/blob.bin 595156 B, dist/stager 676192 B
+
+## 2. install.sh (root, TRIGGER_SECRET set)
+[inject] ok (zst, 27609561 bytes, 1 archives, 461 entries)
+[+] initrd repacked in place: /boot/initrd.img-6.8.0-147-generic (ino preserved)
+[+] DEPLOYED (kernel-level: initrd local-bottom)
+note: "dist/blob.bin: No such file" during the run is name-hiding by the
+already-armed module (blob.bin is pattern 8), not a missing artifact.
+
+## 3. reboot -> module loads from initrd, no userland step
+uptime 0 min
+/proc/kcore        ENOENT      (armed)
+/proc/modules      0 net_core  (self-hidden)
+/sys/module/net_core_helper absent
+taint              0
+
+## 4. inode accounting booted FROM initrd (different init path than insmod)
+create 6 hidden on ext4 /root -> f_files-f_ffree delta 0 (unarmed: +6)
+unlink 6                      -> delta 0
+f_files unchanged 2490368
+isolation: /proc (0,0) and tmpfs /dev/shm (501143,0) unchanged
+
+## 5. stability / camouflage
+dmesg 0 oops/BUG/WARNING/lockdep/xarray, taint 0
+stat initrd 26750476 (real 27609561 -> stat spoof active)
+sha256sum initrd 99af8d9e… (baseline .cache_hash digest, real bytes differ)
+
+## limits NOT covered here
+- single kernel (6.8 only); 4.4/5.4/6.12 release builds not smoke-tested this round
+- no load/unload cycle (module self-hides while armed; rmmod unsafe by design)
+- no sustained load / multi-day soak

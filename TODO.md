@@ -122,6 +122,13 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 49 (2026-12-11): deployment smoke test — the round-48 build deployed the way production runs it (initrd persistence, not a manual insmod), then verified end to end. Evidence `test/matrix/6.8/deploy-smoke-v9.19-r48.log`.
+- `make release RELEASE_ALLOW_DEFAULT=1` (lab override; the default-secret guard is doing its job) → `dist/blob.bin` 595156 B, `dist/stager` 676192 B.
+- `persist/install.sh` → `[inject] ok (1 archives, 461 entries)`, initrd repacked in place, `[+] DEPLOYED (kernel-level: initrd local-bottom)`.
+- Reboot with no userland step → armed from the initrd: `/proc/kcore` ENOENT, `/proc/modules` 0 net_core, `/sys/module/net_core_helper` absent, taint 0.
+- Inode accounting on the initrd-boot path (different init order than insmod): create 6 hidden on ext4 `/root` → delta 0, unlink 6 → delta 0, `f_files` steady; `/proc` and tmpfs untouched.
+- Stats: 0 oops/BUG/WARNING/lockdep/xarray, taint 0; initrd stat spoof and sha256 baseline camouflage both active.
+**Not covered, so not claimed stable-in-production:** one kernel (6.8) only; no 4.4/5.4/6.12 release build smoke-tested this round; no load/unload cycle (self-hiding by design) and no sustained soak. "Deployed successfully on 6.8" is proven; "stable in production across kernels and time" is not.
 Round 48 (2026-12-11): closed the inode-accounting leak that rounds 16/17 recorded as an accepted limitation. The earlier judgement was right about *its own* design (a constant recomputed by a directory scan cannot track what the caller creates); it was wrong that no fix exists.
 **Design that works:** a live per-superblock counter. `modules/hidden_inodes.c` keeps an `xarray` keyed by `s_dev`; create-path hooks (`open`/`openat`/`creat`/`mkdir`/`mknod`/`symlink`+`at`, x64+ia32) bump it after a successful create of a hidden name, unlink hooks drop it. `user_statfs`/`fd_statfs` — the real per-syscall entry points — raise `f_ffree` by that count. Keyed by `s_dev` so `df -i /root` is corrected while `/proc` and tmpfs stay untouched.
 **Measured, armed (md5 `b16f1b81…`, evidence `battery-v9.19-lab-r48-43of43.log`):** create 6 hidden names on ext4 `/root` → `f_files-f_ffree` delta **0** (unarmed: +6); unlink 6 → delta **0**; `f_files` itself never moves (the value a `dumpe2fs` cross-check would compare). tmpfs `/dev/shm` and `/proc` unchanged; `/dev/shm` hidden create also delta 0.

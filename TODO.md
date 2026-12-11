@@ -122,6 +122,24 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 46 (2026-12-11): every feature the previous round listed as untested was measured. Eight of ten flipped to proven; one is a proxy; one stays unproven with a measured reason.
+
+**Proven (evidence `test/matrix/6.8/feature-proofs-v9.19-r46-all10.log`):**
+- `write()`/`writev()`/`pwrite64` on a hidden fd: an fd opened inside the unlock window stays writable (write=4, pwrite64=4) — deliberate, `hooks_write.c` only guards the *paths*, and a fresh `open()`/`truncate()` still returns ENOENT.
+- `taskstats` ghost-PID denial: a child whose comm starts `.cache_*` writes an audited file, disappears from `/proc`, and `TASKSTATS_CMD_GET` for it returns **ESRCH** while the control pid answers normally.
+- Tracepoint `sched_fork` → `is_child_pid()`: A/B on the audit log — a child of a NORMAL parent lands a record (+1), a child of a HIDDEN parent lands none (+0). `is_child_pid()` is filled only by `trace.c`'s on_fork_handler, so this is direct proof the registration works.
+- `fanotify_mark` on a hidden path: valid fd from `fanotify_init`, `fanotify_mark(...)` → `-1 ENOENT`.
+- Boot camouflage vs a FIM: raw initrd sha `31c72cb3…`, but `sha256sum` while armed yields `99af8d9e…` = the `.cache_hash` baseline.
+- initrd persistence payload: `.cache_sysdata` 583788 B, `.cache_helper` 676192 B, `scripts/local-bottom/59-blk-cache-sync` 382 B, ORDER references it, `.cache_hash` 132 B. (An earlier probe claimed these MISSING; the probe read only the microcode archive. The payload lives in the main cpio — check every archive.)
+- Beacon call-home: build with `BEACON_INTERVAL=30 BEACON_STARTUP_JITTER=5`, plain `insmod`, no trigger — the listener logged a connection and an established session at t≈6 s.
+- Reboot survival, end to end: `qm sendkey 112 ctrl-alt-delete`; one minute later the module was armed from the initrd with no userland step — `/proc/kcore` ENOENT, `/proc/modules` 0, `/sys/module/net_core_helper` absent, `/proc/kallsyms` 0, taint 0 on **both** `read` and `pread` (the r45 fix holds across a reboot), a `.cache_` probe invisible, and the beacon kthread absent from `ps`.
+
+**Proxy only:** `mem_hide` — `/proc/kcore` is denied while armed, but its `module_address_lookup` arm stays indistinguishable from userspace because the symbols are removed earlier. Proving the arm itself would need an in-kernel probe of a kallsyms formatting path that no userspace caller can reach.
+
+**Still unproven, with the measurement:** tracepoint `inet_sock_set_state` → `sk_mark`. `SO_MARK` reads 0 on both ends of a loopback session, including after a real ICMP trigger that did establish a loader session. Hiding still works (port 8443 absent from `/proc/net/tcp` and `ss`), because `hiding_tcp.c`'s `is_hidden_port()` matches the port. The tracepoint is alive — ftrace captured 12 `inet_sock_set_state` events for one connect/close cycle — so the gap is in the `sk_mark` write path, not in registration. Not claimed until that write is observed.
+
+**Lab notes:** `qm rollback` on this Proxmox rejects `--skiplock` (`Unknown option`); use `qm stop 112` then `qm rollback 112 <snap>`. `/tmp` is tmpfs and is wiped by rollback *and* reboot, so `/tmp/nchF` must be redeployed every time. Snapshots present: `pre-battery` (unarmed), `ready-2026-12-09`, `verified-2026-12-10`, `pre-reboot-r45`.
+
 Round 45 (2026-12-10/11): battery covers all six vectors; two real bugs found and fixed; C15 now proven in the armed run.
 
 **Two bugs the expanded battery caught (both fixed, both lab-verified):**

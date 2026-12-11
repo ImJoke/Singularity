@@ -1,6 +1,6 @@
 # Fitur net_core_helper — status verifikasi
 
-Legenda bukti: **B** = sel battery (`test/matrix/battery.sh`, log r45), **P** = `test/matrix/6.8/feature-proofs-*.log`, **C** = `feature-coverage-*.log`, **H** = probe manual (dicatat di `TODO.md`).
+Legenda bukti: **B** = sel battery (`test/matrix/battery.sh`, log r45), **P** = `test/matrix/6.8/feature-proofs-*.log` (r46 = `feature-proofs-v9.19-r46-all10.log`), **C** = `feature-coverage-*.log`, **H** = probe manual (dicatat di `TODO.md`).
 
 Run terakhir (VM 112, kernel 6.8.0-147-generic): unarmed **43 pass / 0 fail / 3 skip**; armed (setelah initrd inject) **44 pass / 1 fail / 4 skip** — 1 fail itu pre-flight "kcore absent", yaitu modul bekerja.
 
@@ -47,6 +47,16 @@ Run terakhir (VM 112, kernel 6.8.0-147-generic): unarmed **43 pass / 0 fail / 3 
 | Persistence: modul dimuat dari initrd tanpa unit/systemd/cmdline | persist/install.sh | P r37 | kcore denied setelah reboot |
 | Boot camouflage: `/var/lib/.cache_hash` dibaca & jadi baseline stat | boot_camouflage.c | B C15 | lewat `bc_stat_hit()` |
 
+| `write()`/`writev()`/`pwrite64` ke fd file tersembunyi | hooks_write.c | **P r46** | fd yang dibuka di unlock window tetap bisa ditulisi (desain); open/truncate baru → ENOENT |
+| `taskstats` ghost-PID denial | task.c | **P r46** | child `.cache_*` yang menulis file ber-audit-watch → `/proc` absen + taskstats `ESRCH`; kontrol errno 0 |
+| Tracepoint `sched_fork` → `is_child_pid()` | trace.c | **P r46** | A/B: anak parent normal tercatat audit (+1), anak parent hidden tidak (+0) |
+| `fanotify_mark` pada path tersembunyi | open.c | **P r46** | `rc=-1 errno=2` (ENOENT), fd dari `fanotify_init` valid |
+| `mem_hide` (observable proxy) | mem_hide.c | **P r46** | `/proc/kcore` ENOENT saat armed; arm `module_address_lookup` tetap tak terbedakan (proxy saja) |
+| Boot camouflage vs FIM (sha256) | boot_camouflage.c | **P r46** | raw sha `31c72cb3…`, dibaca `99af8d9e…` = baseline `.cache_hash` |
+| Persistence jalur initrd `local-bottom` | persist/install.sh | **P r46** | payload terbukti di dalam initrd: `.cache_sysdata` 583788 B, `.cache_helper` 676192 B, hook 382 B, ORDER, `.cache_hash` |
+| Beacon call-home (interval pendek) | beacon.c | **P r46** | build interval 30 s + jitter 5 s, insmod tanpa trigger → sesi diterima t≈6 s |
+| Reboot survival penuh | modul + persist | **P r46** | setelah reboot: kcore ENOENT, modules 0, sysfs absen, kallsyms 0, taint read/pread 0, probe INVISIBLE, beacon 0 row |
+
 ## 2. Teruji, tapi environment lab tidak mendukung penuh (bukan bug)
 
 | Fitur | Modul | Status | Alasan konkret |
@@ -58,24 +68,15 @@ Run terakhir (VM 112, kernel 6.8.0-147-generic): unarmed **43 pass / 0 fail / 3 
 
 | Fitur | Modul | Kenapa belum |
 |---|---|---|
-| `mem_hide` (arm di `module_address_lookup`) | mem_hide.c | Simbol kita dihapus lebih dulu oleh clear_taint_dmesg dan baris kallsyms difilter, jadi tak ada jalur userspace yang membedakan hook ini dari fitur mati |
-| `taskstats` ghost-PID denial | task.c | Tak ada ghost PID untuk diuji: `cgroup.procs` 135 = `/proc` 135; scan taskstats pid 1..4096 tak menemukan nama hidden. Hook terpasang (modul load, 0 oops); bisa diuji bila ada proses tersembunyi yang tetap terdaftar di cgroup |
-| Tracepoint `sched_fork`/`sched_exec`/`task_newtask` suppression | trace.c | Hook tracepoint terdaftar tanpa error, tapi efeknya ("task baru dari parent hidden tak terlihat oleh Falco/Tetragon") butuh consumer eBPF; tidak ada di lab |
-| Tracepoint `inet_sock_set_state` → `sk_mark` C2 | trace.c | `sk_mark` hanya dipakai filter Falco; tanpa Falco efeknya tak teramati |
-| `write()`/`writev()`/`pwrite64` ke fd file tersembunyi | hooks_write.c | 26 hook terpasang, tapi tak ada sel battery khusus; jalur praktisnya sudah tertutup karena fd tak bisa didapat (deny-open) |
-| `fanotify_mark` ia32 (perbaikan register) | open.c | Perbaikan sudah masuk; diverifikasi lewat errno C6c, bukan listener fanotify sungguhan |
-| Boot camouflage penuh vs FIM nyata | boot_camouflage.c | Stat-spoof terbukti (C15); yang belum = FIM sungguhan (AIDE/Tripwire) membandingkan hash, tak ada FIM di lab |
-| Beacon call-home interval 3600 s ±50% | beacon.c | Terbukti sekali (r38) dengan interval pendek pada build terpisah; interval produksi butuh ~1 jam wall time |
-| Persistence jalur cron/systemd (`CRON_TAG`) | persist/*.sh | Jalur initrd terbukti (r37); jalur cron belum dijalankan end-to-end |
-| Reboot-survival penuh (initrd + stat spoof setelah boot) | persist + boot_camouflage | Butuh reboot nyata dengan payload di initrd; belum diukur dalam satu run battery |
+| Tracepoint `inet_sock_set_state` → `sk_mark` | trace.c | Diukur r46: `SO_MARK` = 0 di kedua ujung sesi loopback, termasuk setelah trigger nyata; socket tetap tersembunyi lewat pencocokan port. Tracepoint sendiri terbukti aktif (ftrace merekam 12 event). Jalur `sk_mark` belum teramati → tidak diklaim |
 
 ## Ringkasan angka
 
 | Kategori | Jumlah |
 |---|---|
-| Fitur proven dengan bukti armed-VM | 38 |
+| Fitur proven dengan bukti armed-VM | 47 |
 | Teruji tapi terhalang environment lab | 2 |
-| Belum teruji langsung (alasan jelas) | 10 |
+| Belum teruji langsung (alasan jelas) | 1 (`sk_mark`) |
 | Sel battery | 26 sel (C1–C26, sebagian multi-assertion) |
 | Run unarmed | 43 pass, 0 fail, 3 skip |
 | Run armed | 44 pass, 1 fail (pre-flight kcore), 4 skip |

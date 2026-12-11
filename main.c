@@ -1,4 +1,5 @@
 #include "include/core.h"
+#include "include/hidden_inodes.h"
 #include "include/reset_tainted.h"
 #include "include/hiding_directory.h"
 #include "include/hiding_stat.h"
@@ -181,6 +182,8 @@ static int __init nch_init(void)
     stage = 4;
 #ifndef CORE_MIN
     ret |= hiding_open_init();
+    if (ret) goto fail;
+    ret |= nch_hidden_ino_init();
     if (ret) goto fail;
 #endif
     stage = 5;
@@ -439,6 +442,7 @@ static void __exit nch_exit(void)
 #endif
 #ifndef CORE_MIN
     hiding_open_exit();
+    nch_hidden_ino_exit();
 #endif
 #ifndef CORE_MIN
     reset_tainted_exit();

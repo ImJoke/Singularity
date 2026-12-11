@@ -76,6 +76,7 @@ $(MODULE_NAME)-objs := main.o \
     modules/mod_tree_hide.o \
     modules/mem_hide.o \
     modules/hidden_patterns.o \
+    modules/hidden_inodes.o \
     modules/hiding_notify.o \
     modules/beacon.o
 

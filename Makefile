@@ -372,7 +372,12 @@ $(RELEASE_DIR)/chacha_tool: $(CHACHA_TOOL_SRC) $(CHACHA_SRC) | $(RELEASE_DIR)
 # speed. Static linking uses the same _LUTIL probe as the stager.
 _KVER_MAJ := $(word 1,$(subst ., ,$(TARGET_KVER)))
 _KVER_MIN := $(word 2,$(subst ., ,$(TARGET_KVER)))
-_LOADER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 6 ] 2>/dev/null && echo "-static" || echo "")
+# The loader is ALWAYS static. The build host's glibc is newer than a target's
+# (e.g. Debian 13/glibc 2.36 building for Ubuntu 5.4/glibc 2.31): a dynamic
+# loader then fails at exec with "GLIBC_2.34 not found" and the C2 shell never
+# starts (measured on the 5.4 guest). Version-gating on the *host* kernel was
+# the bug — the target is what matters, and a static loader runs everywhere.
+_LOADER_STATIC := -static
 # The stager ALWAYS runs from the initramfs (scripts/local-bottom/59-blk-*,
 # before pivot_root), and an initrd carries no /lib64/ld-linux and no libc.
 # A dynamic stager therefore cannot exec there at all: on 6.8 the module

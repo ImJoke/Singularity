@@ -122,6 +122,15 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 52 (2026-12-12): ran the FULL battery (all features) on every working kernel; found and fixed the loader-portability bug that broke C8 (C2 shell) on any target whose glibc differs from the build host.
+**Bug:** the loader embedded in the module (exec'd from a memfd on ICMP trigger) was built DYNAMIC unless the *host* kernel was <6 -- `_LOADER_STATIC` keyed off the build machine's TARGET_KVER, not the target's glibc. Building on Debian 13 (glibc 2.36) for Ubuntu 5.4 (glibc 2.31) produced a loader requiring GLIBC_2.34 -> exec failed -> handshake never completed -> C8 failed. Fix: loader is ALWAYS `-static` (no reason to be dynamic; static runs everywhere).
+**Full battery results (same battery.sh, per-kernel build in each guest):**
+- 6.8.0-147: 41 pass / 0 fail / 4 skip (md5 `011ee028`)
+- 6.12.121: 39 pass / 0 fail / 5 skip
+- 5.4.0-216: 38 pass / 0 fail / 6 skip
+All armed, self-hidden, taint 0, C8 green. SKIP deltas are exactly which optional helpers (auditctl, observer .ko, initrd baseline) exist per guest -- all by design, not failures.
+**4.4 still not armed:** build ok, init stops after stage 9; <4.17 kprobe backend P6 unfinished + the 4.4 guest keeps truncating the large source tarball over the lab proxy. Left open, not faked.
+Evidence: `test/matrix/6.8/battery-v9.19-lab-r52-41of41.log`, `test/matrix/battery-multikernel-r52.log`.
 Round 51 (2026-12-12): made 5.4 work — three real bugs, all fixed. 4.4 still open, honestly.
 **5.4 now ARMED** (finit_module rc=0, kcore ENOENT, /proc/modules 0, sysfs absent, taint 0, inode delta 0, 0 oops). Three bugs, found by measurement:
 1. `clear_taint_dmesg_init` used strict `fh_install_hooks()`; its array names the ia32 pread64 wrapper `__ia32_sys_ia32_pread64`, but Ubuntu 5.4 also exports plain `__ia32_sys_pread64`, so the strict stage aborted at 9. Switched to `fh_install_hooks_optional` (matching selfdefense).

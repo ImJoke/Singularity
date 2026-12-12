@@ -122,6 +122,14 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 51 (2026-12-12): made 5.4 work — three real bugs, all fixed. 4.4 still open, honestly.
+**5.4 now ARMED** (finit_module rc=0, kcore ENOENT, /proc/modules 0, sysfs absent, taint 0, inode delta 0, 0 oops). Three bugs, found by measurement:
+1. `clear_taint_dmesg_init` used strict `fh_install_hooks()`; its array names the ia32 pread64 wrapper `__ia32_sys_ia32_pread64`, but Ubuntu 5.4 also exports plain `__ia32_sys_pread64`, so the strict stage aborted at 9. Switched to `fh_install_hooks_optional` (matching selfdefense).
+2. After that, two names resolved to the SAME address; the second `register_ftrace_function` returned -EBUSY. `fh_resolve_hook_address` now rewrites `__ia32_sys_ia32_<X>` -> `__ia32_sys_<X>` on unresolved, and a per-address install registry skips a duplicate site.
+3. The registry was sized 128 and filled up (>128 hooks across stages), so the dup guard stopped guarding. Raised to 1024.
+**6.12 also re-verified ARMED** with the final build (inode delta 0, 0 oops). **6.8 battery 41 pass / 0 fail** on md5 `aeb21cdb`.
+**4.4 still not armed, not fixed:** finit_module rc=0 but init stops after stage 9 (cache_len) and stage 10 (`hooks_write_init`, whose <4.17 table is the intentionally empty `hooks[0]`) never advances. The <4.17 kprobe backend is documented P6/incomplete in docs/KPROBE_BACKEND.md — the per-hook kprobe conversions were never finished. That is a design gap, not a guard, so it stays open rather than being faked. Pre-4.17 is not claimed.
+Evidence: `test/matrix/6.8/battery-v9.19-lab-r51-41of41.log`, `test/matrix/cross-kernel-r51.log`.
 Round 50 (2026-12-12): cross-kernel sweep — 4.4 / 5.4 / 6.8 / 6.12, built and run inside fresh guests. Evidence `test/matrix/cross-kernel-r50.log`.
 **Build matrix: all four compile**, after six portability fixes that were real missing guards, not cosmetics:
 - `struct statx` guarded to >=4.11 (boot_camouflage header+source); `linux/btf.h` to >=4.18 with an opaque `struct btf`; `close_fd()` to >=5.9 with runtime `__close_fd`/`sys_close` fallback; `get_random_u32`/`nch_now_seconds` moved into a shared `include/nch_portable.h`; the new inode counter swapped from `xarray` (4.20+) to a 32-slot static array; and `ftrace_helper.c` now normalises the hook address through `ftrace_location()` before giving up.

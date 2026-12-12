@@ -1,0 +1,38 @@
+# cross-kernel runtime r51 — FINAL build md5 aeb21cdb (module), guarded ftrace + dup-site guard
+# guests: 121 xenial 4.4.0-210, 122 focal 5.4.0-216, 123 debian13 6.12.121; 112 ubuntu 6.8.0-147
+# load path on 4.4/5.4/6.12: finit_module(313) (the guests' insmod/kmod segfaults, kernel side fine)
+
+## Results
+| kernel        | build | armed | inode delta | oops | battery |
+|---------------|-------|-------|-------------|------|---------|
+| 6.8.0-147     | ok    | YES   | 0           | 0    | 41 pass / 0 fail |
+| 6.12.121      | ok    | YES   | 0           | 0    | -       |
+| 5.4.0-216     | ok    | YES   | 0           | 0    | -       |
+| 4.4.0-210     | ok    | NO    | n/a         | -    | -       |
+
+## What fixed 5.4 (previously "ftrace_set_filter_ip = EINVAL")
+Root cause was NOT the tracepoint/site. Chain of three real bugs, each found
+by measurement:
+1. clear_taint_dmesg used strict fh_install_hooks(); the array lists
+   __ia32_sys_ia32_pread64, but Ubuntu 5.4 also exports plain
+   __ia32_sys_pread64 -> the strict install aborted stage 9. -> switched to
+   fh_install_hooks_optional (selfdefense already did this).
+2. After that, TWO names (__ia32_sys_ia32_pread64 and __ia32_sys_pread64)
+   resolved to the SAME address a08d70e0; the second register_ftrace_function
+   returned -EBUSY. -> fh_resolve_hook_address now rewrites
+   __ia32_sys_ia32_<X> -> __ia32_sys_<X> on unresolved; plus a per-address
+   install registry (FH_MAX_ADDR) skips a duplicate site instead of -EBUSY.
+3. The registry was sized 128 and filled up (the module installs >128 hooks
+   across all stages) so the dup guard silently stopped guarding. -> 1024.
+
+After these, 5.4: finit_module rc=0, /proc/kcore ENOENT (armed),
+/proc/modules 0 net_core, /sys/module absent, taint 0, inode delta 0, 0 oops.
+
+## 4.4 status (still open, honestly)
+finit_module rc=0 but the module never reaches armed state; the init stops
+right after stage 9 (clear_taint_dmesg) prints "cache_len" and stage 10
+(hooks_write_init, whose <4.17 table is intentionally empty hooks[0]) does not
+advance. The <4.17 kprobe backend is documented as P6/incomplete in
+docs/KPROBE_BACKEND.md — the ftrace-style hook bodies are inert-registered as
+empty arrays, and the kprobe conversions were never finished. This is a
+design gap for pre-4.17, not a guard. Not claimed working.

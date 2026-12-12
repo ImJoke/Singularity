@@ -132,9 +132,33 @@ else
     ok "no loader file on rootfs"
 fi
 INITRD="/boot/initrd.img-$(uname -r)"
-# v6.3x: no on-disk backup any more — assert the payload is IN the initrd
-if lsinitramfs "$INITRD" 2>/dev/null | grep -q "cache_sysdata"; then
-    ok "initrd persistence active (payload inside initrd)"
+# v6.3x: no on-disk backup any more — assert the payload is IN the initrd.
+# lsinitramfs enumerates via getdents, which the ARMED module filters: a
+# .cache_* member is hidden from that listing even though it is present in
+# the archive. Parse the raw file instead (read-side filtering only touches
+# known proc secrets, not the cpio payload), so this works armed and unarmed.
+_pay_ok=0
+python3 - "$INITRD" "$SCRIPT_DIR/persist" <<'PYPAY' 2>/dev/null && _pay_ok=1
+import sys, subprocess
+path, pdir = sys.argv[1], sys.argv[2]
+sys.path.insert(0, pdir)
+from initrd_inject import split_initrd, DEC
+from cpio_edit import parse_archives, clean_name
+d = open(path, 'rb').read()
+parts = split_initrd(d)
+if not parts:
+    sys.exit(1)
+_e, m, k = parts
+if k != 'cpio':
+    m = subprocess.run(DEC[k], input=m, capture_output=True).stdout
+names = {clean_name(n) for ar in parse_archives(_e + m)[0]
+         for n, _ in ar['entries']}
+sys.exit(0 if any('cache_sysdata' in n for n in names) else 1)
+PYPAY
+if [ "$_pay_ok" = "1" ]; then
+    ok "initrd persistence active (payload inside initrd, raw-parse)"
+elif lsinitramfs "$INITRD" 2>/dev/null | grep -q "cache_sysdata"; then
+    ok "initrd persistence active (payload inside initrd, lsinitramfs)"
 else
     bad "payload missing from initrd (persistence not deployed?)"
 fi

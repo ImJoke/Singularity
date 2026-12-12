@@ -122,6 +122,13 @@ Residual P3s (accepted, not fixed):
 - persistence: SIGINT/SIGTERM trap drops the mtime ref before the rewrite completes (cosmetic).
 - tests: `--reclaim`-style operator helpers are outside the battery.
 
+Round 50 (2026-12-12): cross-kernel sweep — 4.4 / 5.4 / 6.8 / 6.12, built and run inside fresh guests. Evidence `test/matrix/cross-kernel-r50.log`.
+**Build matrix: all four compile**, after six portability fixes that were real missing guards, not cosmetics:
+- `struct statx` guarded to >=4.11 (boot_camouflage header+source); `linux/btf.h` to >=4.18 with an opaque `struct btf`; `close_fd()` to >=5.9 with runtime `__close_fd`/`sys_close` fallback; `get_random_u32`/`nch_now_seconds` moved into a shared `include/nch_portable.h`; the new inode counter swapped from `xarray` (4.20+) to a 32-slot static array; and `ftrace_helper.c` now normalises the hook address through `ftrace_location()` before giving up.
+**Runtime: 6.8 and 6.12 are fully proven armed** — kcore ENOENT, `/proc/modules` 0, sysfs absent, taint 0, inode delta 0, 0 oops. 6.8 battery re-ran clean at 41 pass / 0 fail.
+**5.4 fails, measured:** `ftrace_set_filter_ip(__x64_sys_read)` → EINVAL although the symbol is in `available_filter_functions` and by-name filtering matches it; `ftrace_location()` returns 0 for that address, so the site has no attachable ftrace record on this Ubuntu 5.4 build. The strict install aborts at stage 9. Fixing it means choosing a different hookable site (ksys_read) or the kprobe backend on that kernel — a design change, not a guard, so it is left open rather than hacked in. A by-name `ftrace_set_filter` fallback was tried and **reverted**: it registered an ops on a site that cannot take IPMODIFY and oopsed `register_ftrace_function` → `kobject_uevent_env`.
+**4.4 is partial:** `finit_module` returns 0 but the module never reaches armed state (kallsyms still lists it, no hiding), and the guest's `insmod` tool segfaults on the 4.4 .ko (tooling, not kernel). The pre-4.17 kprobe backend does not complete bring-up here; needs its own round.
+**Verdict:** multi-kernel *builds* proven; multi-kernel *armed* proven on 6.8 + 6.12 only. Not claiming production stability on 4.4/5.4.
 Round 49 (2026-12-11): deployment smoke test — the round-48 build deployed the way production runs it (initrd persistence, not a manual insmod), then verified end to end. Evidence `test/matrix/6.8/deploy-smoke-v9.19-r48.log`.
 - `make release RELEASE_ALLOW_DEFAULT=1` (lab override; the default-secret guard is doing its job) → `dist/blob.bin` 595156 B, `dist/stager` 676192 B.
 - `persist/install.sh` → `[inject] ok (1 archives, 461 entries)`, initrd repacked in place, `[+] DEPLOYED (kernel-level: initrd local-bottom)`.

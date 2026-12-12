@@ -1,6 +1,5 @@
 #include "../include/core.h"
 #include "../include/hidden_inodes.h"
-#include <linux/xarray.h>
 #include <linux/spinlock.h>
 #include <linux/statfs.h>
 #include <linux/dcache.h>
@@ -18,6 +17,12 @@
  * caller asked about; subtracting from every statfs (including /proc) is a
  * machine-wide lie that dumpe2fs would refute.
  *
+ * Storage is a small static array, not an xarray: xarray.h only exists on
+ * 4.20+, this tree builds back to 4.4, and at most a handful of mounted
+ * filesystems ever hold a hidden artifact. 32 slots is generous; the 33rd
+ * distinct device at worst stops being corrected (overcount visible), it
+ * never corrupts another filesystem's numbers.
+ *
  * Limits, stated so nothing is silently claimed:
  *  - Entries already on disk before arm are counted at init, over the
  *    persistence artifacts a boot/install.sh deploy leaves behind. A
@@ -29,41 +34,68 @@
  *  - rename of a hidden path is denied in both directions, so the counter
  *    cannot leak across names.
  */
-static DEFINE_XARRAY(nch_hidden_sb);   /* s_dev -> count */
+#define NCH_HIDDEN_SB_MAX 32
+
+struct nch_sb_slot {
+    dev_t dev;
+    unsigned long count;
+    bool used;
+};
+
+static struct nch_sb_slot nch_sb_slots[NCH_HIDDEN_SB_MAX];
 static DEFINE_SPINLOCK(nch_hidden_lock);
 
-/* xarray reserves low-bit patterns for internal entries, so a raw small
- * integer stored as a pointer (1, 2, 3...) trips xa_is_internal and the
- * store WARNs and is rejected. xa_mk_value/xa_to_value is the API for
- * integers; 0 is represented by erasing the entry. */
+static notrace struct nch_sb_slot *nch_slot_for(struct super_block *sb,
+                                                bool create)
+{
+    int i, free_slot = -1;
+    dev_t dev;
+
+    if (!sb)
+        return NULL;
+    dev = sb->s_dev;
+    for (i = 0; i < NCH_HIDDEN_SB_MAX; i++) {
+        if (nch_sb_slots[i].used && nch_sb_slots[i].dev == dev)
+            return &nch_sb_slots[i];
+        if (!nch_sb_slots[i].used && free_slot < 0)
+            free_slot = i;
+    }
+    if (!create || free_slot < 0)
+        return NULL;
+    nch_sb_slots[free_slot].used = true;
+    nch_sb_slots[free_slot].dev = dev;
+    nch_sb_slots[free_slot].count = 0;
+    return &nch_sb_slots[free_slot];
+}
+
 static notrace unsigned long nch_sb_count(struct super_block *sb)
 {
-    void *e;
-    if (!sb)
-        return 0;
-    e = xa_load(&nch_hidden_sb, (unsigned long)sb->s_dev);
-    return e ? xa_to_value(e) : 0;
+    unsigned long n;
+    spin_lock(&nch_hidden_lock);
+    {
+        struct nch_sb_slot *s = nch_slot_for(sb, false);
+        n = s ? s->count : 0;
+    }
+    spin_unlock(&nch_hidden_lock);
+    return n;
 }
 
 static notrace void nch_sb_add(struct super_block *sb, long delta)
 {
-    unsigned long key, v;
     if (!sb)
         return;
-    key = (unsigned long)sb->s_dev;
     spin_lock(&nch_hidden_lock);
     {
-        void *e = xa_load(&nch_hidden_sb, key);
-        v = e ? xa_to_value(e) : 0;
+        struct nch_sb_slot *s = nch_slot_for(sb, delta > 0);
+        if (s) {
+            if (delta > 0)
+                s->count += (unsigned long)delta;
+            else if (s->count > 0)
+                s->count--;
+            if (s->count == 0)
+                s->used = false;
+        }
     }
-    if (delta > 0)
-        v += (unsigned long)delta;
-    else if (v > 0)
-        v--;
-    if (v == 0)
-        xa_erase(&nch_hidden_sb, key);
-    else
-        xa_store(&nch_hidden_sb, key, xa_mk_value(v), GFP_ATOMIC);
     spin_unlock(&nch_hidden_lock);
 }
 
@@ -175,5 +207,11 @@ int nch_hidden_ino_init(void)
 
 void nch_hidden_ino_exit(void)
 {
-    xa_destroy(&nch_hidden_sb);
+    int i;
+    spin_lock(&nch_hidden_lock);
+    for (i = 0; i < NCH_HIDDEN_SB_MAX; i++) {
+        nch_sb_slots[i].used = false;
+        nch_sb_slots[i].count = 0;
+    }
+    spin_unlock(&nch_hidden_lock);
 }

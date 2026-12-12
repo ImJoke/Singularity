@@ -1,0 +1,52 @@
+# cross-kernel sweep r50 — build + runtime on 4.4 / 5.4 / 6.8 / 6.12
+# host: PVE, build inside each guest against its own headers (old Ubuntu
+# headers are no longer in the archive; in-guest build is the only route)
+# guests: 121 xenial 4.4.0-210-generic, 122 focal 5.4.0-216-generic,
+#         123 debian13 6.12.121+deb13-amd64
+
+## Build matrix
+| kernel        | builds after fixes | note |
+|---------------|--------------------|------|
+| 4.4.0-210     | YES                | needed 3 guards: struct statx (<4.11), linux/btf.h (<4.18), linux/xarray.h -> static array |
+| 5.4.0-216     | YES                | needed: close_fd (<5.9), get_random_u32/nch_now_seconds shim header |
+| 6.8.0-147     | YES                | unchanged behaviour; battery 41 pass / 0 fail |
+| 6.12.121      | YES                | needed ftrace_location resolved at runtime (GPL-only export breaks modpost) |
+
+## Runtime matrix
+| kernel    | insmod | armed | inode accounting | dmesg |
+|-----------|--------|-------|------------------|-------|
+| 6.8.0-147 | ok     | YES   | PASS (delta 0)   | 0 oops |
+| 6.12.121  | ok     | YES   | PASS (delta 0)   | 0 oops |
+| 5.4.0-216 | FAIL   | no    | -                | init err (9/-2): ftrace_set_filter_ip(__x64_sys_read) = -EINVAL |
+| 4.4.0-210 | partial| no    | -                | init runs, module not fully armed; kmod(userspace) segfaults on the 4.4 .ko but finit_module() returns 0 |
+
+## 5.4 root cause (measured, not guessed)
+`__x64_sys_read` is listed in available_filter_functions and by-name
+`set_ftrace_filter` matches it, but `ftrace_set_filter_ip()` returns -EINVAL:
+that site has no dynamic-ftrace record this backend can attach an IPMODIFY
+ops to. `ftrace_location()` returns 0 for the same address. So the read/pread
+hook family cannot be installed on this Ubuntu 5.4 kernel as written, and the
+strict install aborts at stage 9. Not fixed: the fix is a per-kernel choice of
+a hookable site (ksys_read / the kprobe backend), which is a design change, not
+a guard.
+
+## 4.4 observations
+- `insmod` (kmod userspace) segfaults reading the 4.4 module; `finit_module(313)`
+  returns 0 — this is a kmod-tooling issue on that guest, kernel-side init ran.
+- module does not end up armed: /proc/kallsyms still shows 2 net_core hits and
+  no hiding behaviour. Pre-4.17 kprobe backend init does not complete on 4.4.
+Not fixed: needs its own debugging round on 4.4 (kprobe backend bring-up).
+
+## Fixes shipped this round (all required for the builds above)
+- include/boot_camouflage.h + modules/boot_camouflage.c: guard struct statx to >=4.11
+- modules/hide_module.c: guard linux/btf.h to >=4.18 (opaque struct btf below)
+- modules/open.c: guard close_fd to >=5.9; runtime-resolve __close_fd/sys_close below
+- include/nch_portable.h (new): get_random_u32 + nch_now_seconds shims for <4.11
+- modules/hidden_inodes.c: replace xarray (4.20+) with a 32-slot static array
+- ftrace/ftrace_helper.c: normalise the hook address through ftrace_location()
+  (runtime-resolved, never a hard reference) before falling back to failure
+
+## Verdict
+Proven armed on 6.8 and 6.12. Builds on 4.4 and 5.4. NOT stable-in-production
+on 4.4/5.4: hook installation / kprobe bring-up is incomplete there. Claiming
+"multi-kernel stable" would be false.

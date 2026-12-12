@@ -35,24 +35,9 @@ static notrace bool icmp_id_matches(u16 id)
 }
 #define PROC_NAME "[kworker/0:1]"
 
-/* 3.10 API shims (RHEL7): get_random_u32 -> get_random_int,
- * ktime_get_real_seconds -> getnstimeofday-based. */
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,11,0)
-static inline u32 get_random_u32(void)
-{
-    return (u32)get_random_int();
-}
-#endif
-/* ktime_get_seconds() is not in the 3.10 headers; the trigger cooldown only
- * needs a monotonic second counter, so derive one locally. */
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,11,0)
-static inline u64 nch_now_seconds(void)
-{
-    return div_u64(ktime_to_ns(ktime_get()), 1000000000ULL);
-}
-#else
-#define nch_now_seconds() ktime_get_seconds()
-#endif
+/* 3.10 API shims (RHEL7) live in include/nch_portable.h so beacon.c shares
+ * the same get_random_u32()/nch_now_seconds() definitions. */
+#include "../include/nch_portable.h"
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
 /* <3.19: ktime_get_real_seconds doesn't exist — emulate via getnstimeofday */
 #include <linux/time.h>

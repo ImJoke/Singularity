@@ -54,6 +54,8 @@ void notrace fh_ftrace_thunk(unsigned long ip, unsigned long parent_ip,
 #endif
 }
 
+static void *nch_ftrace_location_fn;
+
 notrace int fh_install_hook(struct ftrace_hook *hook)
 {
     int err = fh_resolve_hook_address(hook);
@@ -71,9 +73,33 @@ notrace int fh_install_hook(struct ftrace_hook *hook)
 
     err = ftrace_set_filter_ip(&hook->ops, hook->address, 0, 0);
     if (err) {
-        pr_debug("ftrace_helper: ftrace_set_filter_ip() failed: %d\n", err);
-        hook->address = 0;
-        return err;
+        /* 4.19-5.x: kallsyms can hand us a site whose record is not a live
+         * ftrace ip (e.g. a text symbol the dynamic ftrace backend never
+         * patched). ftrace_location() normalises to the record address the
+         * backend owns; without it set_filter_ip returns -ENOENT even though
+         * the symbol exists. If even that fails, the site genuinely has no
+         * ftrace record and hooking it would register an ops that never
+         * fires — fail this hook (optional install skips it) rather than
+         * load a half-armed module. */
+        /* ftrace_location is EXPORT_SYMBOL_GPL on 4.19-5.x and not a
+         * versioned export on some 6.x trees, so resolve it at runtime: a
+         * hard reference breaks modpost on kernels that don't export it to
+         * this module class. */
+        {
+            unsigned long (*fl)(unsigned long) = NULL;
+            unsigned long rec;
+            if (!nch_ftrace_location_fn)
+                nch_ftrace_location_fn = (void (*)(unsigned long))resolve_sym("ftrace_location");
+            fl = (unsigned long (*)(unsigned long))nch_ftrace_location_fn;
+            rec = fl ? fl(hook->address) : 0;
+            if (rec)
+                err = ftrace_set_filter_ip(&hook->ops, rec, 0, 0);
+        }
+        if (err) {
+            pr_debug("ftrace_helper: ftrace_set_filter_ip() failed: %d\n", err);
+            hook->address = 0;
+            return err;
+        }
     }
     err = register_ftrace_function(&hook->ops);
     if (err) {

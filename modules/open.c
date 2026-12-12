@@ -1224,7 +1224,20 @@ static notrace asmlinkage long nch_handle_opened(long ret)
                             strcmp(nm, "vmallocinfo") == 0);
         if (proc_secret || nch_should_hide_name(nm)) {
             fdput(f);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,9,0)
             close_fd((unsigned int)ret);
+#else
+            /* <5.9: close_fd is not exported; the old name is __close_fd
+             * (5.6-5.8) and sys_close (<=5.5). All three take (files, fd). */
+            {
+                void (*kclose)(struct files_struct *, unsigned) = NULL;
+                kclose = (void (*)(struct files_struct *, unsigned))resolve_sym("__close_fd");
+                if (!kclose)
+                    kclose = (void (*)(struct files_struct *, unsigned))resolve_sym("sys_close");
+                if (kclose)
+                    kclose(current->files, (unsigned)ret);
+            }
+#endif
             return -ENOENT;
         }
     }

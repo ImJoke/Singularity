@@ -12,6 +12,7 @@
  *   BEACON_STARTUP_JITTER  0..N second random delay before first fire (default 300)
  *   BEACON_MAX_BACKOFF     max backoff cap in seconds (default 86400)
  */
+#include "../include/nch_portable.h"
 #include "../include/core.h"
 #include "../ftrace/hook_helper.h"
 #include "../include/hidden_pids.h"

@@ -1,5 +1,6 @@
 
 #include <linux/module.h>
+#include <linux/version.h>
 #include <linux/kallsyms.h>
 #include <linux/kprobes.h>
 static unsigned long (*p_lookup)(const char *);
@@ -10,11 +11,21 @@ static int __init pinit(void)
     int s;
     if (register_kprobe(&kp) < 0) return 0;
     p_lookup = (void *)kp.addr; unregister_kprobe(&kp);
-    /* report our probe module's own sections to sanity-check the scan */
+    /* report our probe module's own sections to sanity-check the scan.
+     * module layout drift: 6.4+ uses mem[MOD_TEXT]; 4.4-6.3 uses
+     * core_layout (4.4+) / module_core (pre-4.4). Only used for an
+     * informational PRB line — gate per version. */
     m = THIS_MODULE;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,4,0)
     pr_info("PRB: probe module %s core=%px size=%lu\n", m->name,
-            m->mem ? (void *)m->mem[MOD_TEXT].base : NULL,
-            m->mem ? m->mem[MOD_TEXT].size : 0);
+            (void *)m->mem[MOD_TEXT].base, m->mem[MOD_TEXT].size);
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,0)
+    pr_info("PRB: probe module %s core=%px size=%lu\n", m->name,
+            (void *)m->core_layout.base, m->core_layout.size);
+#else
+    pr_info("PRB: probe module %s core=%px size=%lu\n", m->name,
+            (void *)m->module_core, m->core_size);
+#endif
     /* scan the latch tree indirectly: probe a wide window using __module_text_address */
     {
         typedef struct module *(*mat_t)(unsigned long);

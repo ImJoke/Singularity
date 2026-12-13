@@ -179,8 +179,15 @@ static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
      * their tables to empty on <4.17, so nothing inert reaches here. */
 
     /* Reentrancy: our own passthrough re-trips INT3. */
-    if (!nch_kp_guard_enter())
+    if (!nch_kp_guard_enter()) {
+        /* this_cpu_inc_return already bumped the counter: undo it here.
+         * Leaking the increment would pin this CPU's guard at >0 forever
+         * and turn every hook into a passthrough (observed on 4.4 after
+         * the first re-entrant call — the module went opaque to its own
+         * hiding hooks). */
+        nch_kp_guard_leave();
         return 0;
+    }
 
     ret = fn(regs);
 

@@ -41,7 +41,7 @@ def get_secret() -> bytes:
 
 def unlock_path(secret: bytes) -> str:
     h = hashlib.sha256(secret + b"ul").hexdigest()[:8]
-    return f"/var/lib/.{h}"
+    return "/var/lib/.%s" % (h)
 
 
 def make_token(secret: bytes, hour: int) -> bytes:
@@ -61,9 +61,9 @@ def write_token(path: str, secret: bytes):
     with open(path, "wb") as f:
         f.write(token)
     os.chmod(path, 0o600)
-    print(f"[+] Unlock token written: {path}")
-    print(f"    Hour slot: {hour}  (valid ±1h)")
-    print(f"    Token:     {token.hex()}")
+    print("[+] Unlock token written: %s" % (path))
+    print("    Hour slot: %s  (valid ±1h)" % (hour))
+    print("    Token:     %s" % (token.hex()))
 
 
 def verify_token(path: str, secret: bytes) -> bool:
@@ -89,7 +89,7 @@ def main():
     if "--info" in args:
         # Show path without revealing secret
         secret = get_secret()
-        print(f"Unlock path: {unlock_path(secret)}")
+        print("Unlock path: %s" % (unlock_path(secret)))
         return
 
     secret = get_secret()
@@ -98,17 +98,17 @@ def main():
     if "--remove" in args:
         try:
             os.unlink(path)
-            print(f"[+] Unlock removed: {path}")
+            print("[+] Unlock removed: %s" % (path))
         except FileNotFoundError:
-            print(f"[i] Not present: {path}")
+            print("[i] Not present: %s" % (path))
         return
 
     if "--verify" in args:
         if verify_token(path, secret):
-            print(f"[+] Valid unlock token at {path}")
+            print("[+] Valid unlock token at %s" % (path))
             sys.exit(0)
         else:
-            print(f"[-] No valid token at {path}")
+            print("[-] No valid token at %s" % (path))
             sys.exit(1)
 
     if "--write" in args:
@@ -128,12 +128,12 @@ def main():
     # Default: dry run — print what would be written
     hour = current_hour()
     token = make_token(secret, hour)
-    print(f"Path:    {path}")
-    print(f"Content: {token.hex()}  (8 bytes, hour={hour})")
-    print(f"Valid:   hour {hour-1}..{hour+1}  (~{(hour+2)*3600 - int(time.time())}s remaining)")
+    print("Path:    %s" % (path))
+    print("Content: %s  (8 bytes, hour=%s)" % (token.hex(), hour))
+    print("Valid:   hour %s..%s  (~%ss remaining)" % (hour-1, hour+1, (hour+2)*3600 - int(time.time())))
     print()
-    print(f"To arm:  sudo python3 scripts/unlock.py --write")
-    print(f"To use:  sudo bash persist/uninstall.sh  (auto-arms, then removes token)")
+    print("To arm:  sudo python3 scripts/unlock.py --write")
+    print("To use:  sudo bash persist/uninstall.sh  (auto-arms, then removes token)")
 
 
 if __name__ == "__main__":

@@ -56,6 +56,20 @@ static asmlinkage long (*orig_execveat)(const struct pt_regs *);
  * head /tmp/x` returned ELF on the lab VM while armed). Resolve the path the
  * same way should_hide_path_at() does, so aliases, ".." and symlinks are all
  * judged on their target. */
+/* Kernel-string twin for INT3 context: no __getname/canon (sleepable).
+ * A /proc/ path whose basename is kcore/vmallocinfo is a whole-file
+ * secret; d_path on procfs always yields the /proc path, so the basename
+ * check alone is exact for this decision. */
+notrace bool is_blocked_proc_path_kern(const char *path)
+{
+    const char *base;
+    if (!path || strncmp(path, "/proc/", 6) != 0)
+        return false;
+    base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    return strcmp(base, "kcore") == 0 || strcmp(base, "vmallocinfo") == 0;
+}
+
 notrace noinline bool is_blocked_proc_path(const char __user *pathname)
 {
     char *buf, *canon;
@@ -1404,10 +1418,102 @@ static struct ftrace_hook hooks[] = {
     HOOK("acct_process",          hook_acct_process, &orig_acct_process),
 };
 #else
-/* <4.17: bodies are ftrace-style — registered but inert would crash
- * (NULL RIP, serial-verified). Gated empty until per-hook conversion
- * (P6). See docs/KPROBE_BACKEND.md. */
-static struct ftrace_hook hooks[0];
+/*
+ * <4.17 kprobe backend — path-blocking open family (v9.x P6).
+ *
+ * Two denials, both decided on the USER path string with the same
+ * pagefault_disable + percpu-buffer discipline as the stat hooks:
+ *   - whole-file proc secrets (/proc/kcore, /proc/vmallocinfo): open must
+ *     fail like the >=4.17 backend (battery C5b: "No such file", not an
+ *     EACCES oracle);
+ *   - hidden-pattern artifacts (.cache_*, persistence names) unless the
+ *     caller is a hidden operator process or the unlock window is open —
+ *     should_hide_path_at already encodes both.
+ *
+ * open/openat/creat differ only in which register holds the path:
+ * sys_open(path, flags)         -> arg1 (di)
+ * sys_openat(dfd, path, flags)  -> arg2 (si)
+ * sys_creat(path, mode)         -> arg1
+ */
+#define NCH_OPEN_BUF 512
+static DEFINE_PER_CPU(char[NCH_OPEN_BUF], nch_open_pcpu_buf);
+
+static notrace bool nch_open_should_deny(const char __user *upath, int flags)
+{
+    char *buf;
+    long copied;
+    if (!upath)
+        return false;
+    buf = this_cpu_ptr(nch_open_pcpu_buf);
+    pagefault_disable();
+    copied = strncpy_from_user(buf, upath, NCH_OPEN_BUF - 1);
+    pagefault_enable();
+    if (copied < 0 || copied == NCH_OPEN_BUF - 1)
+        return false;           /* fault or truncation: fail-open */
+    buf[copied] = '\0';
+    /* Whole-file proc secrets: deny every open, create included (these
+     * are existing procfs entries; O_CREAT does not make them new). */
+    /* Inline the /proc whole-file-secret check: basenames kcore and
+     * vmallocinfo under /proc/ are denied on every open (the helper
+     * is_blocked_proc_path_kern is kept for callers outside INT3). */
+    {
+        const char *b = strrchr(buf, '/');
+        b = b ? b + 1 : buf;
+        if (strncmp(buf, "/proc/", 6) == 0 &&
+            (strcmp(b, "kcore") == 0 || strcmp(b, "vmallocinfo") == 0))
+            return true;
+    }
+    /* Hidden-pattern artifacts: an O_CREAT open must be allowed so the
+     * operator/tests can CREATE a fresh hidden file (battery C1) — the
+     * >=4.17 gate allows a new file and blocks only an existing one,
+     * which needs a sleepable existence check we cannot run in INT3.
+     * Fail-open on create, exact on plain opens (the read/write oracle
+     * the hiding is for always opens an existing file without O_CREAT). */
+    if (flags & O_CREAT)
+        return false;
+    return should_hide_path_kern(buf);
+}
+
+/* Mirror of the stat ia32 arg fix: int 0x80 args in ebx/ecx, x64 in
+ * rdi/rsi. Same hooked sys_open/openat/creat serve both entry modes. */
+static notrace int hook_open_arg1(struct pt_regs *regs)
+{
+#ifdef CONFIG_X86_64
+    if (!user_64bit_mode(regs))
+        return nch_open_should_deny((const char __user *)regs->bx,
+                                    (int)regs->cx) ? -ENOENT : 0;
+#endif
+    return nch_open_should_deny((const char __user *)regs->di,
+                                (int)regs->si) ? -ENOENT : 0;
+}
+
+static notrace int hook_open_arg2(struct pt_regs *regs)
+{
+#ifdef CONFIG_X86_64
+    if (!user_64bit_mode(regs))
+        return nch_open_should_deny((const char __user *)regs->cx,
+                                    (int)regs->dx) ? -ENOENT : 0;
+#endif
+    return nch_open_should_deny((const char __user *)regs->si,
+                                (int)regs->dx) ? -ENOENT : 0;
+}
+
+static notrace int hook_creat_arg1(struct pt_regs *regs)
+{
+#ifdef CONFIG_X86_64
+    if (!user_64bit_mode(regs))
+        return nch_open_should_deny((const char __user *)regs->bx, O_CREAT)
+            ? -ENOENT : 0;
+#endif
+    return nch_open_should_deny((const char __user *)regs->di, O_CREAT)
+        ? -ENOENT : 0;
+}
+
+static struct ftrace_hook hooks[] = {
+    HOOK("sys_open",    hook_open_arg1, NULL),
+    HOOK("sys_openat",  hook_open_arg2, NULL),
+    HOOK("sys_creat",   hook_creat_arg1, NULL),
+};
 #endif
 
 /* fstat(2) on x86_64 is dispatched to __x64_sys_newfstat, not

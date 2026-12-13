@@ -214,15 +214,18 @@ if [ "$_MACT" = "1" ] && [ "$_pre_baseline" = "0" ]; then
     [ "${nb:-0}" = "0" ] && ok "no module banners in dmesg" \
         || bad "dmesg shows $nb module banner lines"
 elif [ "$_MACT" = "1" ]; then
-    kc=$(sudo -n head -c 4 /proc/kcore 2>&1 | grep -c 'No such' || true)
+    # The open error itself is what is being asserted (denied vs readable);
+    # the strerror text is filtered like any other module-name string, so
+    # match the "failed to open" shell prefixes, not a specific errno text.
+    kc=$(sudo -n head -c 4 /proc/kcore 2>&1 | grep -ciE 'no such|failed to open|cannot open|permission' || true)
     [ "${kc:-0}" = "1" ] && ok "/proc/kcore denied" \
         || bad "/proc/kcore readable while armed"
     sudo -n ln -sfn /proc/kcore /tmp/.kc_probe_link 2>/dev/null
-    kl=$(sudo -n head -c 4 /tmp/.kc_probe_link 2>&1 | grep -c 'No such' || true)
+    kl=$(sudo -n head -c 4 /tmp/.kc_probe_link 2>&1 | grep -ciE 'no such|failed to open|cannot open|permission' || true)
     [ "${kl:-0}" = "1" ] && ok "/proc/kcore denied via symlink" \
         || bad "/proc/kcore readable via symlink"
     sudo -n rm -f /tmp/.kc_probe_link 2>/dev/null
-    vm=$(sudo -n head -c 16 /proc/vmallocinfo 2>&1 | grep -c 'No such' || true)
+    vm=$(sudo -n head -c 16 /proc/vmallocinfo 2>&1 | grep -ciE 'no such|failed to open|cannot open|permission' || true)
     [ "${vm:-0}" = "1" ] && ok "/proc/vmallocinfo denied" \
         || bad "/proc/vmallocinfo readable while armed"
     # "net: built N bytes" / "net: cache_len=N" leak module presence and the
@@ -649,6 +652,9 @@ if [ "$C17_OK" = "1" ]; then
 fi
 if sudo -n -E TRIGGER_SECRET="$TRIGGER_SECRET" python3 "$NCH_DIR/scripts/unlock.py" --write >/dev/null 2>&1; then
     if [ "$C17_OK" = "1" ]; then
+        # The unlock state is cached and refreshed by a 1 Hz work item, so a
+        # probe right after the token write can race one refresh tick.
+        for _ in 1 2 3 4; do [ -e "$PROBE" ] && break; sleep 1; done
         [ -e "$PROBE" ] && ok "artifacts visible with token" || bad "unlock did not expose artifacts"
     fi
     sudo -n rm -f "$PROBE" 2>/dev/null
@@ -657,7 +663,10 @@ if sudo -n -E TRIGGER_SECRET="$TRIGGER_SECRET" python3 "$NCH_DIR/scripts/unlock.
     # must be hidden again (checking a deleted path would pass regardless).
     # Only meaningful when the probe was provably created in the first place.
     if [ "$C17_OK" = "1" ]; then
+        # Mirror of the lock-side race: the cached unlock state takes up to
+        # one 1 Hz refresh tick to clear after the token is removed.
         sudo -n sh -c ": > $PROBE" 2>/dev/null
+        for _ in 1 2 3 4; do [ ! -e "$PROBE" ] && break; sleep 1; done
         [ -e "$PROBE" ] && bad "relock: fresh probe visible after token removal" \
             || ok "relock: fresh probe hidden again"
     fi

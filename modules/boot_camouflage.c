@@ -20,6 +20,7 @@
  */
 
 #include <linux/stat.h>
+#include "../include/nch_portable.h"
 #include <linux/statfs.h>
 #include <linux/utsname.h>
 #include "../include/core.h"
@@ -72,7 +73,7 @@ notrace static bool bc_read_hash_file(const char *path, char *buf, ssize_t *out)
     f = filp_open(path, O_RDONLY, 0);
     if (IS_ERR(f))
         return false;
-    n = kernel_read(f, buf, 255, &pos);
+    n = nch_kernel_read(f, buf, 255, &pos);
     filp_close(f, NULL);
     if (n < 64)
         return false;

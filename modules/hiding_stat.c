@@ -1259,6 +1259,13 @@ static struct ftrace_hook hooks[] = {
     HOOK("__ia32_compat_sys_ia32_stat64",    hooked_sys_stat64_32,    &real_sys_stat64_32),
     HOOK("__ia32_compat_sys_ia32_lstat64",   hooked_sys_lstat64_32,   &real_sys_lstat64_32),
     HOOK("__ia32_compat_sys_ia32_fstatat64", hooked_sys_fstatat64_32, &real_sys_fstatat64_32),
+    /* <5.11 (5.4 focal) uses the x86_ prefix for the same i386 compat
+     * wrappers; without these the 32-bit stat of a hidden path resolves
+     * to the real inode (audit: syscall_surface ia32-dispatch). The
+     * spelling this kernel lacks is skipped as -ENOENT. */
+    HOOK("__ia32_compat_sys_x86_stat64",     hooked_sys_stat64_32,    &real_sys_stat64_32),
+    HOOK("__ia32_compat_sys_x86_lstat64",    hooked_sys_lstat64_32,   &real_sys_lstat64_32),
+    HOOK("__ia32_compat_sys_x86_fstatat64",  hooked_sys_fstatat64_32, &real_sys_fstatat64_32),
     HOOK("__x64_sys_lstat",       hooked_sys_lstat,       &real_sys_lstat),
     HOOK("__ia32_sys_lstat",      hooked_sys_lstat32,     &real_sys_lstat32),
     HOOK("__x64_sys_newstat",     hooked_sys_newstat,     &real_sys_newstat),

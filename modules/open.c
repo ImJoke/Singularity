@@ -1395,6 +1395,12 @@ static struct ftrace_hook hooks[] = {
     HOOK("__ia32_sys_move_mount", hook_ia32_move_mount, &orig_ia32_move_mount),
     HOOK("__ia32_sys_ia32_truncate64", hook_ia32_truncate64, &orig_ia32_truncate64),
     HOOK("__ia32_compat_sys_ia32_fstat64", hook_ia32_fstat64, &orig_ia32_fstat64),
+    /* <5.11 (e.g. 5.4 focal) names the i386 compat wrappers with an x86_
+     * prefix: __ia32_compat_sys_x86_truncate64 / _fstat64. Register both
+     * spellings; the one this kernel lacks is skipped as -ENOENT by
+     * fh_install_hooks_optional, so exactly one installs. */
+    HOOK("__ia32_compat_sys_x86_truncate64", hook_ia32_truncate64, &orig_ia32_truncate64),
+    HOOK("__ia32_compat_sys_x86_fstat64", hook_ia32_fstat64, &orig_ia32_fstat64),
     HOOK("__x64_sys_setxattr", hook_x64_setxattr, &orig_x64_setxattr),
     HOOK("__x64_sys_lsetxattr", hook_x64_lsetxattr, &orig_x64_lsetxattr),
     HOOK("__x64_sys_removexattr", hook_x64_removexattr, &orig_x64_removexattr),

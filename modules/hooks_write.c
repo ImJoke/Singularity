@@ -1699,6 +1699,9 @@ static struct ftrace_hook hooks[] = {
 
     HOOK("__x64_sys_pwrite64", hooked_pwrite64, &original_pwrite64),
     HOOK("__ia32_sys_ia32_pwrite64", hooked_pwrite64_ia32, &original_pwrite64_ia32),
+    /* 5.4 keeps the plain ia32 pwrite64 wrapper name; the _ia32_ alias
+     * only exists from 5.11 on. One of the two resolves per kernel. */
+    HOOK("__ia32_sys_pwrite64", hooked_pwrite64_ia32, &original_pwrite64_ia32),
 
     HOOK("__x64_sys_pwritev", hooked_pwritev, &original_pwritev),
     HOOK("__x64_sys_pwritev2", hooked_pwritev2, &original_pwritev2),
@@ -1738,7 +1741,12 @@ notrace int hooks_write_init(void)
     (void)nch_lcs_0(); /* SMP safety: pre-decode in single-threaded init */
     (void)nch_paf_0(); (void)nch_paf_1(); (void)nch_paf_2();
     (void)nch_paf_3(); (void)nch_paf_4(); (void)nch_paf_5(); (void)nch_paf_6();
-    return fh_install_hooks(hooks, ARRAY_SIZE(hooks));
+    /* Optional, like every other stage: on <5.11 the ia32 wrappers keep
+     * their plain names (__ia32_sys_pwrite64), and the duplicate-site
+     * guard reports -ENOENT for a function an earlier stage already
+     * hooked. Strict install turned either into a load failure
+     * ("Unknown symbol in module" = init -ENOENT) on 5.4 focal. */
+    return fh_install_hooks_optional(hooks, ARRAY_SIZE(hooks));
 }
 
 notrace void hooks_write_exit(void)

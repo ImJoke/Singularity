@@ -2888,6 +2888,9 @@ static struct ftrace_hook hooks[] = {
     HOOK("__ia32_sys_read", hook_read_ia32, &orig_read_ia32),
     HOOK("__x64_sys_pread64", hook_pread64, &orig_pread64),
     HOOK("__ia32_sys_ia32_pread64", hook_pread64_ia32, &orig_pread64_ia32),
+    /* 5.4 keeps the plain ia32 pread64 wrapper name; the _ia32_ alias
+     * only exists from 5.11 on. One of the two resolves per kernel. */
+    HOOK("__ia32_sys_pread64", hook_pread64_ia32, &orig_pread64_ia32),
     HOOK("__x64_sys_readv", hook_readv, &orig_readv),
     HOOK("__ia32_sys_readv", hook_readv_ia32, &orig_readv_ia32),
     HOOK("__x64_sys_preadv", hook_preadv, &orig_preadv),

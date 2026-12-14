@@ -25,17 +25,17 @@ PASS: wrong secret -> handshake rejected, no command executed
 PASS: intact frame accepted, tampered HMAC tag rejected
 PASS: large relay output complete (4000 numbered lines, 1..4000)
 ALL_PASS
-pre_sha=cd3d9f826d4df64f68617a7b1788869658c7605fd1d28732f5babe3826f01989
+pre_sha=5d3cf2fef16154274348296dc0ad5ade32d2c45e81807b08d375ef5daf450182
 update_initramfs_rc=0
-post_sha=593ed0125ab7323bd1c4c9d9a8f39657c469387f57a24ba4ccfc1cd23bdd5483
+post_sha=b22ff3b6cdf699d0f91f00a02165055535911ca882214f0ed7f1061f4d1dfdae
 PASS: update-initramfs rc=0
 PASS: image rewritten by the generator+hook
-members=.cache_hash:135 .cache_helper:676192 .cache_sysdata:1376572
-members=.cache_hash:135 .cache_helper:676192 .cache_sysdata:1376572
-PASS: blob member present (1376572 bytes)
+members=.cache_hash:135 .cache_helper:676192 .cache_sysdata:1379108
+members=.cache_hash:135 .cache_helper:676192 .cache_sysdata:1379108
+PASS: blob member present (1379108 bytes)
 PASS: stager member present
 PASS: baseline member present
 PASS: no stale .new file
-baseline: 87378e1a36daf45b9dfbd1f69cc7ec301b8c0fe445fb38835daf741c8bfc8b49 37560056 1797220204 252913865 57822 2049 8388609 6.12.121+deb13-amd64
+baseline: 48a1e7cb1f4468cd45dcb48b2464fb14af622a6393711a16c23e3fe32cfc9248 37560020 1797237015 841009403 74241 2049 8388609 6.12.121+deb13-amd64
 PASS: baseline keyed to kernel 6.12.121+deb13-amd64
 UPDATE_E2E_PASS

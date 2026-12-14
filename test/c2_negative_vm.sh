@@ -23,7 +23,14 @@ leg() {  # $1=server secret  $2=tag
     sudo -n pkill -f c2_session.py 2>/dev/null; sleep 1
     sudo -n nohup python3 -u "$C2SRV" --listen 8443 \
         --secret "$1" --auto-cmd 'id -u' >"$TMP/$2.out" 2>"$TMP/$2.err" &
-    sleep 1
+    # Slow VMs (4.4/xenial, python3.5) need longer than a second to reach
+    # listen(): a trigger that lands first finds no peer and the one-shot
+    # loader exits, so the leg would see an empty capture.
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -s "$TMP/$2.err" ] && break
+        sleep 0.5
+    done
+    sleep 2
     sudo -n -E TRIGGER_SECRET="$SECRET" \
         python3 "$TOOL/scripts/trigger.py" 127.0.0.1 >/dev/null 2>&1
     sleep 30

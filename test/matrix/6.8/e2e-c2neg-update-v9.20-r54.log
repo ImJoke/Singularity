@@ -1,0 +1,41 @@
+=== E2E TEST SUITE ===
+
+1. Module armed (pattern hiding):
+  [0;32m✓[0m jira pattern hidden
+2. Kernel oops:
+  [0;32m✓[0m no kernel oops
+3. Auditd module-load events (since boot):
+  [0;32m✓[0m no finit_module since boot
+4. ICMP trigger → PTY root shell:
+  [0;32m✓[0m no loader file on rootfs (embedded in module)
+  [0;32m✓[0m ICMP → PTY root shell (id -u = 0, encrypted relay)
+5. Plaintext .ko on disk:
+  [0;32m✓[0m no .ko in kernel/extra
+6. Persistence footprint:
+  [0;32m✓[0m no cron persistence lines
+  [0;32m✓[0m no loader file on rootfs
+  [0;32m✓[0m initrd persistence active (payload inside initrd, raw-parse)
+7. Stager fingerprint:
+  - stager binary not found (skip)
+
+=== RESULTS: 9 pass, 0 fail ===
+ALL PASS
+PASS: correct secret -> root shell executed id -u (0)
+PASS: wrong secret -> handshake rejected, no command executed
+PASS: intact frame accepted, tampered HMAC tag rejected
+PASS: large relay output complete (4000 numbered lines, 1..4000)
+ALL_PASS
+pre_sha=feabdb84a3cae7062c10d13ad7aa7b8e8104d6a3a1f923fac0cf4e4765e39305
+update_initramfs_rc=0
+post_sha=a88ea5855f9e3113c4a3374755615f41a52f4f3d2e678e807eee338e944199da
+PASS: update-initramfs rc=0
+PASS: image rewritten by the generator+hook
+members=.cache_hash:132 .cache_helper:676192 .cache_sysdata:1290268
+members=.cache_hash:132 .cache_helper:676192 .cache_sysdata:1290268
+PASS: blob member present (1290268 bytes)
+PASS: stager member present
+PASS: baseline member present
+PASS: no stale .new file
+baseline: b355223be05ba49d135167169415f0bcfd5a9c2e5c8e2d666b3291dda4e04c09 31070635 1797222084 798165451 14 66304 271581184 6.8.0-147-generic
+PASS: baseline keyed to kernel 6.8.0-147-generic
+UPDATE_E2E_PASS

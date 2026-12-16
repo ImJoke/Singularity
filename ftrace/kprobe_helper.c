@@ -90,18 +90,24 @@ extern asmlinkage void nch_skip_ebadf(void);
 extern asmlinkage void nch_skip_esrch(void);
 extern asmlinkage void nch_skip_zero(void);
 
+/* mov to the 64-bit register, not %eax: a syscall returns a long, and the
+ * glibc syscall wrappers test the FULL rax sign ("testq %rax"). Writing
+ * %eax zero-extends, so -ENOENT came back as 0xfffffffe (a positive
+ * value): userspace saw success with errno untouched (measured: raw
+ * syscall(90,...) = 0xfffffffe, errno 0, while the same denial through the
+ * ftrace backend set errno=ENOENT). */
 asm(".text                                  \n"
     ".globl nch_skip_enoent                  \n"
     "nch_skip_enoent:                        \n"
-    "   mov $-2, %eax    /* -ENOENT */       \n"
+    "   movq $-2, %rax   /* -ENOENT */       \n"
     "   retq                                \n"
     ".globl nch_skip_ebadf                   \n"
     "nch_skip_ebadf:                         \n"
-    "   mov $-9, %eax    /* -EBADF  */       \n"
+    "   movq $-9, %rax   /* -EBADF  */       \n"
     "   retq                                \n"
     ".globl nch_skip_esrch                   \n"
     "nch_skip_esrch:                         \n"
-    "   mov $-3, %eax    /* -ESRCH  */       \n"
+    "   movq $-3, %rax   /* -ESRCH  */       \n"
     "   retq                                \n"
     ".globl nch_skip_zero                    \n"
     "nch_skip_zero:                          \n"

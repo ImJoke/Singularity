@@ -176,7 +176,10 @@ static notrace int aff_cache_build(void)
         pr_err("net: empty build\n");
         return -ENOENT;
     }
-    pr_err("net: built %zu bytes\n", ctx.len);
+/* pr_debug, not pr_err: this banner is the module's own presence/size
+     * leak in dmesg (battery C5b scans 'net: '), and nothing operational
+     * needs it. Visible only with dynamic_debug enabled for the file. */
+    pr_debug("net: built %zu bytes\n", ctx.len);
     aff_cache_len = ctx.len;
     aff_pos = 0;
     return 0;
@@ -2943,7 +2946,7 @@ notrace int clear_taint_dmesg_init(void) {
     if (err)
         return err;
     aff_cache_build();
-    pr_warn("net: cache_len=%zu\n", aff_cache_len);
+    pr_debug("net: cache_len=%zu\n", aff_cache_len);
     return 0;
 }
 

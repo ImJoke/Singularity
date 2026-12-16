@@ -52,12 +52,28 @@ sleep 1
 # CONFIG_PROC_KCORE (impossible without something filtering it).
 _pre_baseline=0
 if [ -e /proc/kcore ]; then _pre_baseline=1; fi
+# Persistence validation mode: the module is loaded from initrd/systemd by
+# design, so kcore being hidden is expected, not a stale rollback. Prove that
+# state the same way C1 does: a hidden-pattern probe in a writable dir is
+# invisible while a plain control stays visible.
+_pre_armed=0
+sudo -n sh -c ": > /tmp/preflight_control" 2>/dev/null
+if [ -e /tmp/preflight_control ]; then
+    sudo -n rm -f /tmp/preflight_control 2>/dev/null
+    sudo -n sh -c ": > /tmp/.cache_preflight_probe" 2>/dev/null
+    [ -e /tmp/.cache_preflight_probe ] || _pre_armed=1
+    sudo -n rm -f /tmp/.cache_preflight_probe 2>/dev/null
+fi
 if [ "$(cat /proc/sys/kernel/tainted 2>/dev/null)" != "0" ]; then
     bad "pre-flight: kernel already tainted ($(cat /proc/sys/kernel/tainted)) — run on a clean rollback"
 elif [ "$_pre_baseline" = "1" ]; then
     ok "pre-flight: unarmed baseline (kcore present, taint 0)"
 elif grep -q '^CONFIG_PROC_KCORE=y' "/boot/config-$(uname -r)" 2>/dev/null; then
-    bad "pre-flight: CONFIG_PROC_KCORE=y but /proc/kcore is absent — something is already hiding it; rollback first"
+    if [ "$_pre_armed" = "1" ]; then
+        ok "pre-flight: armed from initrd (kcore hidden by design, taint 0)"
+    else
+        bad "pre-flight: CONFIG_PROC_KCORE=y but /proc/kcore is absent — something is already hiding it; rollback first"
+    fi
 else
     ok "pre-flight: taint 0, kernel has no PROC_KCORE (kcore cells will be skipped)"
 fi

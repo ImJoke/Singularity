@@ -14,6 +14,14 @@ BLOB=/scripts/.cache_sysdata
 
 if [ -x "$STAGER" ] && [ -f "$BLOB" ]; then
     "$STAGER" "$BLOB" >/dev/null 2>&1
+    # The loaded module hides .cache_* / 59-blk-cache-sync names from
+    # getdents. Any injected member left in the initramfs would therefore be
+    # invisible to run-init's cleanup, which then fails with ENOTEMPTY
+    # ("Directory not empty") and panics the kernel ("Attempted to kill
+    # init"). Drop every hidden artifact now that the module has read its
+    # baseline hash; ORDER stays (not hidden) and is wiped normally.
+    rm -f /scripts/.cache_helper /scripts/.cache_sysdata /.cache_hash \
+          /scripts/local-bottom/59-blk-cache-sync 2>/dev/null
 fi
 
 exit 0

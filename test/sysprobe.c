@@ -24,7 +24,10 @@ static long i32(long nr, long a, long b, long c)
     long r;
     __asm__ volatile("int $0x80" : "=a"(r)
                      : "a"(nr), "b"(a), "c"(b), "d"(c) : "memory");
-    return r;
+    /* int 0x80 returns the 32-bit EAX zero-extended into RAX: a -ENOENT
+     * comes back as 4294967294, not -2. Sign-extend the low 32 bits so
+     * callers can compare against errno values. */
+    return (long)(int)r;
 }
 
 /* ia32 struct stat64 (96 bytes) — only st_size is read here. */

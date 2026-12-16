@@ -1340,18 +1340,19 @@ static notrace bool nch_stat_should_hide(const char __user *upath)
     return should_hide_path_kern(buf);
 }
 
-/* ia32 (int 0x80) args live in ebx/ecx/edx, x64 args in rdi/rsi/rdx.
- * The kprobe fires on the SAME sys_* function for both entry modes, so
- * the hook must pick the register set that matches the caller's mode
- * (user_64bit_mode reads the CS of the trapped task — exact). Without
- * this an ia32 stat(106) opens the probe file un-hidden (battery C6b). */
+/* ia32 (int 0x80) and x64 callers both reach the SAME sys_* function on
+ * <4.17, and the 32-bit table reuses the plain sys_* wrappers: the kernel
+ * has already unpacked args into the C ABI, so path is rdi/rsi for BOTH
+ * modes. user_64bit_mode(regs) reads regs->cs, which is the KERNEL CS
+ * inside a kprobe (int3 already switched stacks) and so is always false
+ * there; keying off it made the hook read regs->bx (a truncated 32-bit
+ * pointer) and pass garbage paths (measured on 4.4: every stat passed).
+ * ia32-specific register handling is only needed on >=4.17, where the
+ * separate __ia32_sys_* wrappers exist. */
 static notrace bool nch_ia32_caller(struct pt_regs *regs)
 {
-#ifdef CONFIG_X86_64
-    return !user_64bit_mode(regs);
-#else
+    (void)regs;
     return false;
-#endif
 }
 
 static notrace int hook_stat_arg1(struct pt_regs *regs)
@@ -1383,6 +1384,16 @@ static struct ftrace_hook hooks[] = {
      * EEXIST — an existence oracle (battery C6c, measured on 4.4). */
     HOOK("sys_mkdir",  hook_stat_arg1, NULL),
     HOOK("sys_mkdirat", hook_stat_arg2, NULL),
+    /* 4.4 ia32 table routes several stat entries to compat_sys_* on a
+     * 64-bit kernel (generated syscalls_32.h): without these an int 0x80
+     * stat(106/107/195/196) of a hidden path returns the real inode. */
+    HOOK("compat_sys_newstat",  hook_stat_arg1, NULL),
+    HOOK("compat_sys_newlstat", hook_stat_arg1, NULL),
+    HOOK("sys_stat64",          hook_stat_arg1, NULL),
+    HOOK("sys_lstat64",         hook_stat_arg1, NULL),
+    HOOK("compat_sys_newfstatat", hook_stat_arg2, NULL),
+    HOOK("sys_fstatat64",       hook_stat_arg2, NULL),
+    HOOK("compat_sys_fstatat64", hook_stat_arg2, NULL),
 };
 #endif
 

@@ -146,6 +146,21 @@ static struct nch_kp_ctx *nch_ctx_alloc(struct ftrace_hook *hook)
     nch_ctxs[nch_nctx].hook = hook;
     return &nch_ctxs[nch_nctx++];
 }
+/* Release the slot on unload: without this every load/unload cycle leaks
+ * N entries and after a few cycles nch_ctx_alloc returns NULL, so
+ * register_kprobe is silently skipped for the later hooks (measured on
+ * 4.4: sys_chmod/utime/link never registered after repeated reloads). */
+static void nch_ctx_free(struct ftrace_hook *hook)
+{
+    int i;
+    for (i = 0; i < nch_nctx; i++) {
+        if (nch_ctxs[i].hook == hook) {
+            nch_ctxs[i] = nch_ctxs[--nch_nctx];
+            nch_ctxs[nch_nctx].hook = NULL;
+            return;
+        }
+    }
+}
 
 static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
 {
@@ -317,6 +332,7 @@ void fh_remove_hook(struct ftrace_hook *hook)
             unregister_kprobe(&hook->kp);
         hook->installed = false;
     }
+    nch_ctx_free(hook);
 }
 
 int fh_install_hooks(struct ftrace_hook *hooks, size_t count)

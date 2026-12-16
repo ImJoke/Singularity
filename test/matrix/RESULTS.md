@@ -1,6 +1,18 @@
 # Singularity LKM Matrix Results
 
-HEAD: v9.18 — register-map corrections on top of v9.17: armed 32/32
+HEAD: r58 (64ee40d4d8) — full 4-kernel matrix green:
+- Battery (root, clean install + reboot): 6.8 42/0/6, 5.4 39/0/8,
+  6.12 41/0/6, 4.4 31/0/12; 0 kernel WARNING in all cells
+  (`test/matrix/logs/battery-*-r58.log`).
+- E2E 9/0 on all four kernels (`e2e-*-r58.log`), C2 negative 4/4 ALL_PASS
+  (`c2-negative-*-r58.log`), update E2E UPDATE_E2E_PASS on 6.8/5.4/6.12
+  (`update-resilience-*-r58.log`; 4.4 uses the systemd persistence shape).
+- Fixes in r58: initrd hook/injector remove staged hidden helper files after
+  stager copy (fixes update-initramfs panic); token-probe root creds taken
+  from PID1 on >=5.4 (fixes prepare_kernel_cred(NULL) WARN); battery root
+  cleanup of hidden ia32 marker. Details: `test/matrix/logs/README-r58.txt`.
+
+Prior v9.18 — register-map corrections on top of v9.17: armed 32/32
 (16-syscall C6c), uninstall 43/43, C2 negative 4 legs
 (`battery-v9.18-armed-32of32.log`, `battery-v9.18-uninstall-43of43.log`,
 `c2-negative-v9.18.log`). v9.17's 6.8 cell: armed 32/32

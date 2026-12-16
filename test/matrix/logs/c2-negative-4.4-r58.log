@@ -1,0 +1,7 @@
+PASS: correct secret -> root shell executed id -u (0)
+PASS: wrong secret -> handshake rejected, no command executed
+test/c2_negative_vm.sh: line 63:  2099 Terminated              sudo -n nohup python3 -u "$C2SRV" --listen 8443 --secret "$SECRET" --auto-cmd 'id -u' > /dev/null 2> "$TMP/pos.err"
+test/c2_negative_vm.sh: line 63:  2107 Terminated              sudo -n nohup python3 -u "$C2SRV" --listen 8443 --secret "$SECRET" --auto-cmd 'id -u' > "$TMP/tamper.out" 2> "$TMP/tamper.err"
+PASS: intact frame accepted, tampered HMAC tag rejected
+PASS: large relay output complete (4000 numbered lines, 1..4000)
+ALL_PASS

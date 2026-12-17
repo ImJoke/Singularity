@@ -16,6 +16,18 @@ static inline u32 get_random_u32(void)
 }
 #endif
 
+/* <3.19 has no ktime_get_real_seconds(); 3.10 also has no time64_t, so
+ * return u64 (callers assign to u64 / divide with div64_u64). */
+#include <linux/time.h>
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
+static inline u64 ktime_get_real_seconds(void)
+{
+    struct timespec ts;
+    getnstimeofday(&ts);
+    return (u64)ts.tv_sec;
+}
+#endif
+
 /* ktime_get_seconds() is not in the 3.10 headers; the trigger cooldown only
  * needs a monotonic second counter, so derive one locally. */
 #include <linux/ktime.h>

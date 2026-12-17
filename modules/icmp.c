@@ -39,16 +39,6 @@ static notrace bool icmp_id_matches(u16 id)
 /* 3.10 API shims (RHEL7) live in include/nch_portable.h so beacon.c shares
  * the same get_random_u32()/nch_now_seconds() definitions. */
 #include "../include/nch_portable.h"
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
-/* <3.19: ktime_get_real_seconds doesn't exist — emulate via getnstimeofday */
-#include <linux/time.h>
-static inline time64_t ktime_get_real_seconds(void)
-{
-    struct timespec ts;
-    getnstimeofday(&ts);
-    return (time64_t)ts.tv_sec;
-}
-#endif
 
 
 /* Loader embedded as byte array: written to a tmpfs file (/dev/shm, RAM),

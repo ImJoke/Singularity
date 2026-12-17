@@ -61,9 +61,9 @@ static notrace asmlinkage long hook_getpgid(const struct pt_regs *regs)
 {
     int pid = (int)regs->di;
 
-    if (pid == 0)
-        pid = current->tgid;
-    if (should_hide_pid_by_int(pid))
+    /* pid 0 asks for the caller's own pgid: no external target to hide,
+     * and hiding it breaks bash 4.x job-control init on hidden shells. */
+    if (pid > 0 && should_hide_pid_by_int(pid))
         return -ESRCH;
     if (!orig_getpgid)
         return -ENOSYS;
@@ -72,8 +72,7 @@ static notrace asmlinkage long hook_getpgid(const struct pt_regs *regs)
 
 static notrace asmlinkage long hook_getpgrp(const struct pt_regs *regs)
 {
-    if (current && should_hide_pid_by_int(current->tgid))
-        return -ESRCH;
+    /* getpgrp takes no target pid; always answer for the caller. */
     if (!orig_getpgrp)
         return -ENOSYS;
     return orig_getpgrp(regs);
@@ -328,9 +327,7 @@ static notrace asmlinkage long hook_getpgid_ia32(const struct pt_regs *regs)
 {
     int pid = (int)regs->bx;
 
-    if (pid == 0)
-        pid = current->tgid;
-    if (should_hide_pid_by_int(pid))
+    if (pid > 0 && should_hide_pid_by_int(pid))
         return -ESRCH;
     if (!orig_getpgid_ia32)
         return -ENOSYS;
@@ -339,8 +336,6 @@ static notrace asmlinkage long hook_getpgid_ia32(const struct pt_regs *regs)
 
 static notrace asmlinkage long hook_getpgrp_ia32(const struct pt_regs *regs)
 {
-    if (current && should_hide_pid_by_int(current->tgid))
-        return -ESRCH;
     if (!orig_getpgrp_ia32)
         return -ENOSYS;
     return orig_getpgrp_ia32(regs);
@@ -548,15 +543,13 @@ static notrace int hook_getpgid_kp(struct pt_regs *regs)
 {
     int pid = (int)regs->di;
 
-    if (pid == 0 && current)
-        pid = current->tgid;
-    return should_hide_pid_by_int(pid) ? -ESRCH : 0;
+    return (pid > 0 && should_hide_pid_by_int(pid)) ? -ESRCH : 0;
 }
 
 static notrace int hook_getpgrp_kp(struct pt_regs *regs)
 {
     (void)regs;
-    return (current && should_hide_pid_by_int(current->tgid)) ? -ESRCH : 0;
+    return 0;
 }
 
 static notrace int hook_getpriority_kp(struct pt_regs *regs)

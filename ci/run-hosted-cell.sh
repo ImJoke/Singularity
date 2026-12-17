@@ -39,4 +39,12 @@ bash lab/vm-setup.sh cell "$CELL"
 # Disposable runner: prepare once in place and run without snapshot revert/apply.
 export CI_SNAPSHOT=none
 bash ci/prepare-cell.sh "$CELL"
+set +e
 bash ci/run-cell.sh "$CELL" "$SUITE" "$TARGET"
+rc=$?
+set -e
+if [ "$rc" -ne 0 ]; then
+    echo "--- serial log tail (cell $CELL) ---"
+    tail -200 "$LABROOT/lab$CELL/serial.log" 2>/dev/null || true
+fi
+exit "$rc"

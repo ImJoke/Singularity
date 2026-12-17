@@ -590,10 +590,11 @@ PY
             || bad "fstat leaked real values: $fd vs '$_ino $_sz'"
         # C20: the write hook substitutes sha256sum output with the recorded
         # baseline digest; a real digest here means the camouflage is absent.
-        got=$(sudo -n sha256sum "$I" 2>/dev/null | awk '{print $1}')
+        _sha_out=$(sudo -n sha256sum "$I" 2>&1); _sha_rc=$?
+        got=$(printf '%s\n' "$_sha_out" | awk '{print $1}')
         if [ -n "$_h" ]; then
             [ "$got" = "$_h" ] && ok "sha256 camouflage (baseline digest)" \
-                || bad "sha256 leak: got '${got:0:16}' want '${_h:0:16}'"
+                || bad "sha256 leak: got '${got:0:16}' want '${_h:0:16}' rc=$_sha_rc out='$(printf '%s' "$_sha_out" | head -c 160)'"
         else
             bad "C15 cannot prove: no baseline digest recorded"
         fi

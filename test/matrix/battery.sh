@@ -507,7 +507,14 @@ fi
 rm -f /tmp/result.txt /tmp/c2.err
 
 echo "=== C15: initrd stat camouflage (ino/size/ctime + fstat) ==="
-I=/boot/initrd.img-$(uname -r)
+I=""
+for _cand in "/boot/initrd.img-$(uname -r)" \
+             "/boot/initramfs-$(uname -r).img" \
+             "/boot/initramfs-$(uname -r)" \
+             "/boot/initrd-$(uname -r).img"; do
+    [ -e "$_cand" ] && I="$_cand" && break
+done
+[ -n "$I" ] || I="/boot/initrd.img-$(uname -r)"
 real=$(cat "$I" | wc -c)
 shown=$(stat -c %s "$I")
 KVER_NUM=$(uname -r | cut -d. -f1-2)
@@ -1247,8 +1254,13 @@ PYBTF
     _cnt=$(printf '%s\n' "$_btfout" | sed -n 's/^COUNT \([0-9]*\).*/\1/p')
     _nam=$(printf '%s\n' "$_btfout" | sed -n 's/.*NAMED \([0-9]*\).*/\1/p')
     _ours=$(printf '%s\n' "$_btfout" | sed -n 's/.*OURS \([0-9]*\).*/\1/p')
-    if [ "$_rc" -ne 0 ] || [ -z "$_cnt" ] || [ "$_cnt" -eq 0 ]; then
-        bad "bpf_hook: raw BTF idr walk failed/empty (rc=$_rc): $(printf '%s' "$_btfout" | head -1)"
+    _sysn=$(find /sys/kernel/btf -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)
+    if [ "$_rc" -ne 0 ] || [ -z "$_cnt" ]; then
+        bad "bpf_hook: raw BTF idr walk failed (rc=$_rc): $(printf '%s' "$_btfout" | head -1)"
+    elif [ "$_cnt" -eq 0 ] && [ "${_sysn:-0}" -eq 0 ]; then
+        ok "bpf_hook: kernel has no registered BTF objects (idr empty, sysfs empty)"
+    elif [ "$_cnt" -eq 0 ]; then
+        bad "bpf_hook: idr walk empty but /sys/kernel/btf has $_sysn entries — walk broken"
     elif [ "${_ours:-0}" -eq 0 ]; then
         ok "bpf_hook: our BTF id absent from the idr walk ($_cnt entries, $_nam named)"
     else

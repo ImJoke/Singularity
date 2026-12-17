@@ -71,6 +71,7 @@ $(MODULE_NAME)-objs := main.o \
     modules/audit.o \
     modules/lkrg_bypass.o \
     modules/sysrq_hook.o \
+    modules/pid_probes.o \
     modules/selfdefense.o \
     modules/hide_module.o modules/trace.o $(NCH_HOOK_OBJ) \
     modules/mod_tree_hide.o \

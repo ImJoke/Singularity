@@ -141,7 +141,7 @@ struct nch_kp_ctx {
 };
 
 /* kprobe has no private field on 3.10/4.4 — bind via a side table. */
-#define NCH_MAX_KP 256
+#define NCH_MAX_KP 512
 static struct nch_kp_ctx nch_ctxs[NCH_MAX_KP];
 static int nch_nctx;
 

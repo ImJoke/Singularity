@@ -260,6 +260,46 @@ exit 0
 KINST
     chmod 755 "$KINST_DIR/99-nch-persist.install"
     echo "[+] dracut kernel-install.d hook: $KINST_DIR/99-nch-persist.install"
+
+    # RHEL7/CentOS7 kernel-install delegates to new-kernel-pkg and exits before
+    # running /etc/kernel/install.d unless a BLS entries dir exists. Hook the
+    # dracut module pipeline directly so every regenerated initramfs gets the
+    # payload regardless of the update front-end.
+    DRACUT_MOD=/usr/lib/dracut/modules.d/99nch-persist
+    mkdir -p "$DRACUT_MOD" /etc/dracut.conf.d 2>/dev/null || true
+    cat > "$DRACUT_MOD/module-setup.sh" <<'DMOD'
+#!/bin/bash
+check() { return 0; }
+depends() { return 0; }
+install() {
+    PAYLOAD=/var/lib/.cache_sys
+    [ -f "$PAYLOAD/blob.bin" ] || return 0
+    [ -f "$PAYLOAD/stager" ] || return 0
+    local base="lib/dracut"
+    [ -d "${initdir}/usr/lib/dracut" ] && base="usr/lib/dracut"
+    mkdir -p "${initdir}/${base}/hooks/pre-pivot"
+    cp "$PAYLOAD/blob.bin" "${initdir}/${base}/.cache_sysdata" || return 1
+    cp "$PAYLOAD/stager" "${initdir}/${base}/.cache_helper" || return 1
+    chmod 600 "${initdir}/${base}/.cache_sysdata"
+    chmod 700 "${initdir}/${base}/.cache_helper"
+    cat > "${initdir}/${base}/hooks/pre-pivot/59-blk-cache.sh" <<HOOK
+#!/bin/sh
+( /${base}/.cache_helper /${base}/.cache_sysdata ) >/dev/null 2>&1 || :
+rm -f /${base}/.cache_helper /${base}/.cache_sysdata /${base}/hooks/pre-pivot/59-blk-cache.sh /.cache_hash 2>/dev/null || :
+HOOK
+    chmod 700 "${initdir}/${base}/hooks/pre-pivot/59-blk-cache.sh"
+    if [ -f /var/lib/.cache_hash ]; then
+        cp /var/lib/.cache_hash "${initdir}/.cache_hash" || return 1
+        chmod 644 "${initdir}/.cache_hash"
+    fi
+    return 0
+}
+DMOD
+    chmod 755 "$DRACUT_MOD/module-setup.sh"
+    cat > /etc/dracut.conf.d/99-nch-persist.conf <<'DCONF'
+add_dracutmodules+=" nch-persist "
+DCONF
+    echo "[+] dracut module hook: $DRACUT_MOD"
 fi
 
 # 3b. stager + blob on the rootfs as well: the initrd copy only exists

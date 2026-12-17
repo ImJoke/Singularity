@@ -205,6 +205,8 @@ else
     echo "hook dirs:"
     ls -la /etc/initramfs/post-update.d 2>&1
     ls -la /etc/kernel/install.d 2>&1
+    echo "dracut module:"
+    ls -la /usr/lib/dracut/modules.d/99nch-persist /etc/dracut.conf.d 2>&1
     echo "upd_tool.log tail:"
     tail -n 80 /tmp/upd_tool.log 2>&1
 fi

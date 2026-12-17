@@ -306,9 +306,8 @@ do_build() { # $1=N $2=tarball-on-vps
     scpin "$n" "$tar" /tmp/tk.tar.gz
     vmrun "$n" '
         rm -rf /tmp/tk && mkdir /tmp/tk && tar xzf /tmp/tk.tar.gz -C /tmp/tk
-        # decouple test listener port from hidden port (battery requirement)
+        # battery contract: listener/module use C2_PORT=8443
         sed -i "s/^C2_PORT ?= .*/C2_PORT ?= 8443/" /tmp/tk/config.mk
-        sed -i "s|-DPORT=\$(C2_PORT) -DHIDDEN_PORT=\$(C2_PORT)|-DPORT=19999 -DHIDDEN_PORT=19999|" /tmp/tk/Makefile
         # exact headers for the running kernel; output kept for diagnosis
         # Distro-aware: centos→yum (kernel-devel), photon→tdnf (linux-devel),
         # debian/ubuntu→apt (with EOL archive fallback).

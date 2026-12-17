@@ -134,11 +134,6 @@ case "$PHASE" in
         load_config
         install_guest_deps
         cd "$TREE"
-        # Decouple the listener port (8443) from the module's hidden port (19999),
-        # matching the existing lab/battery contract.
-        if grep -q -- '-DPORT=$(C2_PORT) -DHIDDEN_PORT=$(C2_PORT)' Makefile; then
-            sed -i 's|-DPORT=$(C2_PORT) -DHIDDEN_PORT=$(C2_PORT)|-DPORT=19999 -DHIDDEN_PORT=19999|' Makefile
-        fi
         log_run build make release RELEASE_ALLOW_DEFAULT=1
         [ -s net_core_helper.ko ] && [ -s dist/blob.bin ] && [ -s dist/stager ] || {
             echo "build completed without expected artifacts" >&2; exit 1;

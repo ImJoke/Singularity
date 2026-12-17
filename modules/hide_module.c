@@ -4,6 +4,7 @@
 #include <linux/uaccess.h>
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,18,0)
 #include <linux/umh.h>
+#include <linux/bpf.h>   /* 5.15 btf.h uses bpfptr_t without including bpfptr.h */
 #include <linux/btf.h>   /* struct btf; btf.h landed in 4.18 */
 #else
 #include <linux/kmod.h>

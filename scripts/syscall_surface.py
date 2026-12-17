@@ -83,10 +83,11 @@ def _base_of(sym):
     for p in _PREFIXES:
         if sym.startswith(p):
             b = sym[len(p):]
-            # 5.4 compat wrappers keep the arch tag inside the name
-            # (__ia32_compat_sys_x86_stat64, __ia32_compat_sys_ia32_fstat64):
+            # compat wrappers keep the arch tag inside the name
+            # (__ia32_compat_sys_x86_stat64, compat_sys_ia32_stat64):
             # the syscall base is what follows it.
-            if p == "__ia32_compat_sys_" and b.startswith(("x86_", "ia32_")):
+            if p in ("__ia32_compat_sys_", "compat_sys_") and \
+                    b.startswith(("x86_", "ia32_")):
                 b = b.split("_", 1)[1]
             return b
     return sym
@@ -128,7 +129,10 @@ def parse_table(path, arch, kver=None):
         elif arch == "x64":
             entry = "__x64_sys_%s" % _base_of(sym)
         elif compat:
-            entry = "__ia32_compat_sys_%s" % _base_of(compat)
+            ctail = compat[len("compat_sys_"):] if compat.startswith("compat_sys_") else compat
+            entry = "__ia32_compat_sys_%s" % ctail
+        elif sym.startswith("compat_sys_"):
+            entry = "__ia32_compat_sys_%s" % sym[len("compat_sys_"):]
         else:
             entry = "__ia32_sys_%s" % _base_of(sym)
         entries.setdefault((nr, _base_of(sym)), set()).add(entry)

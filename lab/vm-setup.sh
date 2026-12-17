@@ -3,7 +3,7 @@
 #
 # Usage (run AS ROOT on the VPS):
 #   bash vm-setup.sh all         # full setup: deps + images + all 5 cells
-#   bash vm-setup.sh images     # only download base images
+#   bash vm-setup.sh images [N...]  # download base images (optionally only cells N)
 #   bash vm-setup.sh cell N     # only create cell labN (see CELLS below)
 #   bash vm-setup.sh boot N     # start VM N (detached; returns immediately)
 #   bash vm-setup.sh wait N     # poll until SSH in VM N is ready
@@ -25,8 +25,11 @@
 #   3  Ubuntu 20.04  kernel 5.4   port 2402
 #   4  Debian 11     kernel 5.10  port 2403  (headers may 404 — see NOTES)
 #   5  Ubuntu 22.04  kernel 5.15  port 2404
-#   6  Ubuntu 24.04  kernel 6.8   port 2405  (second 6.8 host, optional)
-#   7  (reserved for PVE 5.13 / Photon 4.4 / RHEL 3.10 — need ISOs, see NOTES)
+#   6  CentOS 7      kernel 3.10  port 2405
+#   7  Photon 1      kernel 4.4   port 2406  (needs prebuilt photon-1.qcow2, IDE bus)
+#   8  Debian 11     kernel 5.10  port 2407
+#   9  Debian 13     kernel 6.12  port 2408
+#  10  Ubuntu 16.04  kernel 4.4   port 2409  (cloud image)
 #
 # Requirements on VPS: qemu-system-x86, qemu-img, genisoimage, wget.
 # NO KVM needed (TCG). ~2GB RAM per VM; run ONE at a time.
@@ -36,9 +39,10 @@
 #   cheap to recreate after a VPS reinstall: rerun this script.
 # - lab4 (Debian 11): security archive 404s for linux-headers-5.10.0-46;
 #   script installs the older 5.10.0-30 kernel+headers and reboots into it.
-# - Cell 7 needs images this script cannot auto-download (Proxmox VE ISO,
-#   Photon ISO, CentOS 7 ISO). See docs/KPROBE_BACKEND.md for the 3.10/4.4
-#   plan — those cells also need the kprobe hook backend, not just a VM.
+# - Cell 7 needs an image this script cannot auto-download (Photon 1.0);
+#   cell 10 uses the Ubuntu 16.04 cloud image for free 4.4 coverage. Cells
+#   6 (3.10) and 10 (4.4) use the kprobe hook backend. See
+#   docs/KPROBE_BACKEND.md.
 
 set -u
 
@@ -57,7 +61,9 @@ CELLS="1:2400:base.qcow2:debian
        5:2404:ubuntu-22.04.qcow2:ubuntu
        6:2405:centos-7.qcow2:centos
        7:2406:photon-1.qcow2:photon:ide
-       8:2407:debian-11.qcow2:debian"
+       8:2407:debian-11.qcow2:debian
+       9:2408:trixie.qcow2:debian
+      10:2409:ubuntu-16.04.qcow2:xenial"
 
 # ---------------------------------------------------------------- helpers
 cellinfo() { # $1=N -> sets PORT BASE DISTRO
@@ -82,6 +88,24 @@ scpin() { # $1=N $2=local-on-vps $3=dest-in-vm
     scp $SSH_OPTS -i "$KEY" -P "$PORT" "$2" lab@127.0.0.1:"$3"
 }
 
+write_run() { # $1=N — render run.sh from current env (TCG default, KVM opt-in)
+    local n=$1 dir=$LABROOT/lab$n
+    cellinfo "$n"
+    cat > "$dir/run.sh" <<RUN
+#!/bin/bash
+ACCEL="\${QEMU_ACCEL:-tcg}"
+if [ "\$ACCEL" = "kvm" ] && [ ! -r /dev/kvm ]; then ACCEL=tcg; fi
+if [ "\$ACCEL" = "kvm" ]; then CPU="\${QEMU_CPU:-host}"; else CPU="\${QEMU_CPU:-max}"; fi
+exec qemu-system-x86_64 -accel "\$ACCEL" -cpu "\$CPU" -smp $SMP -m $MEM \\
+  -drive if=${BUS:-virtio},file=$dir/disk.qcow2,format=qcow2 \\
+  -drive if=${BUS:-virtio},media=cdrom,file=$dir/seed.iso,format=raw,readonly=on \\
+  -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:22 \\
+  -device virtio-net-pci,netdev=n0 -display none -daemonize \\
+  -pidfile $dir/qemu.pid -serial file:$dir/serial.log
+RUN
+    chmod +x "$dir/run.sh"
+}
+
 waitssh() { # $1=N ; waits until SSH answers
     cellinfo "$1"
     echo -n "waiting ssh cell$1 (port $PORT): "
@@ -102,12 +126,27 @@ ubuntu-24.04.qcow2|https://cloud-images.ubuntu.com/noble/current/noble-server-cl
 ubuntu-20.04.qcow2|https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img
 debian-11.qcow2|https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2
 centos-7.qcow2|https://cloud.centos.org/centos/7/images/CentOS-7-x86_64-GenericCloud-2009.qcow2
+trixie.qcow2|https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2
+ubuntu-16.04.qcow2|https://cloud-images.ubuntu.com/releases/xenial/release/ubuntu-16.04-server-cloudimg-amd64-disk1.img
 "
 
 do_images() {
+    local want="" c
     mkdir -p "$IMGDIR"
+    if [ "$#" -gt 0 ]; then
+        for c in "$@"; do
+            cellinfo "$c"
+            want="$want $BASE"
+        done
+    fi
     echo "$IMAGES" | while IFS='|' read -r name url; do
         [ -n "$name" ] || continue
+        if [ -n "$want" ]; then
+            case "$want " in
+                *" $name "*) ;;
+                *) continue ;;
+            esac
+        fi
         [ -s "$IMGDIR/$name" ] && { echo "have $name"; continue; }
         echo "downloading $name ..."
         wget -q -O "$IMGDIR/$name.tmp" "$url" && mv "$IMGDIR/$name.tmp" "$IMGDIR/$name" \
@@ -144,6 +183,8 @@ do_cell() { # $1=N
     #   photon (4.4):  tdnf + build-essential (Photon's own name)
     case "$DISTRO" in
     centos)
+        # CentOS 7 mirrorlist/repos are EOL. Skip cloud-init package install;
+        # guest preparation rewrites to vault.centos.org and installs packages.
         cat > "$dir/seed/user-data" <<UD
 #cloud-config
 users:
@@ -152,12 +193,22 @@ users:
     shell: /bin/bash
     ssh_authorized_keys:
       __PUBKEY__
-package_update: true
-packages:
-  - gcc
-  - make
-  - kernel-devel
-  - perl
+runcmd:
+  - [ touch, /var/lib/.lab-ready ]
+ssh_pwauth: false
+UD
+        ;;
+    xenial)
+        # Ubuntu 16.04 archive moved to old-releases; cloud-init package
+        # update would fail before guest preparation can rewrite sources.
+        cat > "$dir/seed/user-data" <<UD
+#cloud-config
+users:
+  - name: lab
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    ssh_authorized_keys:
+      __PUBKEY__
 runcmd:
   - [ touch, /var/lib/.lab-ready ]
 ssh_pwauth: false
@@ -209,16 +260,7 @@ UD
 
     # port + run.sh
     echo "$PORT" > "$dir/port"
-    cat > "$dir/run.sh" <<RUN
-#!/bin/bash
-exec qemu-system-x86_64 -accel tcg -cpu max -smp $SMP -m $MEM \\
-  -drive if=${BUS:-virtio},file=$dir/disk.qcow2,format=qcow2 \\
-  -drive if=${BUS:-virtio},media=cdrom,file=$dir/seed.iso,format=raw,readonly=on \\
-  -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:22 \\
-  -device virtio-net-pci,netdev=n0 -display none -daemonize \\
-  -pidfile $dir/qemu.pid -serial file:$dir/serial.log
-RUN
-    chmod +x "$dir/run.sh"
+    write_run "$n"
     echo "cell $n ready (port $PORT, base $BASE)"
 }
 
@@ -231,6 +273,7 @@ do_boot() { # $1=N
     if [ -f "$dir/qemu.pid" ] && kill -0 "$(cat "$dir/qemu.pid")" 2>/dev/null; then
         echo "cell $n already running (pid $(cat "$dir/qemu.pid"))"; return 0
     fi
+    write_run "$n"
     rm -f "$dir/qemu.pid"
     ( cd "$dir" && setsid nohup ./run.sh > boot.log 2>&1 & )
     sleep 2
@@ -275,6 +318,7 @@ do_build() { # $1=N $2=tarball-on-vps
             # CentOS 7 EOL: mirror.centos.org dead — repoint to vault first
             sudo -n sed -i "s|^mirrorlist=|#mirrorlist=|; s|^#baseurl=http://mirror.centos.org|baseurl=http://vault.centos.org|" /etc/yum.repos.d/CentOS-*.repo
             sudo -n yum install -yq epel-release > /tmp/apt.log 2>&1
+            sudo -n sed -i -E "s|^metalink=|#metalink=|; s|^#?baseurl=.*|baseurl=https://archives.fedoraproject.org/pub/archive/epel/7/\$basearch|" /etc/yum.repos.d/epel*.repo || true
             sudo -n yum install -yq kernel-devel-$(uname -r) make gcc perl python3 >> /tmp/apt.log 2>&1 \
                 || { echo "YUM_FAIL rc=$? — see /tmp/apt.log"; cat /tmp/apt.log; exit 1; }
             ;;
@@ -436,7 +480,7 @@ do_status() {
 
 # ---------------------------------------------------------------- main
 case "${1:-}" in
-    images)  do_images ;;
+    images)  shift; do_images "$@" ;;
     key)     do_key ;;
     cell)    do_key; do_cell "${2:?cell#}" ;;
     boot)    do_boot "${2:?cell#}" ;;

@@ -1,0 +1,10 @@
+# target-kernel-minor:lab-cell-number
+# All supported kernels with free auto-downloadable cloud images.
+3.10:6
+4.4:10
+5.4:3
+5.10:4
+5.15:5
+6.1:1
+6.8:2
+6.12:9

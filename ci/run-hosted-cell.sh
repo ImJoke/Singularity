@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# GitHub-hosted runner wrapper: provision a single lab cell from a cloud image,
+# prepare its baseline (no snapshot; the disposable runner is the snapshot),
+# then run the requested suite through ci/run-cell.sh.
+# Usage: ci/run-hosted-cell.sh CELL SUITE TARGET_MINOR
+set -euo pipefail
+
+CELL="${1:?usage: run-hosted-cell.sh CELL SUITE TARGET_MINOR}"
+SUITE="${2:-all}"
+TARGET="${3:?missing target kernel minor}"
+
+REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+LABROOT="${LABROOT:-/var/lib/vm-lab}"
+export LABROOT QEMU_ACCEL="${QEMU_ACCEL:-kvm}"
+
+cd "$REPO_ROOT"
+
+sudo apt-get update -qq
+sudo apt-get install -yq --no-install-recommends \
+    qemu-system-x86 qemu-utils genisoimage wget openssh-client
+
+sudo mkdir -p "$LABROOT"
+sudo chown -R "$(id -u):$(id -g)" "$LABROOT"
+
+# Hosted runners may expose /dev/kvm only to root; enable it when present.
+if [ -e /dev/kvm ] && [ ! -r /dev/kvm ]; then
+    sudo chmod 666 /dev/kvm 2>/dev/null || true
+fi
+if [ -e /dev/kvm ] && [ -r /dev/kvm ]; then
+    export QEMU_ACCEL="${QEMU_ACCEL:-kvm}"
+else
+    export QEMU_ACCEL=tcg
+fi
+echo "runner accelerator: ${QEMU_ACCEL}"
+
+bash lab/vm-setup.sh images "$CELL"
+bash lab/vm-setup.sh cell "$CELL"
+
+# Disposable runner: prepare once in place and run without snapshot revert/apply.
+export CI_SNAPSHOT=none
+bash ci/prepare-cell.sh "$CELL"
+bash ci/run-cell.sh "$CELL" "$SUITE" "$TARGET"

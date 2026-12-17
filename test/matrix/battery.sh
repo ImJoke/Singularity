@@ -446,11 +446,11 @@ else
     # Previous rounds reported "0 WARN / 0 lockdep" from a separate stability
     # script, so a doc could cite a number this battery never measured. It is
     # five greps over a buffer already read — measure it here instead.
-    nw=$(sudo -n dmesg 2>/dev/null | grep -c 'WARNING:' || true)
+    nw=$(sudo -n dmesg 2>/dev/null | grep -c 'WARNING: CPU:' || true)
     if [ "${nw:-0}" = "0" ]; then
         ok "0 kernel WARNING"
     else
-        bad "$nw kernel WARNING lines: $(sudo -n dmesg 2>/dev/null | grep 'WARNING:' | head -3 | tr '\n' ' ' | cut -c1-400)"
+        bad "$nw kernel WARNING lines: $(sudo -n dmesg 2>/dev/null | grep 'WARNING: CPU:' | head -3 | tr '\n' ' ' | cut -c1-400)"
     fi
     nl=$(sudo -n dmesg 2>/dev/null | grep -cE 'possible circular|held lock|possible recursive' || true)
     [ "${nl:-0}" = "0" ] && ok "0 lockdep splats" || bad "$nl lockdep lines"

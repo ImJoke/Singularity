@@ -62,7 +62,7 @@ def write_token(path: str, secret: bytes):
         f.write(token)
     os.chmod(path, 0o600)
     print("[+] Unlock token written: %s" % (path))
-    print("    Hour slot: %s  (valid ±1h)" % (hour))
+    print("    Hour slot: %s  (valid +/-1h)" % (hour))
     print("    Token:     %s" % (token.hex()))
 
 

@@ -27,6 +27,13 @@ if ! python3 "$UNP" --write >/dev/null 2>&1; then
 fi
 trap 'python3 "$UNP" --remove >/dev/null 2>&1 || true' EXIT INT TERM
 
+# The module refreshes its cached unlock state at 1 Hz. Wait until the
+# hidden payload becomes visible, or the updater hook can run locked.
+for _ in 1 2 3 4; do
+    [ -f "$TREE/dist/blob.bin" ] && break
+    sleep 1
+done
+
 pre=$(sha "$I") || { echo "FAIL: cannot read $I"; exit 1; }
 update-initramfs -u >/tmp/upd_tool.log 2>&1
 rc=$?

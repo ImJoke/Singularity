@@ -30,15 +30,16 @@ install_guest_deps() {
     kver=$(uname -r)
 
     if [ "$osid" = centos ] || [ "$osid" = rhel ]; then
-        if [ ! -d "/lib/modules/${kver}/build" ] || ! command -v make >/dev/null || ! command -v python3 >/dev/null || [ ! -f /usr/lib64/libc.a ]; then
+        if [ ! -d "/lib/modules/${kver}/build" ] || ! command -v make >/dev/null || ! command -v python3 >/dev/null || [ ! -f /usr/lib64/libc.a ] || ! command -v auditctl >/dev/null; then
             sudo -n sed -i 's|^mirrorlist=|#mirrorlist=|; s|^#baseurl=http://mirror.centos.org|baseurl=http://vault.centos.org|' /etc/yum.repos.d/CentOS-*.repo || true
             sudo -n yum install -yq epel-release >/tmp/apt.log 2>&1 || true
             # EPEL 7 is archived too; python3 lives there.
             sudo -n sed -i -E 's|^metalink=|#metalink=|; s|^#?baseurl=.*|baseurl=https://archives.fedoraproject.org/pub/archive/epel/7/$basearch|' /etc/yum.repos.d/epel*.repo || true
-            sudo -n yum install -yq "kernel-devel-${kver}" make gcc perl python3 glibc-static >>/tmp/apt.log 2>&1 || {
+            sudo -n yum install -yq "kernel-devel-${kver}" make gcc perl python3 glibc-static audit >>/tmp/apt.log 2>&1 || {
                 echo "YUM_FAIL rc=$?"; tail -40 /tmp/apt.log; exit 1;
             }
         fi
+        command -v auditctl >/dev/null || sudo -n yum install -yq audit >>/tmp/apt.log 2>&1 || true
         return
     fi
 
@@ -48,6 +49,7 @@ install_guest_deps() {
                 echo "tdnf header install failed (best effort; toolchain may be preinstalled)"; tail -20 /tmp/apt.log;
             }
         fi
+        command -v auditctl >/dev/null || sudo -n tdnf install -yq audit >/tmp/apt.log 2>&1 || true
         return
     fi
 
@@ -85,6 +87,34 @@ install_guest_deps() {
     fi
     [ -d "/lib/modules/${kver}/build" ] || { echo "headers still missing for ${kver}" >&2; exit 1; }
     command -v make >/dev/null || { echo "make missing after package install" >&2; exit 1; }
+    # Battery C24 needs auditd (auditctl + audit.log); C25 uses a raw bpf()
+    # syscall walk and needs no bpftool package.
+    if ! command -v auditctl >/dev/null; then
+        sudo -n apt-get install -yq --no-install-recommends --allow-unauthenticated auditd >>/tmp/apt.log 2>&1 || \
+        sudo -n apt-get -o Acquire::Check-Valid-Until=false install -yq --no-install-recommends --allow-unauthenticated auditd >>/tmp/apt.log 2>&1 || true
+    fi
+}
+
+ensure_services() {
+    local auditctl
+    auditctl=$(command -v auditctl 2>/dev/null || true)
+    [ -n "$auditctl" ] || { [ -x /usr/sbin/auditctl ] && auditctl=/usr/sbin/auditctl; }
+    [ -n "$auditctl" ] || { [ -x /sbin/auditctl ] && auditctl=/sbin/auditctl; }
+    [ -n "$auditctl" ] || return 0
+    if command -v systemctl >/dev/null; then
+        sudo -n systemctl enable --now auditd >/dev/null 2>&1 || sudo -n systemctl start auditd >/dev/null 2>&1 || true
+    fi
+    if ! pgrep -x auditd >/dev/null 2>&1; then
+        sudo -n service auditd start >/dev/null 2>&1 || true
+    fi
+    # E2E asserts a kmod_load finit_module audit record check; make sure the
+    # rule exists so "no event" is a real observation, not a missing rule.
+    if ! sudo -n "$auditctl" -l 2>/dev/null | grep -q 'kmod_load'; then
+        sudo -n "$auditctl" -a always,exit -F arch=b64 -S finit_module \
+            -k kmod_load >/dev/null 2>&1 || \
+        sudo -n "$auditctl" -a always,exit -F arch=b64 -S 322 \
+            -F key=kmod_load >/dev/null 2>&1 || true
+    fi
 }
 
 load_config() {
@@ -138,9 +168,17 @@ case "$PHASE" in
         [ -s net_core_helper.ko ] && [ -s dist/blob.bin ] && [ -s dist/stager ] || {
             echo "build completed without expected artifacts" >&2; exit 1;
         }
+        if ! make -C test/matrix/6.8 KDIR="/lib/modules/$(uname -r)/build" \
+                >"${ART}/observer.log" 2>&1; then
+            echo "WARNING: observer build failed (see ${ART}/observer.log); battery C22 will fail" >&2
+            tail -20 "${ART}/observer.log" >&2 || true
+        elif [ ! -s test/matrix/6.8/observer.ko ]; then
+            echo "WARNING: observer build completed without observer.ko; battery C22 will fail" >&2
+        fi
         ;;
     battery)
         load_config
+        ensure_services
         run_test "$LABEL" test/matrix/battery.sh
         ;;
     c2)
@@ -155,6 +193,7 @@ case "$PHASE" in
         ;;
     e2e)
         load_config
+        ensure_services
         run_test "$LABEL" test/e2e_test.sh
         ;;
     update)

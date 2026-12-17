@@ -45,16 +45,23 @@ fi
 # Scope to events since boot; loading happens from the initrd chain, i.e.
 # before auditd exists.
 echo "3. Auditd module-load events (since boot):"
-if command -v ausearch >/dev/null 2>&1 && [ -f /var/log/audit/audit.log ]; then
+_AUDITCTL=$(command -v auditctl 2>/dev/null || true)
+[ -n "$_AUDITCTL" ] || { [ -x /usr/sbin/auditctl ] && _AUDITCTL=/usr/sbin/auditctl; }
+[ -n "$_AUDITCTL" ] || { [ -x /sbin/auditctl ] && _AUDITCTL=/sbin/auditctl; }
+if [ -z "$_AUDITCTL" ]; then
+    bad "auditctl absent — kmod_load audit check not exercised"
+elif ! "$_AUDITCTL" -l 2>/dev/null | grep -q 'kmod_load'; then
+    bad "audit rule kmod_load not installed — finit_module check would be vacuous"
+elif command -v ausearch >/dev/null 2>&1 && [ -f /var/log/audit/audit.log ]; then
     AUD=$(ausearch -ts boot -k kmod_load 2>/dev/null | grep -c "finit_module" || true)
     [ -z "$AUD" ] && AUD=0
     if [ "$AUD" = "0" ]; then
-        ok "no finit_module since boot"
+        ok "no finit_module since boot (kmod_load rule active)"
     else
         bad "finit_module events since boot ($AUD)"
     fi
 else
-    bad "auditd/ausearch absent — finit_module audit check not exercised"
+    bad "ausearch/audit.log absent — finit_module audit check not exercised"
 fi
 
 # ---- 4. ICMP trigger → PTY root shell ----
@@ -209,8 +216,11 @@ fi
 
 # ---- 7. Stager fingerprint ----
 echo "7. Stager fingerprint:"
-STAGER_BIN="${STAGER_PATH:-/var/lib/.cache_helper}"
-if [ -f /home/ubuntu/tk/dist/stager ]; then STAGER_BIN=/home/ubuntu/tk/dist/stager; fi
+STAGER_CFG=$(awk '$1=="STAGER_PATH"{print $3}' "$SCRIPT_DIR/config.mk" 2>/dev/null || true)
+STAGER_BIN="${STAGER_PATH:-${STAGER_CFG:-/var/lib/.config_helper}}"
+if [ ! -f "$STAGER_BIN" ] && [ -f "$SCRIPT_DIR/dist/stager" ]; then
+    STAGER_BIN="$SCRIPT_DIR/dist/stager"
+fi
 if [ -f "$STAGER_BIN" ]; then
     HITS=$(strings "$STAGER_BIN" 2>/dev/null | grep -ciE "singularity|rootkit|net_core_helper|finit_module|memfd" || true)
     [ -z "$HITS" ] && HITS=0

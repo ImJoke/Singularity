@@ -3,12 +3,13 @@
 # Run on target VM as lab user with sudo.
 # Build: C2_PORT=8443, HIDDEN_PORT=19999 (decoupled for listener bind)
 set -u
-PASS=0; FAIL=0; SKIPPED=0
+PASS=0; FAIL=0
 ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }
 bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
-# A cell whose subject cannot exist on this kernel. Kept out of PASS so the
-# count cannot be read as "verified behaviour" on a kernel that never ran it.
-skip() { echo "SKIP: $1"; SKIPPED=$((SKIPPED+1)); }
+# A check that cannot be exercised is a failed check, not a pass and not a skip.
+# This keeps coverage gaps (missing tools/observers/baselines, unsupported
+# kernels) visible in the verdict instead of silently green.
+skip() { bad "not exercised: $1"; }
 
 # Auto-detect deploy dir: /tmp/tk (tarball default) or /tmp/sing (manual).
 # When module is loaded from initrd persistence, it hides its own .ko via
@@ -363,11 +364,11 @@ _c6c_skip=$(printf '%s\n' "$c6c" | grep -E '^SKIPPED-ENOSYS ' || true)
 # match it too: a kernel that lacks fchmodat2/open_tree/move_mount contributes
 # SKIPPED-ENOSYS entries instead of silently "passing" on ENOSYS.
 if [ "$_c6c_rc" -eq 0 ] && [ -n "$_c6c_n" ] && [ "$_c6c_tok" -eq "$_c6c_n" ] \
-   && [ -z "$_c6c_dup" ] && ! printf '%s\n' "$c6c" | grep -q '^MISMATCH '; then
-    ok "hidden-path oracles denied ($_c6c_n path-taking syscalls, exact errno)"\
-       "${_c6c_skip:+| $_c6c_skip}"
+   && [ -z "$_c6c_dup" ] && [ -z "$_c6c_skip" ] \
+   && ! printf '%s\n' "$c6c" | grep -q '^MISMATCH '; then
+    ok "hidden-path oracles denied ($_c6c_n path-taking syscalls, exact errno)"
 else
-    bad "hidden-path oracle leak (rc=$_c6c_rc): $c6c"
+    bad "hidden-path oracle leak or incomplete (rc=$_c6c_rc ${_c6c_skip:+; $_c6c_skip}): $c6c"
 fi
 rm -f /tmp/jira_c6c_hidden /tmp/c6c_link
 
@@ -928,7 +929,6 @@ fi
 
 echo ""
 echo "CHECK_COUNT $PASS $FAIL"
-[ "$SKIPPED" -gt 0 ] && echo "SKIPPED_COUNT $SKIPPED"
 echo "=== C22: selfdefense + mod_tree_hide (observer module) ==="
 # The observer probe resolves its OWN text through __module_text_address()
 # and an unrelated module through module_address_lookup() while we are armed:
@@ -1146,6 +1146,6 @@ else
     skip "/proc/sysrq-trigger not writable — sysrq not exercised"
 fi
 
-echo "=== RESULTS: $PASS pass, $FAIL fail, $SKIPPED skipped ==="
+echo "=== RESULTS: $PASS pass, $FAIL fail ==="
 [ $FAIL -eq 0 ] && echo "ALL_PASS ($PASS checks)" || echo "FAILED"
 exit $FAIL

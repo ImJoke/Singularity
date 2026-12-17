@@ -54,7 +54,7 @@ if command -v ausearch >/dev/null 2>&1 && [ -f /var/log/audit/audit.log ]; then
         bad "finit_module events since boot ($AUD)"
     fi
 else
-    echo "  - auditd/ausearch absent (skip)"
+    bad "auditd/ausearch absent — finit_module audit check not exercised"
 fi
 
 # ---- 4. ICMP trigger → PTY root shell ----
@@ -91,7 +91,7 @@ C2_IP_CFG=$(awk '$1=="C2_IP"{print $3}' "$SCRIPT_DIR/config.mk" 2>/dev/null | he
 export TRIGGER_SECRET ICMP_MAGIC_SEQ
 
 if [ -n "$C2_IP_CFG" ] && [ "$C2_IP_CFG" != "127.0.0.1" ] && [ "$C2_IP_CFG" != "localhost" ]; then
-    echo "  - C2_IP=$C2_IP_CFG is remote: the loader will connect there, not to this host — run the relay on $C2_IP_CFG, or rebuild with C2_IP=127.0.0.1 for a local check (relay check skipped)"
+    bad "C2_IP=$C2_IP_CFG is remote — relay check not exercised (rebuild with C2_IP=127.0.0.1)"
 elif [ ! -f "$C2SRV" ]; then
     bad "server/c2_session.py missing — cannot speak the encrypted relay"
 else
@@ -220,7 +220,7 @@ if [ -f "$STAGER_BIN" ]; then
         bad "stager has $HITS rootkit strings"
     fi
 else
-    echo "  - stager binary not found (skip)"
+    bad "stager binary not found — fingerprint check not exercised"
 fi
 
 # ---- Summary ----

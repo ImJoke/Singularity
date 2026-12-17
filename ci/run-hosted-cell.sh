@@ -44,7 +44,10 @@ bash ci/run-cell.sh "$CELL" "$SUITE" "$TARGET"
 rc=$?
 set -e
 if [ "$rc" -ne 0 ]; then
+    serial="$LABROOT/lab$CELL/serial.log"
+    echo "--- serial log errors (cell $CELL) ---"
+    grep -nE 'BUG:|Oops|RIP:|Call Trace|general protection|Unable to handle|segfault|invalid opcode|KASAN|bc_try|hooks_write' "$serial" 2>/dev/null | tail -120 || true
     echo "--- serial log tail (cell $CELL) ---"
-    tail -200 "$LABROOT/lab$CELL/serial.log" 2>/dev/null || true
+    tail -80 "$serial" 2>/dev/null || true
 fi
 exit "$rc"

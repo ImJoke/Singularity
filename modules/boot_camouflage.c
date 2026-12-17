@@ -270,7 +270,7 @@ next_i:;
  *      Both hashes replaced with bc_orig_hash so the line shows no delta. */
 notrace void bc_try_hash_subst(int fd, const char __user *ubuf, size_t count)
 {
-    char sample[256];
+    char *sample;
     int slen, hex_off, hex_off2;
 
     if (fd != 1 || count < 64 || !bc_orig_hash[0])
@@ -281,9 +281,16 @@ notrace void bc_try_hash_subst(int fd, const char __user *ubuf, size_t count)
         strncmp(current->comm, "md5sum",    6) != 0)
         return;
 
+    /* Heap, not stack: called from the ftrace-hooked write syscall, and
+     * HARDENED_USERCOPY on Ubuntu 5.4/5.15 rejects stack buffers passed to
+     * copy_from_user/copy_to_user from such frames (kills sha256sum). */
+    sample = kmalloc(256, GFP_ATOMIC);
+    if (!sample)
+        return;
+
     slen = (int)min(count, (size_t)255);
     if (copy_from_user(sample, ubuf, slen) != 0)
-        return;
+        goto out;
     sample[slen] = '\0';
 
     /* Format 1 & 2: any write referencing an initrd path.
@@ -294,7 +301,7 @@ notrace void bc_try_hash_subst(int fd, const char __user *ubuf, size_t count)
         hex_off = bc_find_hex64(sample, slen);
         if (hex_off >= 0) {
             copy_to_user((void __user *)ubuf + hex_off, bc_orig_hash, 64);
-            return;
+            goto out;
         }
     }
 
@@ -313,7 +320,7 @@ notrace void bc_try_hash_subst(int fd, const char __user *ubuf, size_t count)
                 copy_to_user((void __user *)ubuf + hex_off + 64 + hex_off2,
                              bc_orig_hash, 64);
         }
-        return;
+        goto out;
     }
 
     /* Format 4: AIDE "Size : <OLD> != <NEW>" — overwrite RHS with LHS so
@@ -343,6 +350,8 @@ notrace void bc_try_hash_subst(int fd, const char __user *ubuf, size_t count)
                 copy_to_user((void __user *)ubuf + rhs_off, sample + lhs_off, lhs_len);
         }
     }
+out:
+    kfree(sample);
 }
 
 

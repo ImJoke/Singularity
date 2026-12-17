@@ -39,11 +39,15 @@ stop_cell
 # Boot and wait for SSH.
 bash "${LAB_SETUP}" boot "${CELL}"
 ok=0
-for i in $(seq 1 180); do
+for i in $(seq 1 45); do
     if vmrun true 2>/dev/null; then ok=1; break; fi
     sleep 2
 done
-[ "${ok}" = 1 ] || die "ssh timeout for cell ${CELL}"
+if [ "${ok}" != 1 ]; then
+    echo "--- serial tail cell ${CELL} ---" >&2
+    tail -80 "${DIR}/serial.log" >&2 || true
+    die "ssh timeout for cell ${CELL}"
+fi
 
 ok=0
 for i in $(seq 1 60); do

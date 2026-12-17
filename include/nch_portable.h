@@ -17,8 +17,11 @@ static inline u32 get_random_u32(void)
 #endif
 
 /* <3.19 has no ktime_get_real_seconds(); 3.10 also has no time64_t, so
- * return u64 (callers assign to u64 / divide with div64_u64). */
+ * return u64 (callers assign to u64 / divide with div64_u64). Include ktime.h
+ * first: RHEL 3.10 declares getnstimeofday as static inline via its backported
+ * timekeeping.h included there, while upstream 3.10 has it extern in time.h. */
 #include <linux/time.h>
+#include <linux/ktime.h>
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
 static inline u64 ktime_get_real_seconds(void)
 {
@@ -30,7 +33,6 @@ static inline u64 ktime_get_real_seconds(void)
 
 /* ktime_get_seconds() is not in the 3.10 headers; the trigger cooldown only
  * needs a monotonic second counter, so derive one locally. */
-#include <linux/ktime.h>
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,11,0)
 static inline u64 nch_now_seconds(void)
 {

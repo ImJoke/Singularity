@@ -9,6 +9,9 @@
 #include <net/inet_hashtables.h>
 #include <linux/net.h>    /* sockfd_lookup / sockfd_put */
 #include <linux/socket.h> /* struct user_msghdr */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
+#define user_msghdr msghdr /* <3.19 has no struct user_msghdr */
+#endif
 
 
 #ifndef PORT

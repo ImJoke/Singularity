@@ -44,6 +44,13 @@ if [ -n "${TRIGGER_SECRET:-}" ]; then
     if [ -f "$UNP" ] && python3 "$UNP" --write >/dev/null 2>&1; then
         UNLOCK_FILE=$(python3 "$UNP" --info 2>/dev/null | awk '/^Unlock path:/{print $3}')
         trap '[ -n "$UNLOCK_FILE" ] && rm -f "$UNLOCK_FILE"' EXIT
+        # The module refreshes its cached unlock state at 1 Hz, so a stat
+        # immediately after --write can still see hidden artifacts. Wait
+        # up to one refresh tick (plus margin) before failing.
+        for _ in 1 2 3 4; do
+            if [ -f "$RELEASE_DIR/blob.bin" ]; then break; fi
+            sleep 1
+        done
     fi
 fi
 

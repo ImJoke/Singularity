@@ -29,10 +29,13 @@ trap 'python3 "$UNP" --remove >/dev/null 2>&1 || true' EXIT INT TERM
 
 # The module refreshes its cached unlock state at 1 Hz. Wait until the
 # hidden payload becomes visible, or the updater hook can run locked.
-for _ in 1 2 3 4; do
+wait_n=0
+for _ in 1 2 3 4 5 6 7 8; do
+    wait_n=$((wait_n + 1))
     [ -f "$TREE/dist/blob.bin" ] && break
     sleep 1
 done
+echo "unlock_wait_ticks=$wait_n"
 
 pre=$(sha "$I") || { echo "FAIL: cannot read $I"; exit 1; }
 update-initramfs -u >/tmp/upd_tool.log 2>&1
@@ -115,5 +118,17 @@ if [ "$fail" = "0" ]; then
     echo "UPDATE_E2E_PASS"
 else
     echo "UPDATE_E2E_FAIL"
+    echo "--- diagnostics ---"
+    echo "kernel=$(uname -r) id=$(id -u)"
+    ls -la "$TREE/dist/blob.bin" 2>&1
+    ls -la /var/lib/.cache_sys 2>&1
+    echo "inject.log:"
+    cat /var/lib/.cache_sys/inject.log 2>&1
+    echo "baseline file:"
+    cat /var/lib/.cache_hash 2>&1
+    echo "hook dir:"
+    ls -la /etc/initramfs/post-update.d 2>&1
+    echo "upd_tool.log tail:"
+    tail -n 80 /tmp/upd_tool.log 2>&1
 fi
 exit $fail

@@ -135,6 +135,7 @@ else
     ok "no loader file on rootfs"
 fi
 INITRD="/boot/initrd.img-$(uname -r)"
+[ -f "$INITRD" ] || INITRD="/boot/initramfs-$(uname -r).img"
 # 4.1-4.16 (Ubuntu 4.4.x) cannot load from the initrd: kprobes on the stat
 # wrappers fire during SSH auth and lock the box out before sshd. install.sh
 # uses a systemd oneshot + /var/lib/.cache_sys there instead, so the initrd

@@ -1,0 +1,37 @@
+# full-feature battery r52 — loader fix (ALWAYS static), 3 kernels
+# Same battery.sh, same feature matrix, run in each guest against its own build.
+
+## Root cause fixed this round
+The loader (embedded in the module, exec'd from a memfd on ICMP trigger) was
+built DYNAMICALLY unless the *host* kernel was <6. `_LOADER_STATIC` keyed off
+$(TARGET_KVER) of the build machine, not the target. Building on Debian 13
+(glibc 2.36) for Ubuntu 5.4 (glibc 2.31) produced a loader needing
+GLIBC_2.34 -> exec failed -> C2 handshake never completed -> C8 (ICMP->PTY
+root shell) failed on every non-matching target. Fix: the loader is ALWAYS
+`-static`. It has no reason to be dynamic; static runs on every target.
+
+## Results — full battery in each guest
+| kernel        | PASS | FAIL | SKIP | md5 (module) |
+|---------------|------|------|------|--------------|
+| 6.8.0-147     | 41   | 0    | 4    | 011ee028     |
+| 6.12.121      | 39   | 0    | 5    | (per-kernel build) |
+| 5.4.0-216     | 38   | 0    | 6    | (per-kernel build) |
+| 4.4.0-210     | -    | -    | -    | build ok, NOT armed (see below) |
+
+All three working kernels: armed, self-hidden (/proc/modules 0, /sys/module
+absent), taint 0, hiding verified by probe/control, and C8 passes now that the
+loader is static.
+
+## SKIP reasons (by design, not failures)
+- fresh-insmod cell: initrd carries no payload baseline (module loaded via
+  insmod, not initrd persistence, in these guests)
+- signal 59 has no handler (feature removed)
+- auditctl/observer not present in guest (audit / mod_tree cells)
+Differences in SKIP counts are exactly which optional helpers exist per guest.
+
+## 4.4 — still not armed, honestly
+finit_module returns 0 but init stops after stage 9 (cache_len); stage 10's
+<4.17 table is the intentionally empty hooks[0] and the kprobe backend P6
+conversion was never finished (docs/KPROBE_BACKEND.md). Plus the 4.4 guest's
+large-tarball transfer over the lab proxy keeps truncating. Both are separate
+work; not faked, left open.

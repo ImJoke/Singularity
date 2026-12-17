@@ -90,18 +90,24 @@ extern asmlinkage void nch_skip_ebadf(void);
 extern asmlinkage void nch_skip_esrch(void);
 extern asmlinkage void nch_skip_zero(void);
 
+/* mov to the 64-bit register, not %eax: a syscall returns a long, and the
+ * glibc syscall wrappers test the FULL rax sign ("testq %rax"). Writing
+ * %eax zero-extends, so -ENOENT came back as 0xfffffffe (a positive
+ * value): userspace saw success with errno untouched (measured: raw
+ * syscall(90,...) = 0xfffffffe, errno 0, while the same denial through the
+ * ftrace backend set errno=ENOENT). */
 asm(".text                                  \n"
     ".globl nch_skip_enoent                  \n"
     "nch_skip_enoent:                        \n"
-    "   mov $-2, %eax    /* -ENOENT */       \n"
+    "   movq $-2, %rax   /* -ENOENT */       \n"
     "   retq                                \n"
     ".globl nch_skip_ebadf                   \n"
     "nch_skip_ebadf:                         \n"
-    "   mov $-9, %eax    /* -EBADF  */       \n"
+    "   movq $-9, %rax   /* -EBADF  */       \n"
     "   retq                                \n"
     ".globl nch_skip_esrch                   \n"
     "nch_skip_esrch:                         \n"
-    "   mov $-3, %eax    /* -ESRCH  */       \n"
+    "   movq $-3, %rax   /* -ESRCH  */       \n"
     "   retq                                \n"
     ".globl nch_skip_zero                    \n"
     "nch_skip_zero:                          \n"
@@ -135,7 +141,7 @@ struct nch_kp_ctx {
 };
 
 /* kprobe has no private field on 3.10/4.4 — bind via a side table. */
-#define NCH_MAX_KP 256
+#define NCH_MAX_KP 512
 static struct nch_kp_ctx nch_ctxs[NCH_MAX_KP];
 static int nch_nctx;
 
@@ -145,6 +151,21 @@ static struct nch_kp_ctx *nch_ctx_alloc(struct ftrace_hook *hook)
         return NULL;
     nch_ctxs[nch_nctx].hook = hook;
     return &nch_ctxs[nch_nctx++];
+}
+/* Release the slot on unload: without this every load/unload cycle leaks
+ * N entries and after a few cycles nch_ctx_alloc returns NULL, so
+ * register_kprobe is silently skipped for the later hooks (measured on
+ * 4.4: sys_chmod/utime/link never registered after repeated reloads). */
+static void nch_ctx_free(struct ftrace_hook *hook)
+{
+    int i;
+    for (i = 0; i < nch_nctx; i++) {
+        if (nch_ctxs[i].hook == hook) {
+            nch_ctxs[i] = nch_ctxs[--nch_nctx];
+            nch_ctxs[nch_nctx].hook = NULL;
+            return;
+        }
+    }
 }
 
 static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
@@ -179,8 +200,15 @@ static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
      * their tables to empty on <4.17, so nothing inert reaches here. */
 
     /* Reentrancy: our own passthrough re-trips INT3. */
-    if (!nch_kp_guard_enter())
+    if (!nch_kp_guard_enter()) {
+        /* this_cpu_inc_return already bumped the counter: undo it here.
+         * Leaking the increment would pin this CPU's guard at >0 forever
+         * and turn every hook into a passthrough (observed on 4.4 after
+         * the first re-entrant call — the module went opaque to its own
+         * hiding hooks). */
+        nch_kp_guard_leave();
         return 0;
+    }
 
     ret = fn(regs);
 
@@ -310,6 +338,7 @@ void fh_remove_hook(struct ftrace_hook *hook)
             unregister_kprobe(&hook->kp);
         hook->installed = false;
     }
+    nch_ctx_free(hook);
 }
 
 int fh_install_hooks(struct ftrace_hook *hooks, size_t count)
@@ -319,31 +348,37 @@ int fh_install_hooks(struct ftrace_hook *hooks, size_t count)
      * missing symbol skips THAT hook (matching >=4.17 behavior where
      * fh_install_hooks_optional is the norm) instead of killing init. */
     size_t i;
-    int err;
+    int err, rc = 0;
     for (i = 0; i < count; i++) {
         err = fh_install_hook(&hooks[i]);
         if (err) {
-            /* missing syscall on this kernel — expected; skip quietly */
+            /* missing syscall on this kernel — expected; skip quietly.
+             * Any other failure must not be masked (fail-open). */
             hooks[i].address = 0;
             hooks[i].installed = false;
+            if (err != -ENOENT)
+                rc = err;
         }
     }
-    return 0;
+    return rc;
 }
 
 int fh_install_hooks_optional(struct ftrace_hook *hooks, size_t count)
 {
     size_t i;
-    int err;
+    int err, rc = 0;
     for (i = 0; i < count; i++) {
         err = fh_install_hook(&hooks[i]);
         if (err) {
-            /* missing syscall on this kernel — expected; skip quietly */
+            /* missing syscall on this kernel — expected; skip quietly.
+             * Any other failure must not be masked (fail-open). */
             hooks[i].address = 0;
             hooks[i].installed = false;
+            if (err != -ENOENT)
+                rc = err;
         }
     }
-    return 0;
+    return rc;
 }
 
 void fh_remove_hooks(struct ftrace_hook *hooks, size_t count)

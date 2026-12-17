@@ -99,7 +99,7 @@ def make_payload():
     #              → low entropy bytes mask our data, defeats entropy fingerprint
     now = time.time()
     ts_sec = int(now)
-    ts_usec = int((now % 1) * 1_000_000)
+    ts_usec = int((now % 1) * 1000000)
     ts_bytes = struct.pack('<II', ts_sec, ts_usec)
     nonce = os.urandom(12)
     ts_low32 = ts_sec & 0xffffffff

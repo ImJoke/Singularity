@@ -1,0 +1,19 @@
+# Feature coverage beyond the 36-cell battery — md5 4ffc0364, VM 112 clean rollback, 2026-12-09
+# Module armed proven first (control visible, .cache_ probe invisible).
+inotify IN_CREATE on hidden name : -1 (no event)   [hidden by fsnotify hook]
+inotify IN_CREATE on control     : 32 bytes        [control works]
+chdir into /tmp/plain_cd         : ok
+chdir into /tmp/.cache_cd        : denied
+readlink -> /tmp/plain_dir       : /tmp/plain_dir
+readlink -> hidden path          : empty/denied
+mkdir with hidden-pattern name   : creates, then INVISIBLE to its own creator
+                                   (test -e no, ls no, rmdir ENOENT) — concealment
+                                   working as designed; battery's "mkdir allowed"
+                                   label describes the syscall return, not visibility
+/proc/vmallocinfo                : denied
+/proc/kcore                      : denied
+kallsyms beacon_thread           : 0 (hidden)
+ps count                         : 124 (beacon kthread not enumerable)
+# Not exercised: beacon call-home (3600s interval; needs a listening C2 and an hour),
+# LKRG bypass (LKRG not installed on this VM), boot_camouflage (needs install.sh,
+# the fresh-insmod battery cell is a documented SKIP).

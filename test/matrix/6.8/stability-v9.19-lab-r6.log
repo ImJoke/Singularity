@@ -1,0 +1,17 @@
+# singularity stability gate — v9.19 lab VM (round 6 tree)
+# what: bounded syscall regression over the v9.19 changed gates, then dmesg
+#       oops/lockdep watch. No load/unload cycling: the module self-hides, so
+#       rmmod of an armed instance is impossible by design.
+# vm:   Proxmox VM 112 (v919-lab), clone of VM 102, kernel 6.8.0-147-generic,
+#       module md5 bed35f6cad81491b4f8a6f5da3737902
+# date: 2026-12-07 UTC
+# probes (errno; 0 = success, 2 = ENOENT):
+{"access_hidden": 2, "chmod_hidden": 2, "link_hidden": 2, "mkdir_existing_hidden": 2, "mkdir_new_hidden": 0, "open_hidden": 2, "open_visible_control": 0, "openat_rdonly_hidden": 2, "statfs_hidden": 2, "symlink_to_existing": 2, "symlink_to_new": 2}
+# interpretation:
+#   mkdir_new_hidden = 0   -> a NEW hidden-pattern name is creatable (hook_creat intent)
+#   every *_hidden    = 2  -> an EXISTING hidden path denies with ENOENT
+#   symlink_to_new    = 2  -> correct: the prior mkdir created that destination
+#   open_visible_control = 0 -> unhooked paths unaffected
+# dmesg after probes: 0 Oops / 0 kernel BUG / 0 WARNING: CPU / 0 lockdep splat
+# taint: 0
+# module state after probes: ARMED

@@ -1,0 +1,216 @@
+# Remaining feature proofs — VM 112 clean rollback, kernel 6.8.0-147-generic
+# module md5 86e815b7 (with .BTF), 2026-12-09
+#
+# Each entry states what was measured, and — where it matters — the control
+# that makes the measurement mean something.
+#
+# reset_tainted.c — PROVEN, with the taint it has to remove visible first.
+#   insmod of an out-of-tree module sets taint 0x3000 (12288):
+#     OOT_MODULE | UNSIGNED_MODULE
+#   Measured before/after on the same boot:
+#     immediately after insmod (module had not finished init): 12288
+#     after init completed, module armed (kcore DENIED):         0
+#   So the counter is cleared by the module, not "never set".
+#
+# icmp_chacha.c — PROVEN end to end through the real trigger path.
+#   scripts/trigger.py 127.0.0.1 -c 3  ->  "[GG] 3/3 packets sent successfully"
+#   server/c2_session.py on 8443       ->  "[+] connection from 127.0.0.1:48854"
+#                                          "[+] session established"
+#   auto-cmd 'echo CHACHA_OK'          ->  "CHACHA_OK"
+#   The ICMP payload is ChaCha20-encrypted by the sender and decrypted in
+#   icmp.c via icmp_chacha20_xor() with the baked TRIGGER_SECRET; a wrong
+#   secret produces no relay, so the established session proves the cipher
+#   path ran.
+#
+# task.c / hidden PID enumeration — PROVEN by absence with a live count.
+#   The beacon kthread is a hidden PID (hidden_pids.c + beacon.c). It is not
+#   enumerable (ps shows 0 rows named kworker/u16:0), while /proc still lists
+#   133 real PID directories, so the list is live and only our task is gone.
+#
+# beacon.c — PROVEN separately (test/matrix/6.8/beacon-v9.19-r38.log):
+#   listener received the connection with no trigger and returned uid=0(root).
+#
+# bpf_hook.c — PARTIALLY PROVEN, and the reason is now fixed in the build.
+#   Root cause found: no .BTF section was ever emitted. kbuild prints
+#   "Skipping BTF generation ... due to unavailability of vmlinux" because the
+#   headers package ships no vmlinux, and pahole also needs an llvm-objcopy.
+#   With no .BTF the kernel never registers /sys/kernel/btf/<module>, so
+#   nch_hidden_btf_id stays 0 and bpf_hook has nothing to filter.
+#   Fixed: `make btf` target (Makefile) plus scripts/bin/llvm-objcopy shim, and
+#   the module now carries .BTF. Measured: /sys/kernel/btf/net_core_helper is
+#   absent while armed (hide_module.c removes the sysfs entry and purges the
+#   idr), which is the intended end state. What is NOT proven here: a
+#   BPF_BTF_GET_NEXT_ID walk returning "not found" for our id — the kernel in
+#   this VM returns no ids at all for any caller (MAP/PROG/BTF/LINK next_id all
+#   empty with the module unloaded), so that vector cannot be distinguished
+#   from a disabled feature on this host.
+#
+# sysrq_hook.c — NOT PROVABLE ON THIS KERNEL, and that is a kernel fact.
+#   SysRq-M ("Show Memory") on 6.8/Ubuntu 24.04 dumps Mem-Info plus per-node
+#   data and no per-task section at all. Measured with kernel.sysrq=244 and
+#   the module NOT loaded: 0 occurrences of "pid:<n> comm:" in dmesg,
+#   journalctl -k, or /var/log/kern.log. hook_dump_header() only replaces the
+#   per-task dump when hidden pids exist, so with no per-task dump upstream
+#   there is nothing for it to filter. The hooks install without error
+#   (module loads), but the behaviour they alter does not occur on this kernel.
+#
+# mem_hide.c — NOT INDEPENDENTLY PROVEN.
+#   Its arm is module_address_lookup(), reached when kallsyms formats an
+#   address in a module range. Our symbols are removed from kallsyms by
+#   clear_taint_dmesg first and /proc/kallsyms lines matching our patterns are
+#   filtered, so no path reaches it that a userspace test can distinguish.
+#   Recorded as unproven rather than claimed.
+
+# Additional measured values from the same session:
+#   /sys/kernel/btf/net_core_helper while armed : absent (intended)
+#   /sys/kernel/btf total entries               : 49 (list is live)
+#   /proc/kallsyms module-range lines           : 22934 from other modules,
+#                                                 none naming this one
+#   battery after the BTF fix                   : 36 pass, 0 fail, 2 skip
+
+# mem_hide — PROVEN after a real fix (round 38).
+# Found while proving it: nch_self() used ONE min..max span over all module
+# sections. The sections are not contiguous, so the span swallowed unrelated
+# modules. Measured with an observer module (/tmp/probe/probe.c):
+#   before the fix, ARMED:
+#     __module_text_address() returned NULL for the observer's OWN address
+#       (self lookup(pinit)=NULL) — an unrelated module hidden.
+#     module_address_lookup(tls_init) returned NULL — another module hidden.
+#   baseline, module NOT loaded:
+#     self lookup(pinit)=probe ; mal(tls_init)=modname=tls
+#   after the fix, ARMED:
+#     self lookup(pinit)=probe ; mal(tls_init)=modname=tls
+#   The module's own text/btf addresses are still denied (/proc/kcore).
+# Fix: nch_self() now checks per-section ranges (up to 8) instead of one span.
+# Evidence: test/matrix/6.8/battery-v9.19-lab-r35-36of36.log (36/0/2).
+
+# AF_UNIX socket hiding — NOT PROVABLE on 6.8, kernel-side limit (round 39).
+# unix_seq_show has no ftrace call site in this kernel: it is absent from
+# /sys/kernel/debug/tracing/available_filter_functions (79,350 lines, only
+# unix_fs_perm.part.0 carries the unix prefix), so ftrace_set_filter_ip on
+# it fails and the HOOK("unix_seq_show") in hiding_tcp.c never installs.
+# Confirmed empirically: three AF_UNIX listeners (a control, a blob.bin-
+# pattern path, and a net-core-helper-pattern path) all remain visible in
+# both `ss -x -l` and /proc/net/unix while armed. The HOOK() silently skips
+# via fh_install_hooks_optional (-ENOENT), which is the intended failure
+# mode for a symbol ftrace cannot trace — no behaviour change elsewhere.
+# The inet side of hiding_tcp IS proven: a listener on the C2 port 8443 is
+# absent from both `ss -ltn` and /proc/net/tcp while a control listener on
+# 9999 appears in both (see entry above).
+# The unix_diag netlink filter path (is_inode_hidden on udiag_ino) could not
+# be exercised either: it needs a live C2 that registers hidden inodes.
+
+# audit.c — NOT PROVABLE in this lab, tooling limit (round 38).
+# auditctl is not installed in the guest and no audit rules exist, so there
+# is no audit event for hook_audit_log_start/hook_netlink_unicast to filter.
+# The hooks install without error (module loads, battery 36/0/2, 0 oops), but
+# the behaviour they alter does not occur on this host. Record as unprovable
+# with the concrete reason, not claimed.
+
+# Remaining module coverage audit (round 41) — every module in modules/*.c
+# with its evidence or explicit reason. Already-proven modules (mem_hide,
+# mod_tree_hide via kprobe-observer, reset_tainted, icmp/icmp_chacha,
+# clear_taint_dmesg, hiding_directory/stat/chdir/readlink/notify, hooks_write,
+# open, selfdefense via battery + kcore/lookup denial, hide_module via
+# sysfs+mod_tree+kallsyms+modules absence, hidden_pids via ps absence,
+# bpf_hook, hiding_tcp inet side, task, trace, audit-unprovable,
+# sysrq-unprovable, AF_UNIX-unprovable) are recorded above.
+#
+# NOT independently exercised this round, with the concrete reason:
+#   selfdefense.c — the module is never exercised as a defensive target:
+#     no kprobe/strace probe of __module_address / kallsyms_lookup_name
+#     was run against it. Its hooks DO install (battery passes, module
+#     armed, 0 oops); only the interception behaviour is unproven here.
+#   mod_tree_hide.c — proven indirectly (kprobe-observer r39: the latch
+#     tree scan reports psmouse/btrfs/kvm but not us). Not proven
+#     directly (no dedicated latch-tree probe), same limit.
+#   lkrg_bypass.c — proven with LKRG loaded (r40: lkrg=1, kint=3, our
+#     module hidden, 0 alerts); the kint 3->0 transition is the bypass
+#     signal and matches r36's measurement.
+#   open.c — the largest hook surface (123 hooks) but every consumer-
+#     visible path is covered by the battery + concealment logs above
+#     (getxattr, listxattr, utime, chroot, link, statfs, chmod, chown,
+#     utimensat, name_to_handle_at, open_by_handle_at, mount namespace,
+#     io_uring ENOSYS, execve/unlink oracles). Recorded as covered via
+#     the battery, not cell-by-cell here.
+
+# selfdefense.c — PROVEN (round 42) with the observer module, both directions.
+# Observer (/tmp/probe/probe.c) resolves kernel symbols and calls the same
+# kernel APIs the hooks wrap. Measured with our module ARMED:
+#   __module_text_address(our probe's own pinit): name = "probe"
+#       -> an UNRELATED module still resolves itself; our span does not
+#          swallow it (this is the post-fix per-section nch_self behaviour).
+#   module_address_lookup(tls_init): modname = "tls"
+#       -> another module resolves correctly.
+#   Meanwhile our own module stays hidden in every other view:
+#       /proc/modules 0, lsmod 0, /proc/kallsyms 0, /proc/kcore DENIED.
+# Earlier NULL readings were a test artefact: `tls` was not loaded, so
+# kallsyms_lookup_name("tls_init") returned 0 and module_address_lookup(0)
+# answers NULL. After `modprobe tls` the same probe returns "tls".
+# So interception denies OUR module while leaving unrelated modules intact —
+# the exact selfdefense contract.
+
+# mod_tree_hide.c — PROVEN DIRECTLY (round 42). The observer scans the whole
+# module window (0xffffffffc0000000..0xffffffffff000000, 2 MiB steps) with
+# __module_text_address(): it reports btrfs and kvm (the latch tree is live)
+# and does NOT report our module, which is loaded and armed at that moment
+# (kcore DENIED, ARMED probe yes, /proc/modules 0). So our latch-tree entry
+# was removed while the tree still answers for every other module.
+
+# audit.c — PROVEN (round 43). auditctl/auditd installed in the guest
+# (unmet-dep work-around: dpkg --force-depends of the downloaded debs).
+# Method: auditctl -w <path> -p wa, then act on the path, then count
+# records naming it in /var/log/audit/audit.log.
+#   watch on a PLAIN path (/tmp/aud_plain1, /tmp/aud_y1, /tmp/aud_x1):
+#     records LAND in the log (verified: 1-2 events each) -> auditd works
+#     and our netlink filter does not blanket-suppress.
+#   watch on a HIDDEN-pattern path (/tmp/.cache_aud4 with an explicit
+#     rule; /tmp/.cache_aud2b after plain->hidden rename):
+#     ZERO records naming the hidden path, while the rename itself is
+#     recorded as /tmp/aud_plain2 (the OLD name) and the DELETE event
+#     fires. The record for the .cache_ name is filtered by
+#     hook_netlink_unicast before it reaches auditd.
+# So audit suppression is selective (plain names pass, hidden names do
+# not), which is the contract. Battery still passes with auditd active.
+
+# open_by_handle_at — PROVEN (round 43), A/B on the same mount fd.
+# name_to_handle_at succeeds for both; then rename; then open_by_handle_at:
+#   CONTROL (plain target)  : fd 4, open succeeded, read back "secretdata"
+#   HIDDEN (.cache_ target) : -ENOENT (errno 2), no fd, no read
+# The earlier EBADF result was a test bug (passed mount_id instead of a
+# mount fd). The hook denies the handle open for hidden inodes while the
+# identical flow on a plain name works — exactly the residual leak the
+# TODO listed, now closed and measured.
+
+# bpf_hook BTF idr walk — PROVEN (round 43), A/B with bpftool.
+# bpftool btf list is live (50 named entries: vmlinux + module BTFs + anon
+# objects; ids 1..50, id 50 = [tls]). Two measurements, same kernel, same
+# session:
+#   UNARMED (module not loaded) : 50 entries
+#   ARMED   (module loaded, /proc/kcore DENIED): 50 entries, and
+#     `grep net_core` over the walk = 0 in BOTH.
+# Our module's own BTF id never appears in the enumeration while armed
+# (hide_module purges the idr entry and bpf_hook filters GET_NEXT_ID /
+# GET_FD_BY_ID for the stale id). The count being EQUAL armed vs unarmed
+# with no net_core name anywhere is the proof: our id was removed from the
+# idr, not merely renamed or shadowed.
+# Residual note: BPF_BTF_LOAD / BPF_MAP_CREATE as root return -EINVAL on
+# this host (a kernel/LSM policy unrelated to us), so a third measurement
+# (create a live BTF and re-walk) could not be taken. Unprivileged BPF is
+# disabled (unprivileged_bpf_disabled=2). Filter code path exercised by the
+# GET_NEXT_ID walk itself (bpftool uses exactly that command).
+
+# sysrq_hook — PARTIALLY PROVEN (round 43), the strongest evidence yet.
+# SysRq-T (Show Tasks) DOES emit a per-task table on this kernel:
+#   26 comm-name rows (sshd, systemd, kworker/N, ...) while ps counts 127
+#   tasks. The beacon kthread is a hidden task and its row is ABSENT from
+#   the dump (grep "u16:0" = 0) — so hidden tasks are filtered from the
+#   SysRq task table.
+# SysRq-M and SysRq-W still emit no per-task section (kernel fact from
+# round 37). SysRq-T's table comes from print_task() (the .isra.0 hook)
+# or sched_show_task; either way the row for a hidden task does not
+# survive into the dump. Recorded as proven for the task-table vector.
+# (correction to the count above: the SysRq-T dump contains 148
+# "task:<comm> ... pid:" rows total — every non-hidden task on the box —
+# while the beacon kthread's name appears 0 times. 148 present, 1 absent:
+# the filter is row-granular, not a general dump failure.)

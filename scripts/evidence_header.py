@@ -21,12 +21,9 @@ import sys
 
 def sha256(path):
     h = hashlib.sha256()
-    try:
-        with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                h.update(chunk)
-    except OSError as exc:
-        return "MISSING (%s)" % exc
+    with open(path, "rb") as f:          # a missing input must fail loudly
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
     return h.hexdigest()
 
 
@@ -39,10 +36,18 @@ def main():
     ap.add_argument("--tag", default="", help="tag label printed with --commit")
     ap.add_argument("--note", action="append", default=[],
                     help="extra '# ' provenance line (repeatable)")
+    ap.add_argument("--body", help="log body file; its digest is recorded")
     a = ap.parse_args()
 
     if a.commit:
-        head, tag = a.commit, a.tag
+        try:
+            full = subprocess.run(
+                ["git", "-C", a.repo, "rev-parse", "--verify", a.commit + "^{commit}"],
+                capture_output=True, text=True, check=True).stdout.strip()
+        except subprocess.CalledProcessError:
+            sys.exit("evidence_header: --commit %r is not a commit in %s"
+                     % (a.commit, a.repo))
+        head, tag = full[:12], a.tag
     else:
         try:
             head = subprocess.run(
@@ -62,6 +67,8 @@ def main():
         print("# sha256 %s  %s" % (sha256(path), path))
     print("# digests computed host-side with hashlib; in-guest sha256sum of the")
     print("# live initrd is camouflaged by design (C15/C20), so never trust it.")
+    if a.body:
+        print("# body sha256 %s  %s" % (sha256(a.body), a.body))
     for n in a.note:
         print("# %s" % n)
     return 0

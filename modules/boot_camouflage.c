@@ -20,6 +20,7 @@
  */
 
 #include <linux/stat.h>
+#include "../include/nch_portable.h"
 #include <linux/statfs.h>
 #include <linux/utsname.h>
 #include "../include/core.h"
@@ -72,7 +73,7 @@ notrace static bool bc_read_hash_file(const char *path, char *buf, ssize_t *out)
     f = filp_open(path, O_RDONLY, 0);
     if (IS_ERR(f))
         return false;
-    n = kernel_read(f, buf, 255, &pos);
+    n = nch_kernel_read(f, buf, 255, &pos);
     filp_close(f, NULL);
     if (n < 64)
         return false;
@@ -101,25 +102,34 @@ notrace static void bc_load_hash(void)
     bc_orig_hash[64] = '\0';
 
     p = buf + 64;
-    bc_orig_size       = bc_tok(&p);
-    bc_orig_ctime_sec  = (s64)bc_tok(&p);
-    bc_orig_ctime_nsec = (u32)bc_tok(&p);
-    bc_orig_ino        = bc_tok(&p);
-    bc_orig_dev        = bc_tok(&p);
-    bc_orig_devx       = bc_tok(&p);
-    /* Optional trailing release: only trust a baseline for this kernel. */
-    while (*p == ' ')
-        p++;
-    if (*p && *p != '\n' && *p != '\r') {
-        const char *rel = init_utsname()->release;
-        unsigned int k = 0;
-        while (p[k] && p[k] != '\n' && p[k] != '\r' && p[k] != ' ' && k < 63) {
-            if (p[k] != rel[k])
+    /* Parse into locals first: on a release mismatch the foreign tuple
+     * must not replace the booted kernel's baseline. */
+    {
+        u64 sz = bc_tok(&p);
+        s64 cs = (s64)bc_tok(&p);
+        u32 cn = (u32)bc_tok(&p);
+        u64 ino = bc_tok(&p);
+        u64 dev = bc_tok(&p);
+        u64 devx = bc_tok(&p);
+        while (*p == ' ')
+            p++;
+        if (*p && *p != '\n' && *p != '\r') {
+            const char *rel = init_utsname()->release;
+            unsigned int k = 0;
+            while (p[k] && p[k] != '\n' && p[k] != '\r' && p[k] != ' ' && k < 63) {
+                if (p[k] != rel[k])
+                    return;         /* different kernel: keep the old tuple */
+                k++;
+            }
+            if (rel[k] != '\0')
                 return;
-            k++;
         }
-        if (rel[k] != '\0')
-            return;
+        bc_orig_size       = sz;
+        bc_orig_ctime_sec  = cs;
+        bc_orig_ctime_nsec = cn;
+        bc_orig_ino        = ino;
+        bc_orig_dev        = dev;
+        bc_orig_devx       = devx;
     }
 }
 
@@ -141,6 +151,7 @@ notrace bool bc_stat_hit(u64 ino, u64 dev)
 /* statx reports dev split into major/minor; compare the 12:20 encoding
  * stored as the last .cache_hash field and fall back to inode-only when
  * an older file lacks it. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
 notrace bool bc_statx_hit(u64 ino, u32 major, u32 minor)
 {
     u64 devx = ((u64)major << 20) | minor;
@@ -201,6 +212,17 @@ notrace void bc_statx_fix(struct statx *stx)
         stx->stx_ctime.tv_nsec = bc_orig_ctime_nsec;
     }
 }
+#else
+/* <4.11: statx does not exist (added in 4.11). Hiding_stat's own uses are
+ * version-guarded, so these stubs only satisfy the shared header; callers
+ * that compile here must be unreachable on this kernel. */
+notrace bool bc_statx_hit(u64 ino, u32 major, u32 minor)
+{
+    (void)ino; (void)major; (void)minor;
+    return false;
+}
+notrace void bc_statx_fix(struct statx *stx) { (void)stx; }
+#endif
 
 /* ---------------------------------------------------------------- write hook */
 /* v8.8: hook_sys_write moved to hooks_write.c (single IPMODIFY slot on

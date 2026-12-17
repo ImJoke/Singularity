@@ -348,7 +348,7 @@ singularity/
 | 4.4 | Ubuntu 16.04 | kprobe | systemd kmod-net-mgr (Path C) | C1-C15 (C16/C17 n/a) |
 | 5.4 | Ubuntu 20.04 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.9 log) |
 | 6.1 | Debian 12 | ftrace | initramfs-tools (Path A) | C1-C17 (v8.8 log) |
-| 6.8 | Ubuntu 24.04 | ftrace | initramfs-tools (Path A) | C1-C21 (39/39 PASS, v9.14) |
+| 6.8 | Ubuntu 24.04 | ftrace | initramfs-tools (Path A) | C1-C21 (v9.17: 32 armed / 43 uninstall) |
 | 6.12 | (various) | ftrace | initramfs-tools (Path A) | unverified (no v9 log) |
 
 The hook backend is selected automatically in `hook_helper.h`:
@@ -366,7 +366,8 @@ cd /tmp/singularity
 bash test/matrix/battery.sh
 ```
 
-Runs 23 assertions across C1–C19 (some checks emit two) against the loaded module:
+The per-run total varies by mode: **32** armed, **39** fresh-insmod, **43**
+uninstall (plus the update-chain run). Checks C1–C21 against the loaded module:
 
 | Check | What it verifies |
 |-------|-----------------|
@@ -389,10 +390,12 @@ Runs 23 assertions across C1–C19 (some checks emit two) against the loaded mod
 | C17 | Unlock token exposes artifacts, hidden again on removal |
 | C18 | taint still 0 after late phases |
 | C19 | Uninstall idempotency + initrd free of payload (opt-in) |
+| C20 | `sha256sum` of the live initrd serves the pre-inject baseline digest |
+| C21 | bare renameat/openat2-write/faccessat2 on hidden paths → ENOENT |
 
 **C16 is n/a below 5.1** (io_uring absent); C17 requires the tkprobe/stat spoof
-(>=4.17). All 23 assertions pass on the 6.8 cell (see
-`test/matrix/6.8/battery-final-23of23.log`); persistence-loaded cells skip the
+(>=4.17). All checks pass on the 6.8 cell (see the current
+`test/matrix/6.8/battery-v9.16-*.log` logs); persistence-loaded cells skip the
 fresh-insmod check by design.
 
 ```

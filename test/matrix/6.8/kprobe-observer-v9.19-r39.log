@@ -1,0 +1,45 @@
+# Kernel-side observer for the features that have no userspace surface
+# VM 112, kernel 6.8.0-147-generic, module md5 86e815b7, 2026-12-09
+#
+# Why a probe module: find_module / __module_address / module_address_lookup
+# / walk_system_ram_res are kernel APIs. A userspace test cannot call them,
+# and /proc/kallsyms is already filtered by clear_taint_dmesg, so a kallsyms
+# check proves that filter rather than these hooks. /tmp/probe/probe.c is a
+# read-only observer: it resolves kallsyms_lookup_name through a temporary
+# kprobe (the same technique any module needs on 6.8) and then calls the
+# hooked APIs, printing what they return.
+#
+# Baseline (module NOT loaded):
+#   PRB: find_module(net_core_helper)=0000000000000000
+#   PRB: lookup(do_exit)=ffffffffaab0f760
+#   PRB: lookup(tls_init)=ffffffffc08d6fa0 modaddr=ffffffffc08eb340
+#   -> __module_address() resolves a module-range address normally.
+#
+# Armed (net_core_helper loaded, hide_module ran 20 ms after init; arming
+# proved by control/probe pair before the probe module was loaded):
+#   PRB: find_module(net_core_helper)=0000000000000000
+#   PRB: lookup(do_exit)=ffffffffb930f760
+#   PRB: lookup(tls_init)=ffffffffc0b00fa0 modaddr=ffffffffc0b15340
+#   PRB: scan ffffffffc0600000 -> psmouse
+#   PRB: scan ffffffffc0800000 -> btrfs
+#   PRB: scan ffffffffc0a00000 -> kvm
+#   PRB: scan done, 3 modules resolved
+#
+# Reading of that result:
+#   - The scan walks the whole module window in 2 MiB steps with
+#     __module_address() and reports every module still in the latch tree.
+#     net_core_helper is loaded and armed, yet it is not among the three.
+#     mod_tree_hide.c removed its latch-tree entry; without that removal the
+#     scan would print it the way it prints psmouse/btrfs/kvm.
+#   - find_module() returns NULL for our own name while it still resolves
+#     ordinary modules through the same walk (baseline line and the three
+#     scan hits both come from module-list lookups that work).
+#   - kallsyms_lookup_name() still works for kernel symbols (do_exit,
+#     tls_init), so the observer itself is not broken; the absence of the
+#     module is the hook, not a failed probe.
+#
+# Limit of this evidence: it shows the latch tree and find_module disagree
+# with reality in the intended direction. It does not by itself prove
+# mem_hide's module_address_lookup() arm, because nothing in the probe calls
+# that path (it is reached from kallsyms printing an address, and our
+# symbols are removed from kallsyms first). Recorded as partially covered.

@@ -4,7 +4,7 @@
 
 > *"Shall we give forensics a little work?"*
 
-**Singularity** is a powerful Linux Kernel Module (LKM) rootkit with broad cross-kernel support (3.10 through 6.12; 6.8 is the last fully validated cell). It provides comprehensive stealth capabilities through advanced system call hooking via ftrace (≥4.17) or kprobe (pre-4.17) infrastructure, automatically selected at load time.
+**Singularity** is a powerful Linux Kernel Module (LKM) rootkit with broad cross-kernel support (3.10 through 6.12; 6.8 is the last fully validated cell). It provides comprehensive stealth capabilities through advanced system call hooking via ftrace (≥4.17) or kprobe (pre-4.17) infrastructure, selected at build time from TARGET_KVER.
 
 **Full Research Article (outdated version)**: [Singularity: A Final Boss Linux Kernel Rootkit](https://blog.kyntra.io/Singularity-A-final-boss-linux-kernel-rootkit)
 
@@ -419,7 +419,7 @@ Hidden processes and connections generate zero events visible to eBPF security t
 
 **Disk Forensics**: debugfs, e2fsck (output filtered via write hook)
 
-**Memory Forensics**: LiME (physical pages zeroed via `copy_mc_to_kernel` kprobe), AVML (blocked at /proc/kcore read), Volatility `linux.hidden_modules` / `pstree`
+**Memory Forensics**: LiME (physical pages zeroed via `copy_mc_to_kernel` kprobe), AVML (blocked at /proc/kcore read); Volatility `linux.hidden_modules` may still find the module (mod_tree removal is untested — see OPERATOR)
 
 **Network**: netstat, ss, lsof, tcpdump, wireshark, conntrack, nload, iftop, /proc/net/*
 
@@ -492,7 +492,7 @@ Hidden processes and connections generate zero events visible to eBPF security t
 
 | Kernel Version | Distribution | Status | Notes |
 |---------------|--------------|--------|-------|
-| 6.8.0-147-generic | Ubuntu 24.04 | Stable (v9.14 log) | Primary validated cell, 39/39 |
+| 6.8.0-147-generic | Ubuntu 24.04 | Stable (v9.17 log) | Primary validated cell, 32/32 armed |
 | 6.12.0-174.el10.x86_64 | CentOS Stream 10 | Unverified (v9) | RHEL-based kernel |
 | 6.12.48+deb13-amd64 | Debian 13 (Trixie) | Unverified (v9) | Debian kernel |
 | 6.17.8-300.fc43.x86_64 | Fedora 43 | Unverified (v9) | SELinux enforcing bypass validated (v8) |

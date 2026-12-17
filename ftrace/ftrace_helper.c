@@ -26,10 +26,38 @@ notrace unsigned long *resolve_sym(const char *symname)
     return (unsigned long *)kallsyms_lookup_name_fn(symname);
 }
 
+/* The ia32 wrapper for a 64-bit syscall is named inconsistently across
+ * kernels: __ia32_sys_ia32_pread64 on most 5.x, plain __ia32_sys_pread64 on
+ * Ubuntu 5.4. On a failed resolve of the doubled form, retry the undoubled
+ * name once. Caller frees the returned buffer. */
+static char *fh_name_alias(const char *name)
+{
+    const char *pre = "__ia32_sys_ia32_";
+    size_t lp = strlen(pre);
+    char *alt;
+
+    if (strncmp(name, pre, lp) != 0)
+        return NULL;
+    alt = kmalloc(strlen(name) - 5 + 1, GFP_KERNEL);
+    if (!alt)
+        return NULL;
+    strcpy(alt, "__ia32_sys_");
+    strcat(alt, name + lp);
+    return alt;
+}
+
 notrace int fh_resolve_hook_address(struct ftrace_hook *hook)
 {
     hook->address = (unsigned long)resolve_sym(hook->name);
 
+    if (!hook->address) {
+        char *alt = fh_name_alias(hook->name);
+
+        if (alt) {
+            hook->address = (unsigned long)resolve_sym(alt);
+            kfree(alt);
+        }
+    }
     if (!hook->address) {
         pr_debug("ftrace_helper: unresolved symbol: %s\n", hook->name);
         return -ENOENT;
@@ -54,6 +82,45 @@ void notrace fh_ftrace_thunk(unsigned long ip, unsigned long parent_ip,
 #endif
 }
 
+static void *nch_ftrace_location_fn;
+
+/* Duplicate-site guard: a kernel can export two names (e.g.
+ * __ia32_sys_ia32_pread64 and __ia32_sys_pread64) that resolve to the SAME
+ * address. Two IPMODIFY ops on one function => the second
+ * register_ftrace_function returns -EBUSY and aborts the stage. One hook
+ * per site is enough; the later duplicate is treated as not-needed. */
+#define FH_MAX_ADDR 1024
+static unsigned long fh_addr_tab[FH_MAX_ADDR];
+static int fh_addr_n;
+
+static bool fh_addr_installed(unsigned long addr)
+{
+    int i;
+
+    for (i = 0; i < fh_addr_n; i++)
+        if (fh_addr_tab[i] == addr)
+            return true;
+    return false;
+}
+
+static void fh_addr_record(unsigned long addr)
+{
+    if (fh_addr_n < FH_MAX_ADDR)
+        fh_addr_tab[fh_addr_n++] = addr;
+}
+
+static void fh_addr_forget(unsigned long addr)
+{
+    int i;
+
+    for (i = 0; i < fh_addr_n; i++) {
+        if (fh_addr_tab[i] == addr) {
+            fh_addr_tab[i] = fh_addr_tab[--fh_addr_n];
+            return;
+        }
+    }
+}
+
 notrace int fh_install_hook(struct ftrace_hook *hook)
 {
     int err = fh_resolve_hook_address(hook);
@@ -71,9 +138,38 @@ notrace int fh_install_hook(struct ftrace_hook *hook)
 
     err = ftrace_set_filter_ip(&hook->ops, hook->address, 0, 0);
     if (err) {
-        pr_debug("ftrace_helper: ftrace_set_filter_ip() failed: %d\n", err);
+        /* 4.19-5.x: kallsyms can hand us a site whose record is not a live
+         * ftrace ip (e.g. a text symbol the dynamic ftrace backend never
+         * patched). ftrace_location() normalises to the record address the
+         * backend owns; without it set_filter_ip returns -ENOENT even though
+         * the symbol exists. If even that fails, the site genuinely has no
+         * ftrace record and hooking it would register an ops that never
+         * fires — fail this hook (optional install skips it) rather than
+         * load a half-armed module. */
+        /* ftrace_location is EXPORT_SYMBOL_GPL on 4.19-5.x and not a
+         * versioned export on some 6.x trees, so resolve it at runtime: a
+         * hard reference breaks modpost on kernels that don't export it to
+         * this module class. */
+        {
+            unsigned long (*fl)(unsigned long) = NULL;
+            unsigned long rec;
+            if (!nch_ftrace_location_fn)
+                nch_ftrace_location_fn = (void (*)(unsigned long))resolve_sym("ftrace_location");
+            fl = (unsigned long (*)(unsigned long))nch_ftrace_location_fn;
+            rec = fl ? fl(hook->address) : 0;
+            if (rec)
+                err = ftrace_set_filter_ip(&hook->ops, rec, 0, 0);
+        }
+        if (err) {
+            pr_debug("ftrace_helper: ftrace_set_filter_ip() failed: %d\n", err);
+            hook->address = 0;
+            return err;
+        }
+    }
+    if (fh_addr_installed(hook->address)) {
+        ftrace_set_filter_ip(&hook->ops, hook->address, 1, 0);
         hook->address = 0;
-        return err;
+        return -ENOENT;   /* already hooked by another entry: not needed */
     }
     err = register_ftrace_function(&hook->ops);
     if (err) {
@@ -86,6 +182,7 @@ notrace int fh_install_hook(struct ftrace_hook *hook)
      * the module image got freed -> every later kernel_text_address() read
      * ops->trampoline from unmapped memory (Oops storm). */
     hook->installed = true;
+    fh_addr_record(hook->address);
     return 0;
 }
 
@@ -115,6 +212,7 @@ notrace void fh_remove_hook(struct ftrace_hook *hook)
     if (err)
         pr_err("ftrace_helper: ftrace_set_filter_ip(%s) failed: %d\n",
                hook->name, err);
+    fh_addr_forget(hook->address);
 }
 
 notrace int fh_install_hooks(struct ftrace_hook *hooks, size_t count)
@@ -143,16 +241,16 @@ notrace int fh_install_hooks_optional(struct ftrace_hook *hooks, size_t count)
     for (i = 0; i < count; i++) {
         err = fh_install_hook(&hooks[i]);
         if (err) {
-            /* unresolved symbol: skip it, keep the rest */
+            /* Unresolved symbol: skip it and keep the rest. A real ftrace
+             * registration failure must still surface — a silently loaded
+             * module with no hooks is fail-open. */
             hooks[i].address = 0;
             hooks[i].installed = false;
-            rc = err;
+            if (err != -ENOENT)
+                rc = err;
         }
     }
-    (void)rc;
-    /* Best effort by contract: a kernel that lacks some symbol (CONFIG
-     * IA32_EMULATION=n, optional acct_process, ...) must not fail init. */
-    return 0;
+    return rc;
 }
 
 notrace void fh_remove_hooks(struct ftrace_hook *hooks, size_t count)

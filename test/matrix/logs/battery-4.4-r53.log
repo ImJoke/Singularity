@@ -1,0 +1,94 @@
+PASS: no stale unlock token
+PASS: pre-flight: unarmed baseline (kcore present, taint 0)
+=== C1: decode ===
+PASS: artifacts exist
+=== C2: insmod ===
+PASS: insmod rc=0 (fresh finit_module)
+=== C3: /proc/modules ===
+PASS: hidden from /proc/modules
+=== C4: /sys/module ===
+PASS: hidden from sysfs
+=== C5: kallsyms ===
+PASS: no module symbols in kallsyms (read)
+PASS: no module symbols in kallsyms (pread)
+=== C5b: whole-file secrets and own banners ===
+FAIL: /proc/kcore readable while armed
+FAIL: /proc/kcore readable via symlink
+FAIL: /proc/vmallocinfo readable while armed
+FAIL: dmesg shows 2 module banner lines
+=== C6: readdir hide ===
+PASS: hidden file absent from readdir, control visible
+=== C6b: getdents(78) and ia32 stat probes ===
+PASS: x64 getdents(78) filters hidden, control visible
+FAIL: ia32 stat(106) rc=0 (fixture existed)
+=== C6c: hidden-path oracle hooks ===
+FAIL: hidden-path oracle leak (rc=1): link=0 statfs=0 chmod=0 name_to_handle_at=75 getxattr=61 lgetxattr=61 listxattr=0 llistxattr=0 utime=0 rmdir=20 chroot=20 inotify_add_watch=0 setxattr=0 removexattr=0 fanotify_mark=22 mkdir=17 symlink=17 mount=20
+MISMATCH link got=0 want=2
+MISMATCH statfs got=0 want=2
+MISMATCH chmod got=0 want=2
+MISMATCH name_to_handle_at got=75 want=2
+MISMATCH getxattr got=61 want=2
+MISMATCH lgetxattr got=61 want=2
+MISMATCH listxattr got=0 want=2
+MISMATCH llistxattr got=0 want=2
+MISMATCH utime got=0 want=2
+MISMATCH rmdir got=20 want=2
+MISMATCH chroot got=20 want=2
+MISMATCH inotify_add_watch got=0 want=2
+MISMATCH setxattr got=0 want=2
+MISMATCH removexattr got=0 want=2
+MISMATCH fanotify_mark got=22 want=2
+MISMATCH mkdir got=17 want=2
+MISMATCH symlink got=17 want=2
+MISMATCH mount got=20 want=2
+SKIPPED-ENOSYS fchmodat2 open_tree move_mount
+PROBES 18
+PASS: new hidden-pattern mkdir denied (EACCES by path hook)
+SKIP: existing hidden mkdir not exercised (first create refused, nothing to retry)
+=== C7: stat hide ===
+FAIL: stat succeeded on hidden
+PASS: control file stat OK
+=== C9: kill -59 no longer escalates (feature removed v9.x) ===
+SKIP: signal 59 has no handler (feature removed); default termination, no escalation
+=== C10: oops / WARN / lockdep in dmesg ===
+PASS: 0 oops (662 log lines)
+PASS: 0 kernel WARNING
+PASS: 0 lockdep splats
+=== C11: taint ===
+PASS: taint=0
+=== C12: tracing readable ===
+PASS: trace readable (11 lines)
+=== C8: ICMP→PTY root shell (encrypted relay) ===
+PASS: SHELL_ROOT_OK (encrypted relay)
+=== C15: initrd stat camouflage (ino/size/ctime + fstat) ===
+SKIP: kernel 4.4 < 4.17: kprobe backend has no stat spoof
+=== C16: io_uring disabled while armed ===
+SKIP: kernel 4.4.0-210-generic < 5.1: io_uring absent
+=== C17: unlock token exposes artifacts ===
+PASS: probe hidden while armed
+PASS: artifacts visible with token
+PASS: relock: fresh probe hidden again
+=== C13: hidden C2 port filtered from /proc/net/tcp and ss ===
+PASS: 8443 hidden, control 9999 visible in both views
+=== C14: ftrace liveness + tracefs plausibility (v8.6) ===
+SKIP: kernel <4.17: current_tracer write not attempted
+SKIP: kernel <4.17: AFF not testable
+SKIP: kernel <4.17: tracing_on not testable
+=== C18: taint after late phases ===
+PASS: untainted after C8/C13/C15/C16/C17
+
+CHECK_COUNT 23 7
+SKIPPED_COUNT 7
+=== C22: selfdefense + mod_tree_hide (observer module) ===
+SKIP: observer module not built (make observer) — selfdefense/mod_tree not exercised
+=== C23: open_by_handle_at hidden inode ===
+FAIL: open_by_handle_at leak: HIDDEN ('OPENED', b'secretdata')
+PASS: open_by_handle_at: control still opens
+=== C24: audit record suppression (hidden-process lineage) ===
+SKIP: auditctl/python3 unavailable — audit suppression not exercised
+=== C25: BPF BTF idr walk hides our id ===
+SKIP: bpftool unavailable — BTF idr walk not exercised
+=== C26: SysRq task table filters hidden tasks ===
+SKIP: SysRq-T emits no per-task rows on this kernel
+=== RESULTS: 24 pass, 7 fail, 11 skipped ===
+FAILED

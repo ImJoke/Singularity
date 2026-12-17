@@ -2,11 +2,12 @@
 #include "../include/selfdefense.h"  /* nch_mod_kobj extern */
 #include "../ftrace/hook_helper.h"
 #include <linux/uaccess.h>
-#include <linux/btf.h>
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,18,0)
 #include <linux/umh.h>
+#include <linux/btf.h>   /* struct btf; btf.h landed in 4.18 */
 #else
 #include <linux/kmod.h>
+struct btf;              /* opaque: only touched through resolve_sym */
 #endif
 
 notrace void module_hide_mod_tree(void);

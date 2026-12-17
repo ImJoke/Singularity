@@ -170,6 +170,25 @@ for path in sorted(glob.glob('/boot/initrd.img-*') + glob.glob('/boot/initramfs-
         sys.exit(1)
 sys.exit(0)
 PY
+# The unlock token is hour-granular; strip/initramfs steps can cross the
+# hour boundary, after which every protected path turns ENOENT again and
+# the scan below would report clean on live residue. Refresh the token and
+# re-prove acceptance with a probe file before trusting the residue checks.
+# Fail CLOSED: if the probe cannot be proven visible, the -e checks below
+# are meaningless (they would read ENOENT for hidden-but-present paths), so
+# the run must not report success.
+scan_blind=1
+if [ -f "$UNP" ] && python3 "$UNP" --write >/dev/null 2>&1 && \
+   python3 "$UNP" --verify >/dev/null 2>&1; then
+    rm -f /tmp/.cache_uninstall_probe 2>/dev/null || true
+    : > /tmp/.cache_uninstall_probe 2>/dev/null || true
+    [ -e /tmp/.cache_uninstall_probe ] && scan_blind=0
+    rm -f /tmp/.cache_uninstall_probe 2>/dev/null || true
+fi
+if [ "$scan_blind" = "1" ]; then
+    echo "[!] unlock window not provable — residue scan cannot be trusted"
+    resid=1
+fi
 [ -e /var/lib/.cache_hash ] && { echo "[!] baseline remains"; resid=1; }
 [ -e /etc/initramfs/post-update.d/zz-netcore ] && { echo "[!] update hook remains"; resid=1; }
 [ -d /var/lib/.cache_sys ] && { echo "[!] payload dir remains"; resid=1; }

@@ -1,0 +1,8 @@
+# Stabil v9.19 r14 — md5 f6928b3b, VM 112 (armed after battery), 2026-12-08
+oops                     0
+warn                     0
+lockdep                  0
+taint                    0
+stat_hid                 1
+kcore                    1
+vmalloc                  1

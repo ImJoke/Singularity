@@ -23,7 +23,14 @@ leg() {  # $1=server secret  $2=tag
     sudo -n pkill -f c2_session.py 2>/dev/null; sleep 1
     sudo -n nohup python3 -u "$C2SRV" --listen 8443 \
         --secret "$1" --auto-cmd 'id -u' >"$TMP/$2.out" 2>"$TMP/$2.err" &
-    sleep 1
+    # Slow VMs (4.4/xenial, python3.5) need longer than a second to reach
+    # listen(): a trigger that lands first finds no peer and the one-shot
+    # loader exits, so the leg would see an empty capture.
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -s "$TMP/$2.err" ] && break
+        sleep 0.5
+    done
+    sleep 2
     sudo -n -E TRIGGER_SECRET="$SECRET" \
         python3 "$TOOL/scripts/trigger.py" 127.0.0.1 >/dev/null 2>&1
     sleep 30
@@ -48,45 +55,72 @@ else
     echo "FAIL: wrong secret: out=[$(printf '%s' "$badout" | head -c 160)] err=$(tail -1 "$TMP/bad.err" 2>/dev/null)"; fail=1
 fi
 
-# Leg 3: tampered frame — a corrupted HMAC tag must be rejected before any
-# command is decrypted into the PTY (the tag is not just integrity theatre).
+# Leg 3: tampered frame — a corrupted HMAC tag must be rejected. The
+# positive control and the negative use separate server instances: the
+# first accepted session sets the --auto-cmd "done" flag and the accept
+# loop stops, so a single server cannot serve both probes.
 leg_tamper() {
-    sudo -n pkill -f c2_session.py 2>/dev/null; sleep 1
-    sudo -n nohup python3 -u "$C2SRV" --listen 8443 --secret "$SECRET" \
-        --auto-cmd 'id -u' >"$TMP/tamper.out" 2>"$TMP/tamper.err" &
-    sleep 1
-    C2SRV="$C2SRV" python3 - "$SECRET" <<'PY' 2>/dev/null || true
+    probe() {  # $1=positive|tamper ; exit 0/3 for the positive control
+        C2SRV="$C2SRV" python3 - "$SECRET" "$1" <<'PY'
 import os, socket, struct, sys, time
 sys.path.insert(0, os.path.dirname(os.environ.get("C2SRV", "")))
-from c2_session import Session, chacha20_xor, mac, frame_nonce, recv_exact
+from c2_session import chacha20_xor, mac, frame_nonce, recv_exact
 secret = (sys.argv[1] + "0" * 32).encode()[:32]
+mode = sys.argv[2]
 s = socket.create_connection(("127.0.0.1", 8443), 5)
-s.sendall(os.urandom(29))          # fake TLS record header
+s.sendall(os.urandom(29))
 cn = os.urandom(16)
 s.sendall(cn)
 sn = recv_exact(s, 16, time.monotonic() + 5)
 key = chacha20_xor(cn + sn, secret, cn[:12], 1)[:32]
-ct = chacha20_xor(b"NCH1", key, frame_nonce(1, 0), 0)
-tag = bytearray(mac(key, 1, 0, ct))
-tag[0] ^= 0xFF                      # corrupt the tag
+ct = chacha20_xor(b"NCH1", key, frame_nonce(0, 0), 0)
+tag = bytearray(mac(key, 0, 0, ct))
+if mode == "tamper":
+    tag[0] ^= 0xFF
 s.sendall(struct.pack(">II", len(ct), 0) + ct + bytes(tag))
+if mode == "positive":
+    # NCH2 travels as an encrypted dir-1 frame: length|ctr|ct|tag.
+    ok = False
+    try:
+        ln, ctr = struct.unpack(">II", recv_exact(s, 8, time.monotonic() + 5))
+        rct = recv_exact(s, ln, time.monotonic() + 5)
+        rtag = recv_exact(s, 16, time.monotonic() + 5)
+        ok = (ctr == 0 and rtag == mac(key, 1, 0, rct) and
+              chacha20_xor(rct, key, frame_nonce(1, 0), 0) == b"NCH2")
+    except Exception:
+        ok = False
+    s.close()
+    sys.exit(0 if ok else 3)
 time.sleep(1)
 s.close()
 PY
+    }
+    sudo -n pkill -f c2_session.py 2>/dev/null; sleep 1
+    sudo -n nohup python3 -u "$C2SRV" --listen 8443 --secret "$SECRET" \
+        --auto-cmd 'id -u' >/dev/null 2>"$TMP/pos.err" &
+    sleep 1
+    probe positive; pos=$?
+    sudo -n pkill -f c2_session.py 2>/dev/null; sleep 1
+    sudo -n nohup python3 -u "$C2SRV" --listen 8443 --secret "$SECRET" \
+        --auto-cmd 'id -u' >"$TMP/tamper.out" 2>"$TMP/tamper.err" &
+    sleep 1
+    probe tamper
     sleep 2
     sudo -n pkill -f c2_session.py 2>/dev/null
-    if grep -q 'handshake failed' "$TMP/tamper.err" 2>/dev/null && \
-       ! grep -qx '0' <(tr -d '\r' < "$TMP/tamper.out" 2>/dev/null); then
-        echo "PASS: tampered HMAC tag rejected, no command executed"
+    if [ "$pos" = "3" ]; then
+        echo "FAIL: positive control rejected an intact client frame"; fail=1
+    elif grep -q 'handshake failed' "$TMP/tamper.err" 2>/dev/null && \
+         ! grep -qx '0' <(tr -d '\r' < "$TMP/tamper.out" 2>/dev/null); then
+        echo "PASS: intact frame accepted, tampered HMAC tag rejected"
     else
         echo "FAIL: tampered frame was not rejected"; fail=1
     fi
-    sleep 6   # module trigger cooldown
+    sleep 6
 }
 if python3 -c "import sys; sys.path.insert(0, '$(dirname "$C2SRV")'); import c2_session" 2>/dev/null; then
     leg_tamper
 else
-    echo "SKIP: tamper leg needs the c2_session primitives (not staged)"
+    echo "FAIL: tamper leg needs the c2_session primitives (not staged)"; fail=1
 fi
 
 # Leg 4: large output — exercises the relay's multi-record read + partial
@@ -102,10 +136,13 @@ leg_large() {
         python3 "$TOOL/scripts/trigger.py" 127.0.0.1 >/dev/null 2>&1
     sleep 40
     sudo -n pkill -f c2_session.py 2>/dev/null
-    # The shell prompt follows the output on the same pty, so the last
-    # LINE is not "4000" — the marker must appear anywhere in the stream.
-    if tr -d '\r' < "$TMP/large.out" 2>/dev/null | grep -qx '4000'; then
-        echo "PASS: large relay output complete (seq 1 4000 -> 4000)"
+    # The shell prompt follows the output on the same pty: count the
+    # numbered lines (dropping records must be visible) and check both ends.
+    nseq=$(tr -d '\r' < "$TMP/large.out" 2>/dev/null | grep -cE '^[0-9]+$')
+    if [ "$nseq" = "4000" ] && \
+       tr -d '\r' < "$TMP/large.out" 2>/dev/null | grep -qx '1' && \
+       tr -d '\r' < "$TMP/large.out" 2>/dev/null | grep -qx '4000'; then
+        echo "PASS: large relay output complete (4000 numbered lines, 1..4000)"
     else
         echo "FAIL: large relay output truncated: [$(tr -d '\r' < "$TMP/large.out" 2>/dev/null | tail -c 80)]"; fail=1
     fi

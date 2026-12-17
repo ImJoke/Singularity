@@ -80,10 +80,29 @@ static struct ftrace_hook hooks[] = {
     HOOK("__ia32_sys_fchdir", hook_fchdir32, &orig_fchdir32),
 };
 #else
-/* <4.17: bodies are ftrace-style — registered but inert would crash
- * (NULL RIP, serial-verified). Gated empty until per-hook conversion
- * (P6). See docs/KPROBE_BACKEND.md. */
-static struct ftrace_hook hooks[0];
+/* <4.17: kprobe backend. The plain sys_* wrappers carry the C ABI on
+ * both entry modes, so the path is rdi (same as x64). */
+static notrace int kpf_chdir(struct pt_regs *regs)
+{
+    return nch_k_path_blocked((const char __user *)regs->di) ? -ENOENT : 0;
+}
+static notrace int kpf_fchdir(struct pt_regs *regs)
+{
+    struct fd f = fdget((int)regs->di);
+    struct file *fp = NCH_FD_FILE(f);
+    int ret = 0;
+    if (fp && fp->f_path.dentry && fp->f_path.dentry->d_name.name &&
+        nch_should_hide_name(fp->f_path.dentry->d_name.name))
+        ret = -ENOENT;
+    fdput(f);
+    return ret;
+}
+static int (*kp_chdir)(struct pt_regs *);
+static int (*kp_fchdir)(struct pt_regs *);
+static struct ftrace_hook hooks[] = {
+    HOOK("sys_chdir",  kpf_chdir,  &kp_chdir),
+    HOOK("sys_fchdir", kpf_fchdir, &kp_fchdir),
+};
 #endif
 
 notrace int hiding_chdir_init(void) {

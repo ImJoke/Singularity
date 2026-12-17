@@ -1,0 +1,63 @@
+# Battery v9.19 round 12 — opsec fix: /proc/kcore and /proc/vmallocinfo now denied
+# Kernel: 6.8.0-147-generic; Module md5 174e81ffcf96413e9cb52e7c3674ba10
+# VM 112 clean rollback to pre-battery, single root run, 2026-12-08
+# Root cause: both names were only in the read/pread line-filter list, which
+#   passes filtered content through, and the open path never consulted that list.
+# Fix: is_blocked_proc_path() in open.c denies them on every open-family path;
+#   the read/pread64 paths return -ENOENT instead of filtering.
+# Lab check (armed): open/cat/python all get ENOENT for both; /proc/meminfo OK.
+PASS: no stale unlock token
+=== C1: decode ===
+PASS: artifacts exist
+=== C2: insmod ===
+PASS: insmod rc=0 (fresh finit_module)
+=== C3: /proc/modules ===
+PASS: hidden from /proc/modules
+=== C4: /sys/module ===
+PASS: hidden from sysfs
+=== C5: kallsyms ===
+PASS: no symbols in kallsyms
+=== C6: readdir hide ===
+PASS: hidden file absent from readdir, control visible
+=== C6b: getdents(78) and ia32 stat probes ===
+PASS: x64 getdents(78) filters hidden, control visible
+PASS: ia32 stat(106) hides probe (ENOENT)
+=== C6c: hidden-path oracle hooks ===
+PASS: hidden-path oracles denied (21 path-taking syscalls, exact errno)
+PASS: new hidden-pattern mkdir allowed
+PASS: existing hidden mkdir denied (ENOENT)
+=== C7: stat hide ===
+PASS: stat ENOENT on hidden
+PASS: control file stat OK
+=== C9: kill -59 no longer escalates (feature removed v9.x) ===
+SKIP: signal 59 has no handler (feature removed); default termination, no escalation
+=== C10: oops (fixed grep: Oops:|kernel BUG at) ===
+PASS: 0 oops (734 log lines)
+=== C11: taint ===
+PASS: taint=0
+=== C12: tracing readable ===
+PASS: trace readable (12 lines)
+=== C8: ICMP→PTY root shell (encrypted relay) ===
+PASS: SHELL_ROOT_OK (encrypted relay)
+=== C15: initrd stat camouflage (ino/size/ctime + fstat) ===
+SKIP: fresh-insmod cell: initrd carries no payload baseline
+=== C16: io_uring disabled while armed ===
+PASS: io_uring_setup -> ENOSYS
+PASS: unarmed control: io_uring available with token
+=== C17: unlock token exposes artifacts ===
+PASS: probe hidden while armed
+PASS: artifacts visible with token
+PASS: relock: fresh probe hidden again
+=== C13: hidden C2 port filtered from /proc/net/tcp and ss ===
+PASS: 8443 hidden, control 9999 visible in both views
+=== C14: ftrace liveness + tracefs plausibility (v8.6) ===
+PASS: tracer write intercepted (current_tracer='nop'), no oops
+PASS: AFF plausible (79347)
+PASS: tracing_on roundtrip
+=== C18: taint after late phases ===
+PASS: untainted after C8/C13/C15/C16/C17
+
+CHECK_COUNT 28 0
+SKIPPED_COUNT 2
+=== RESULTS: 28 pass, 0 fail, 2 skipped ===
+ALL_PASS (28 checks)

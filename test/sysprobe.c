@@ -2,6 +2,7 @@
  *
  *   sysprobe oldstat <path>     ia32 syscall 106 (int 0x80) -> rc (expect -2)
  *   sysprobe stat64 <path>      ia32 syscall 195 -> st_size decimal
+ *   sysprobe fstat64 <path>     ia32 syscall 197 (fd from a native open)
  *   sysprobe getdents78 <dir>   x64 syscall 78  -> names, one per line
  *   sysprobe getdents64 <dir>   x64 syscall 217 -> names, one per line
  *
@@ -23,7 +24,10 @@ static long i32(long nr, long a, long b, long c)
     long r;
     __asm__ volatile("int $0x80" : "=a"(r)
                      : "a"(nr), "b"(a), "c"(b), "d"(c) : "memory");
-    return r;
+    /* int 0x80 returns the 32-bit EAX zero-extended into RAX: a -ENOENT
+     * comes back as 4294967294, not -2. Sign-extend the low 32 bits so
+     * callers can compare against errno values. */
+    return (long)(int)r;
 }
 
 /* ia32 struct stat64 (96 bytes) — only st_size is read here. */
@@ -97,6 +101,25 @@ int main(int argc, char **argv)
         snprintf(i32_path, sizeof(i32_path), "%s", argv[2]);
         memset(i32_buf, 0, sizeof(i32_buf));
         rc = i32(195, (long)i32_path, (long)i32_buf, 0);
+        if (rc < 0) {
+            printf("ERR %ld\n", rc);
+            return 0;
+        }
+        printf("%lld\n", (long long)st->st_size);
+        return 0;
+    }
+    if (strcmp(argv[1], "fstat64") == 0) {
+        /* ia32 fstat64 (nr 197): fd from a native open, 96-byte struct. */
+        int fd = open(argv[2], O_RDONLY);
+        struct i32_stat64 *st = (void *)i32_buf;
+        long rc;
+        if (fd < 0) {
+            printf("ERR %d\n", -errno);
+            return 0;
+        }
+        memset(i32_buf, 0, sizeof(i32_buf));
+        rc = i32(197, fd, (long)i32_buf, 0);
+        close(fd);
         if (rc < 0) {
             printf("ERR %ld\n", rc);
             return 0;

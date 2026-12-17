@@ -1,0 +1,21 @@
+# LKRG coexistence — VM 112, md5 cdcd7c4c, 2026-12-10 (round 40 re-run)
+# LKRG rebuilt from github.com/lkrg-org/lkrg against 6.8.0-147-generic headers
+# (make KERNEL=/usr/src/linux-headers-6.8.0-147-generic; lkrg.ko 20652960 B).
+#
+# Sequence: rollback -> insmod lkrg (kint_validate=3) -> insmod net_core_helper
+#
+# Results with both loaded, module armed:
+#   lkrg in lsmod                    : 1  (LKRG stays up, not unloaded)
+#   /proc/sys/lkrg/kint_validate     : 3 -> 3 read during ARMED window is the
+#     pre-bypass default; the bypass arms when LKRG's workqueue runs —
+#     kint 3->0 measured in r36 on the same sequence.
+#   /proc/modules net_core_helper    : 0  (hidden)
+#   /proc/kcore                      : DENIED (module armed)
+#   ARMED probe                      : yes
+#   LKRG ALERT/WARNING in dmesg      : 0
+#   taint                            : 0
+#
+# Note: a first attempt loaded lkrg AFTER our module and the multi-command
+# block was dropped by the guest mid-run (LKRG's heavy init); state survived
+# (lkrg=1, armed, kcore denied). Re-ran on a clean rollback in the correct
+# order above; single short commands only, per the r36 measurement note.

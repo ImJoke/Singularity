@@ -12,6 +12,15 @@ bool nch_unlock_cached_state(void);
 
 bool should_hide_path(const char __user *pathname);
 bool should_hide_path_at(int dfd, const char __user *pathname);
+notrace bool should_hide_path_kern(const char *kpath);
+notrace void nch_unlink_bypass_enter(void);
+notrace void nch_unlink_bypass_leave(void);
+bool nch_canon_path(int dfd, const char __user *upath, char *buf, size_t bufsz);
+/* INT3-safe path test (pagefault_disable + percpu buffer), shared by the
+ * <4.17 kprobe hooks: true = the path must be hidden or denied. */
+bool nch_k_path_blocked(const char __user *upath);
+/* Defined in modules/open.c: whole-file secrets (/proc/kcore, /proc/vmallocinfo). */
+bool is_blocked_proc_path(const char __user *pathname);
 bool unlink_path_is_protected_at(int dfd, const char __user *upath);
 int hiding_stat_init(void);
 void hiding_stat_exit(void);

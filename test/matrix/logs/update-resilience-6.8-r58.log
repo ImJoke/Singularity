@@ -1,0 +1,14 @@
+pre_sha=a39b1942196f282f819db85057c0198304d7368fbc8423dbb1084d35dba1339c
+update_initramfs_rc=0
+post_sha=c0fbc26080466c9dfd7b91495d1cac68fe6f019a36bf6a295c19ebcb0b25243e
+PASS: update-initramfs rc=0
+PASS: image rewritten by the generator+hook
+members=.cache_hash:132 .cache_helper:676192 .cache_sysdata:1295628
+members=.cache_hash:132 .cache_helper:676192 .cache_sysdata:1295628
+PASS: blob member present (1295628 bytes)
+PASS: stager member present
+PASS: baseline member present
+PASS: no stale .new file
+baseline: d446fdc97ea703494e923050120b0052451d25dcb58c117d755f88c24deb3bff 31070956 1797412509 518000000 18 66304 271581184 6.8.0-147-generic
+PASS: baseline keyed to kernel 6.8.0-147-generic
+UPDATE_E2E_PASS

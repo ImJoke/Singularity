@@ -155,21 +155,29 @@ def relay(conn, sess, a):
                     continue
                 data += sess.recv()
                 idle = 0.0
-        except OSError:
+        except (EOFError, OSError):
+            # Peer closed / stream ended: still emit everything collected.
             pass
         sys.stdout.write(data.decode("utf-8", "replace"))
         return
 
     # interactive relay: stdin -> target, target -> stdout
     conn.settimeout(None)
+    # stdin may be closed (systemd, `0<&-`): fileno() would raise ValueError
+    # and tear down an established session with a bare traceback.
+    try:
+        stdin_fd = sys.stdin.fileno()
+    except (AttributeError, ValueError, OSError):
+        stdin_fd = None
     try:
         while True:
-            r, _, _ = select.select([conn, sys.stdin.fileno()], [], [])
+            watch = [conn] if stdin_fd is None else [conn, stdin_fd]
+            r, _, _ = select.select(watch, [], [])
             if conn in r:
                 data = sess.recv()
                 while data:
                     data = data[os.write(1, data):]
-            if sys.stdin.fileno() in r:
+            if stdin_fd is not None and stdin_fd in r:
                 data = os.read(0, 4096)
                 if not data:
                     break

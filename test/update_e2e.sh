@@ -31,6 +31,17 @@ bad() { echo "FAIL: $1"; fail=1; }
 
 sha() { python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
 
+# Snapshot every initrd candidate for this kernel. kernel-install (especially
+# systemd v219) writes BOOT_DIR/initrd under /boot/<machine-id>/<ver>/ rather
+# than updating /boot/initramfs-<ver>.img, so select whichever image changed.
+snap_initrds() {
+    for c in "/boot/$K/initrd" /boot/*/"$K"/initrd \
+             "/boot/initramfs-$K.img" "/boot/initrd.img-$K" \
+             "/boot/initramfs-$K"; do
+        [ -f "$c" ] && printf '%s %s\n' "$c" "$(sha "$c")"
+    done | sort -u
+}
+
 if ! python3 "$UNP" --write >/dev/null 2>&1; then
     echo "FAIL: cannot arm the unlock token (TRIGGER_SECRET unset or invalid)"
     exit 1
@@ -50,11 +61,13 @@ SYSTEMD_MODE=0
 [ -f "$SVC_FILE" ] && SYSTEMD_MODE=1
 echo "systemd_mode=$SYSTEMD_MODE"
 
-pre=$(sha "$I") || { echo "FAIL: cannot read $I"; exit 1; }
+pre_snap=$(snap_initrds)
 if command -v update-initramfs >/dev/null 2>&1; then
     update-initramfs -u >/tmp/upd_tool.log 2>&1
 elif command -v kernel-install >/dev/null 2>&1 && [ -d /etc/kernel/install.d ]; then
-    kernel-install add "$K" /boot >/tmp/upd_tool.log 2>&1
+    KIMG="/boot/vmlinuz-$K"
+    [ -f "$KIMG" ] || KIMG="/usr/lib/modules/$K/vmlinuz"
+    kernel-install add "$K" "$KIMG" >/tmp/upd_tool.log 2>&1
 elif command -v dracut >/dev/null 2>&1; then
     dracut -f "$I" "$K" >/tmp/upd_tool.log 2>&1
 else
@@ -62,7 +75,25 @@ else
     false
 fi
 rc=$?
-post=$(sha "$I") || { echo "FAIL: cannot read $I after the update"; exit 1; }
+post_snap=$(snap_initrds)
+I_NEW=""
+pre=""
+post=""
+while read -r c s; do
+    [ -n "$c" ] || continue
+    old=$(printf '%s\n' "$pre_snap" | awk -v p="$c" '$1==p{print $2; exit}')
+    if [ -z "$old" ] || [ "$old" != "$s" ]; then
+        I_NEW="$c"; pre="${old:-none}"; post="$s"; break
+    fi
+done <<< "$post_snap"
+if [ -z "$I_NEW" ]; then
+    I_NEW="$I"
+    pre=$(printf '%s\n' "$pre_snap" | awk -v p="$I" '$1==p{print $2; exit}')
+    pre="${pre:-none}"
+    post=$(sha "$I") || { echo "FAIL: cannot read $I after the update"; exit 1; }
+fi
+I="$I_NEW"
+echo "chosen_image=$I"
 echo "pre_sha=$pre"
 echo "update_initramfs_rc=$rc"
 echo "post_sha=$post"

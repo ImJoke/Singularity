@@ -29,9 +29,9 @@ for cand in /tmp/tk/scripts/unlock.py /tmp/sing/scripts/unlock.py "$(dirname "$0
     [ -f "$cand" ] && UP="$cand" && break
 done
 if [ -n "$UP" ]; then
-    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+    sudo -n env TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         python3 "$UP" --remove >/dev/null 2>&1 || true
-    if sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+    if sudo -n env TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         python3 "$UP" --verify >/dev/null 2>&1; then
         bad "stale unlock token still valid after --remove"
     else
@@ -264,7 +264,8 @@ echo "=== C6b: getdents(78) and ia32 stat probes ==="
 # the checks cannot silently disappear on a fresh tree.
 if [ ! -x "$NCH_DIR/test/sysprobe" ]; then
     if command -v gcc >/dev/null 2>&1; then
-        gcc -O2 -static -no-pie -o "$NCH_DIR/test/sysprobe" "$NCH_DIR/test/sysprobe.c" 2>/dev/null || true
+        gcc -O2 -static -no-pie -o "$NCH_DIR/test/sysprobe" "$NCH_DIR/test/sysprobe.c" 2>/dev/null \
+            || gcc -O2 -static -o "$NCH_DIR/test/sysprobe" "$NCH_DIR/test/sysprobe.c" 2>/dev/null || true
     fi
     [ -x "$NCH_DIR/test/sysprobe" ] || bad "sysprobe unavailable; ia32 probes cannot be validated"
 fi
@@ -484,7 +485,7 @@ if [ -n "$C2S" ]; then
     sudo -n nohup python3 -u "$C2S" --listen 8443 \
         --secret "$SECRET" --auto-cmd 'id -u' > /tmp/result.txt 2>/tmp/c2.err &
     LPID=$!; sleep 1
-    sudo -n -E TRIGGER_SECRET="$SECRET" python3 "$NCH_DIR/scripts/trigger.py" 127.0.0.1 >/dev/null 2>&1
+    sudo -n env TRIGGER_SECRET="$SECRET" python3 "$NCH_DIR/scripts/trigger.py" 127.0.0.1 >/dev/null 2>&1
     sleep 30
     sudo -n kill $LPID 2>/dev/null; wait 2>/dev/null
     if tr -d '\r' < /tmp/result.txt | grep -qx '0'; then
@@ -523,7 +524,7 @@ if not parts:
     sys.exit(2)
 _early, main, key = parts
 if key != 'cpio':
-    main = subprocess.run(DEC[key], input=main, capture_output=True).stdout
+    main = subprocess.run(DEC[key], input=main, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 # Mirror C19: the .cache_hash member may live in the early cpio or a
 # non-standard layout; scan early+main and report what was searched.
 blob = _early + main
@@ -633,7 +634,7 @@ PY
 )
 [ "$io" = "38" ] && ok "io_uring_setup -> ENOSYS" || bad "io_uring errno=$io"
 # Unarmed control: with the unlock token active the hook must not force ENOSYS.
-sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+sudo -n env TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
     python3 "$NCH_DIR/scripts/unlock.py" --write >/dev/null 2>&1
 io2=$(python3 - <<'PY'
 import ctypes
@@ -643,7 +644,7 @@ l.syscall(425, 8, ctypes.byref(b))
 print(ctypes.get_errno())
 PY
 )
-sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+sudo -n env TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
     python3 "$NCH_DIR/scripts/unlock.py" --remove >/dev/null 2>&1
 [ "$io2" = "0" ] && ok "unarmed control: io_uring available with token" \
     || bad "io_uring errno=$io2 with token (unarmed control failed)"
@@ -670,7 +671,7 @@ if [ "$C17_OK" = "1" ]; then
         ok "probe hidden while armed"
     fi
 fi
-if sudo -n -E TRIGGER_SECRET="$TRIGGER_SECRET" python3 "$NCH_DIR/scripts/unlock.py" --write >/dev/null 2>&1; then
+if _unlock_out=$(sudo -n env TRIGGER_SECRET="$TRIGGER_SECRET" python3 "$NCH_DIR/scripts/unlock.py" --write 2>&1); then
     if [ "$C17_OK" = "1" ]; then
         # The unlock state is cached and refreshed by a 1 Hz work item, so a
         # probe right after the token write can race one refresh tick.
@@ -678,7 +679,7 @@ if sudo -n -E TRIGGER_SECRET="$TRIGGER_SECRET" python3 "$NCH_DIR/scripts/unlock.
         [ -e "$PROBE" ] && ok "artifacts visible with token" || bad "unlock did not expose artifacts"
     fi
     sudo -n rm -f "$PROBE" 2>/dev/null
-    sudo -n -E TRIGGER_SECRET="$TRIGGER_SECRET" python3 "$NCH_DIR/scripts/unlock.py" --remove >/dev/null 2>&1
+    sudo -n env TRIGGER_SECRET="$TRIGGER_SECRET" python3 "$NCH_DIR/scripts/unlock.py" --remove >/dev/null 2>&1
     # Non-vacuous relock: a fresh hidden probe created after the token is gone
     # must be hidden again (checking a deleted path would pass regardless).
     # Only meaningful when the probe was provably created in the first place.
@@ -692,7 +693,7 @@ if sudo -n -E TRIGGER_SECRET="$TRIGGER_SECRET" python3 "$NCH_DIR/scripts/unlock.
     fi
     sudo -n rm -f "$PROBE" 2>/dev/null
 else
-    bad "unlock token write failed"
+    bad "unlock token write failed: $_unlock_out"
 fi
 sudo -n rm -f "$CTRL" 2>/dev/null
 
@@ -829,7 +830,7 @@ if [ "${NCH_BATTERY_UNINSTALL:-0}" = "1" ]; then
     # Stage in the unlock window: the whole /var/lib/.cache_ prefix is
     # write-protected while armed, so armed creates would be denied and every
     # "removed" assertion below would be vacuous.
-    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+    sudo -n env TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         python3 "$NCH_DIR/scripts/unlock.py" --write >/dev/null 2>&1
     sudo -n mkdir -p /var/lib/.cache_sys /etc/initramfs/post-update.d /etc/kernel/install.d
     sudo -n sh -c 'echo x > /var/lib/.cache_sys/blob.bin' 2>/dev/null
@@ -854,7 +855,7 @@ if [ "${NCH_BATTERY_UNINSTALL:-0}" = "1" ]; then
     done
     [ "$STAGED" = "0" ] && ok "window control: all staged artifacts visible" \
         || bad "window control failed (residue checks would be vacuous)"
-    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+    sudo -n env TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         python3 "$NCH_DIR/scripts/unlock.py" --remove >/dev/null 2>&1
     # Fail-closed negative: without TRIGGER_SECRET *and* without config.mk
     # (uninstall auto-sources the secret from it) the uninstall must refuse
@@ -869,15 +870,15 @@ if [ "${NCH_BATTERY_UNINSTALL:-0}" = "1" ]; then
         ok "uninstall refuses without a usable secret"
     fi
     [ "$CFG_MOVED" = "1" ] && mv "$NCH_DIR/config.mk.c19" "$NCH_DIR/config.mk"
-    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+    sudo -n env TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         bash "$NCH_DIR/persist/uninstall.sh" >/tmp/un1.log 2>&1; r1=$?
-    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+    sudo -n env TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         bash "$NCH_DIR/persist/uninstall.sh" >/tmp/un2.log 2>&1; r2=$?
     { [ "$r1" = "0" ] && [ "$r2" = "0" ]; } && ok "uninstall rc=0 on both runs" \
         || bad "uninstall rc=$r1/$r2 (see /tmp/un1.log)"
     # The module is still loaded: a locked stat of /var/lib/.cache_* always
     # reads ENOENT. Verify inside the unlock window so the check can fail.
-    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+    sudo -n env TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         python3 "$NCH_DIR/scripts/unlock.py" --write >/dev/null 2>&1
     [ -e /var/lib/.cache_hash ] && bad "baseline left behind" || ok "baseline removed"
     [ -e /etc/initramfs/post-update.d/zz-netcore ] && bad "update hook left behind" || ok "update hook removed"
@@ -886,7 +887,7 @@ if [ "${NCH_BATTERY_UNINSTALL:-0}" = "1" ]; then
     [ -e /var/lib/.cache_sysdata ] && bad ".cache_sysdata left behind" || ok ".cache_sysdata removed"
     [ -e /etc/kernel/install.d/99-nch-persist.install ] && bad "kernel-install hook left behind" || ok "kernel-install hook removed"
     [ -e /etc/systemd/system/kmod-net-mgr.service ] && bad "systemd unit left behind" || ok "systemd unit absent"
-    sudo -n -E TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
+    sudo -n env TRIGGER_SECRET="${TRIGGER_SECRET:-singtrig-dev-secret-32-bytes-ok!}" \
         python3 "$NCH_DIR/scripts/unlock.py" --remove >/dev/null 2>&1
     if python3 - "$NCH_DIR/persist" <<'PY'
 import glob, subprocess, sys
@@ -907,7 +908,7 @@ for path in paths:
         continue
     _early, main, key = parts
     if key != 'cpio':
-        r = subprocess.run(DEC[key], input=main, capture_output=True)
+        r = subprocess.run(DEC[key], input=main, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if r.returncode != 0:
             bad.append('%s: decompress rc=%d' % (path, r.returncode))
             continue
@@ -1051,7 +1052,7 @@ _AUDITCTL=$(command -v auditctl 2>/dev/null)
 [ -n "$_AUDITCTL" ] || { [ -x /usr/sbin/auditctl ] && _AUDITCTL=/usr/sbin/auditctl; }
 [ -n "$_AUDITCTL" ] || { [ -x /sbin/auditctl ] && _AUDITCTL=/sbin/auditctl; }
 if [ -n "$_AUDITCTL" ] && command -v python3 >/dev/null; then
-    _aud=$(sudo -n -E env AUDITCTL="$_AUDITCTL" python3 - <<'PYAUD'
+    _aud=$(sudo -n env AUDITCTL="$_AUDITCTL" python3 - <<'PYAUD'
 import os, subprocess, time, random, ctypes
 AC = os.environ.get("AUDITCTL", "auditctl")
 log = "/var/log/audit/audit.log"
@@ -1063,11 +1064,11 @@ def cnt(name):
         return sum(1 for l in open(log) if name in l)
     except OSError:
         return 0
-subprocess.run([AC, "-D"], capture_output=True)
+subprocess.run([AC, "-D"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 open(PLAIN, "w").write("x")
 open(HID, "w").write("x")
-subprocess.run([AC, "-w", PLAIN, "-p", "wa"], capture_output=True)
-subprocess.run([AC, "-w", HID, "-p", "wa"], capture_output=True)
+subprocess.run([AC, "-w", PLAIN, "-p", "wa"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+subprocess.run([AC, "-w", HID, "-p", "wa"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 # control: a normal process writes the plain file
 open(PLAIN, "a").write("y")
 # hidden: child renames its comm to ".cache_*" (the loader signature) then
@@ -1084,7 +1085,7 @@ _, status = os.waitpid(pid, 0)
 time.sleep(3)
 c_ctl = cnt(PLAIN)
 c_hid = cnt(HID)
-subprocess.run([AC, "-D"], capture_output=True)
+subprocess.run([AC, "-D"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 for p in (PLAIN, HID):
     try: os.unlink(p)
     except OSError: pass

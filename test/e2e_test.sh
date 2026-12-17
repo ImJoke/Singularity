@@ -192,7 +192,7 @@ if not parts:
     sys.exit(1)
 _e, m, k = parts
 if k != 'cpio':
-    m = subprocess.run(DEC[k], input=m, capture_output=True).stdout
+    m = subprocess.run(DEC[k], input=m, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 names = {clean_name(n) for ar in parse_archives(_e + m)[0]
          for n, _ in ar['entries']}
 sys.exit(0 if any('cache_sysdata' in n for n in names) else 1)

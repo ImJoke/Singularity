@@ -47,7 +47,7 @@ try:
     if comp == 'cpio':
         open(cp, 'wb').write(main)
     else:
-        dec = subprocess.run(DEC[comp], input=main, capture_output=True)
+        dec = subprocess.run(DEC[comp], input=main, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if dec.returncode != 0:
             sys.exit(3)
         open(cp, 'wb').write(dec.stdout)
@@ -62,7 +62,7 @@ try:
         enc_out = open(cp, 'rb').read()
     else:
         enc = subprocess.run(ENC[comp], input=open(cp, 'rb').read(),
-                             capture_output=True)
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if enc.returncode != 0:
             sys.exit(3)
         enc_out = enc.stdout
@@ -94,7 +94,7 @@ try:
         if p2:
             e2, m2, c2 = p2
             if c2 != 'cpio':
-                r2 = subprocess.run(DEC[c2], input=m2, capture_output=True)
+                r2 = subprocess.run(DEC[c2], input=m2, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 m2 = r2.stdout if r2.returncode == 0 else b''
             blob2 = e2 + m2
             # Use the shared artifact list: a partial strip that leaves

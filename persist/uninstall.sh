@@ -157,7 +157,7 @@ for path in sorted(glob.glob('/boot/initrd.img-*') + glob.glob('/boot/initramfs-
     if parts:
         _early, main, key = parts
         if key != 'cpio':
-            r = subprocess.run(DEC[key], input=main, capture_output=True)
+            r = subprocess.run(DEC[key], input=main, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if r.returncode != 0:
                 print('[!] %s: decompress failed rc=%d' % (path, r.returncode))
                 sys.exit(1)

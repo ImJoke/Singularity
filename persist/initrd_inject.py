@@ -103,7 +103,7 @@ def main():
     if comp == 'cpio':
         main = main_comp
     else:
-        dec = subprocess.run(DEC[comp], input=main_comp, capture_output=True)
+        dec = subprocess.run(DEC[comp], input=main_comp, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if dec.returncode != 0:
             print('[inject] decompression failed')
             return 3
@@ -274,7 +274,7 @@ def main():
     if comp == 'cpio':
         enc_out = cpio
     else:
-        enc = subprocess.run(ENC[comp], input=cpio, capture_output=True)
+        enc = subprocess.run(ENC[comp], input=cpio, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if enc.returncode != 0:
             print('[inject] compression failed')
             return 3
@@ -289,7 +289,7 @@ def main():
     if comp == 'cpio':
         emitted = enc_out
     else:
-        rt = subprocess.run(DEC[comp], input=enc_out, capture_output=True)
+        rt = subprocess.run(DEC[comp], input=enc_out, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if rt.returncode != 0:
             print('[inject] emitted stream does not decompress')
             return 3

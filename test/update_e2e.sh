@@ -47,7 +47,7 @@ from cpio_edit import parse_archives, clean_name, entry_data
 d = open(sys.argv[1], 'rb').read()
 _e, m, k = split_initrd(d)
 if k != 'cpio':
-    m = subprocess.run(DEC[k], input=m, capture_output=True).stdout
+    m = subprocess.run(DEC[k], input=m, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 blob = _e + m
 found = {}
 for ar in parse_archives(blob)[0]:
@@ -65,7 +65,7 @@ from cpio_edit import parse_archives, clean_name, entry_data
 d = open(sys.argv[1], 'rb').read()
 _e, m, k = split_initrd(d)
 if k != 'cpio':
-    m = subprocess.run(DEC[k], input=m, capture_output=True).stdout
+    m = subprocess.run(DEC[k], input=m, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 blob = _e + m
 found = {}
 for ar in parse_archives(blob)[0]:

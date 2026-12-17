@@ -43,7 +43,7 @@ def main():
         try:
             full = subprocess.run(
                 ["git", "-C", a.repo, "rev-parse", "--verify", a.commit + "^{commit}"],
-                capture_output=True, text=True, check=True).stdout.strip()
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, check=True).stdout.strip()
         except subprocess.CalledProcessError:
             sys.exit("evidence_header: --commit %r is not a commit in %s"
                      % (a.commit, a.repo))
@@ -52,10 +52,10 @@ def main():
         try:
             head = subprocess.run(
                 ["git", "-C", a.repo, "rev-parse", "--short=12", "HEAD"],
-                capture_output=True, text=True, check=True).stdout.strip()
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, check=True).stdout.strip()
             tag = subprocess.run(
                 ["git", "-C", a.repo, "describe", "--tags", "--exact-match", "HEAD"],
-                capture_output=True, text=True).stdout.strip()
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True).stdout.strip()
         except subprocess.CalledProcessError:
             head, tag = "unknown", ""
 

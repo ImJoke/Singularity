@@ -89,13 +89,18 @@ scpin() { # $1=N $2=local-on-vps $3=dest-in-vm
 }
 
 write_run() { # $1=N — render run.sh from current env (TCG default, KVM opt-in)
-    local n=$1 dir=$LABROOT/lab$n
+    local n=$1
+    local dir=$LABROOT/lab$n kvm_cpu=host
+    # Newer Zen hosts expose features that pre-4.5 kernels mishandle
+    # (e.g. text_poke BUG at boot on 4.4); use the baseline KVM CPU model
+    # for the old-kernel cells unless the caller overrides QEMU_CPU.
+    case "$n" in 6|7|10) kvm_cpu=kvm64 ;; esac
     cellinfo "$n"
     cat > "$dir/run.sh" <<RUN
 #!/bin/bash
 ACCEL="\${QEMU_ACCEL:-tcg}"
 if [ "\$ACCEL" = "kvm" ] && [ ! -r /dev/kvm ]; then ACCEL=tcg; fi
-if [ "\$ACCEL" = "kvm" ]; then CPU="\${QEMU_CPU:-host}"; else CPU="\${QEMU_CPU:-max}"; fi
+if [ "\$ACCEL" = "kvm" ]; then CPU="\${QEMU_CPU:-$kvm_cpu}"; else CPU="\${QEMU_CPU:-max}"; fi
 exec qemu-system-x86_64 -accel "\$ACCEL" -cpu "\$CPU" -smp $SMP -m $MEM \\
   -drive if=${BUS:-virtio},file=$dir/disk.qcow2,format=qcow2 \\
   -drive if=${BUS:-virtio},media=cdrom,file=$dir/seed.iso,format=raw,readonly=on \\
@@ -416,7 +421,7 @@ except Exception as e: print("SHELL_FAIL:", e)
 srv.close()
 PY
 sudo -n setsid python3 /tmp/listen.py > /tmp/result.txt 2>&1 & LP=$!; sleep 1
-sudo -n -E TRIGGER_SECRET="singtrig-dev-secret-32-bytes-ok!" ICMP_MAGIC_SEQ=1337 \
+sudo -n env TRIGGER_SECRET="singtrig-dev-secret-32-bytes-ok!" ICMP_MAGIC_SEQ=1337 \
     python3 /tmp/tk/scripts/trigger.py 127.0.0.1 >/dev/null 2>&1
 ( for _c8k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do sleep 60; echo "C8_ka_${_c8k}"; done ) &
 _C8KA=$!

@@ -344,7 +344,7 @@ audit:
 # -no-pie: int 0x80 truncates pointers to 32 bits; a PIE load address
 # above 4 GB would make every ia32 probe return -EFAULT.
 test/sysprobe: test/sysprobe.c
-	$(CC) -O2 -static -no-pie -o $@ $<
+	$(CC) -O2 -static -no-pie -o $@ $< 2>/dev/null || $(CC) -O2 -static -o $@ $<
 	strip $@ 2>/dev/null || true
 
 # ---- Utilities ----

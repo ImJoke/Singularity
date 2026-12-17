@@ -159,7 +159,7 @@ if not p:
     sys.exit(2)                  # unparsable: do NOT overwrite the baseline
 _e, m, c = p
 if c != 'cpio':
-    r = subprocess.run(DEC[c], input=m, capture_output=True)
+    r = subprocess.run(DEC[c], input=m, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if r.returncode != 0:
         sys.exit(2)              # decompressor failure: uncertain
     m = r.stdout

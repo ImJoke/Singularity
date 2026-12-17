@@ -63,7 +63,7 @@ try:
     if parts:
         _e, main, key = parts
         if key != 'cpio':
-            main = subprocess.run(DEC[key], input=main, capture_output=True).stdout
+            main = subprocess.run(DEC[key], input=main, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
         blob = _e + main
     if b'.cache_sysdata' in blob or b'.cache_helper' in blob:
         raise SystemExit(0)

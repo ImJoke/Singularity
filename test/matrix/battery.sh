@@ -1191,6 +1191,7 @@ libc = ctypes.CDLL(None, use_errno=True)
 libc.syscall.restype = ctypes.c_long
 libc.syscall.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_long]
 NR_BPF = 321
+BTF_LOAD = 18
 GET_NEXT = 23
 GET_FD_BY_ID = 19
 OBJ_INFO = 15
@@ -1200,6 +1201,30 @@ def bpf(cmd, attr):
     ctypes.set_errno(0)
     r = libc.syscall(NR_BPF, cmd, ctypes.byref(b), 128)
     return r, ctypes.get_errno(), bytes(b)
+
+# Positive control: load one tiny valid BTF object (a single INT type).
+# This proves the BTF idr walker works even when the only kernel BTF
+# (module BTF on 5.4/5.10) was removed by our own hiding code.
+_hdr = struct.pack('<HBBIIIII', 0xeb9f, 1, 0, 24, 0, 16, 16, 1)
+_sec = struct.pack('<IIII', 0, 1 << 24, 4, 0)
+_blob = _hdr + _sec + b'\0'
+_buf = ctypes.create_string_buffer(_blob, len(_blob))
+_a = ctypes.create_string_buffer(128)
+struct.pack_into('<QQIIII', _a, 0, ctypes.addressof(_buf), 0, len(_blob), 0, 0, 0)
+ctypes.set_errno(0)
+ctrl_fd = libc.syscall(NR_BPF, BTF_LOAD, ctypes.byref(_a), 128)
+if ctrl_fd < 0:
+    sys.stdout.write("ERR btf_load errno=%d\n" % ctypes.get_errno())
+    sys.exit(1)
+_info = ctypes.create_string_buffer(32)
+_a = ctypes.create_string_buffer(128)
+struct.pack_into('<IIQ', _a, 0, ctrl_fd, 32, ctypes.addressof(_info))
+ctypes.set_errno(0)
+_ir = libc.syscall(NR_BPF, OBJ_INFO, ctypes.byref(_a), 128)
+if _ir < 0:
+    sys.stdout.write("ERR ctrl_info errno=%d\n" % ctypes.get_errno())
+    sys.exit(1)
+ctrl_id = struct.unpack_from('<I', bytes(_info), 12)[0]
 
 ids = []
 cur = 0
@@ -1215,6 +1240,8 @@ for _ in range(100000):
         break
     ids.append(nid)
     cur = nid
+ctrl_seen = 1 if ctrl_id in ids else 0
+os.close(ctrl_fd)
 
 ours = 0
 named = 0
@@ -1247,22 +1274,20 @@ for bid in ids:
             if b'net_core' in nm:
                 ours += 1
     os.close(fd)
-print("COUNT %d NAMED %d OURS %d" % (len(ids), named, ours))
+print("COUNT %d NAMED %d OURS %d CTRL %d SEEN %d" % (len(ids), named, ours, ctrl_id, ctrl_seen))
 PYBTF
 )
     _rc=$?
     _cnt=$(printf '%s\n' "$_btfout" | sed -n 's/^COUNT \([0-9]*\).*/\1/p')
     _nam=$(printf '%s\n' "$_btfout" | sed -n 's/.*NAMED \([0-9]*\).*/\1/p')
     _ours=$(printf '%s\n' "$_btfout" | sed -n 's/.*OURS \([0-9]*\).*/\1/p')
-    _sysn=$(find /sys/kernel/btf -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)
+    _seen=$(printf '%s\n' "$_btfout" | sed -n 's/.*SEEN \([0-9]*\).*/\1/p')
     if [ "$_rc" -ne 0 ] || [ -z "$_cnt" ]; then
         bad "bpf_hook: raw BTF idr walk failed (rc=$_rc): $(printf '%s' "$_btfout" | head -1)"
-    elif [ "$_cnt" -eq 0 ] && [ "${_sysn:-0}" -eq 0 ]; then
-        ok "bpf_hook: kernel has no registered BTF objects (idr empty, sysfs empty)"
-    elif [ "$_cnt" -eq 0 ]; then
-        bad "bpf_hook: idr walk empty but /sys/kernel/btf has $_sysn entries — walk broken"
+    elif [ "${_seen:-0}" -ne 1 ]; then
+        bad "bpf_hook: idr walk did not return loaded control BTF id ($_btfout)"
     elif [ "${_ours:-0}" -eq 0 ]; then
-        ok "bpf_hook: our BTF id absent from the idr walk ($_cnt entries, $_nam named)"
+        ok "bpf_hook: our BTF id absent from the idr walk ($_cnt entries incl. control, $_nam named)"
     else
         bad "bpf_hook: BTF id LEAKS via idr walk ($_ours entries)"
     fi

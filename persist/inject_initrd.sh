@@ -25,7 +25,7 @@ case "$_img" in
     *) REL=$(basename "$(dirname "$INITRD")");;
 esac
 REFRESH=0
-[ "$(readlink -f "$INITRD")" = "$(readlink -f "/boot/initrd.img-$(uname -r)")" ] && REFRESH=1
+[ "$REL" = "$(uname -r)" ] && REFRESH=1
 
 [ -f "$BLOB" ] && [ -f "$STAGER" ] && [ -f "$INITRD" ] || exit 3
 [ -f "$HASH" ] || printf '0 0 0 0 0 0 0\n' > "$HASH" 2>/dev/null || true

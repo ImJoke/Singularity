@@ -12,8 +12,18 @@
 set -u
 TREE="${NCH_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 K="$(uname -r)"
-I="/boot/initrd.img-$K"
+if [ -f "/boot/initrd.img-$K" ]; then
+    I="/boot/initrd.img-$K"
+elif [ -f "/boot/initramfs-$K.img" ]; then
+    I="/boot/initramfs-$K.img"
+elif [ -f "/boot/initramfs-$K" ]; then
+    I="/boot/initramfs-$K"
+else
+    I="/boot/initrd.img-$K"
+fi
 UNP="$TREE/scripts/unlock.py"
+SVC_FILE=/etc/systemd/system/kmod-net-mgr.service
+PAYLOAD_DIR=/var/lib/.cache_sys
 fail=0
 
 ok()  { echo "PASS: $1"; }
@@ -32,13 +42,25 @@ trap 'python3 "$UNP" --remove >/dev/null 2>&1 || true' EXIT INT TERM
 wait_n=0
 for _ in 1 2 3 4 5 6 7 8; do
     wait_n=$((wait_n + 1))
-    [ -f "$TREE/dist/blob.bin" ] && break
+    { [ -f "$SVC_FILE" ] || [ -f /var/lib/.cache_hash ]; } && break
     sleep 1
 done
 echo "unlock_wait_ticks=$wait_n"
+SYSTEMD_MODE=0
+[ -f "$SVC_FILE" ] && SYSTEMD_MODE=1
+echo "systemd_mode=$SYSTEMD_MODE"
 
 pre=$(sha "$I") || { echo "FAIL: cannot read $I"; exit 1; }
-update-initramfs -u >/tmp/upd_tool.log 2>&1
+if command -v update-initramfs >/dev/null 2>&1; then
+    update-initramfs -u >/tmp/upd_tool.log 2>&1
+elif command -v kernel-install >/dev/null 2>&1 && [ -d /etc/kernel/install.d ]; then
+    kernel-install add "$K" /boot >/tmp/upd_tool.log 2>&1
+elif command -v dracut >/dev/null 2>&1; then
+    dracut -f "$I" "$K" >/tmp/upd_tool.log 2>&1
+else
+    echo "no initramfs update tool available" >/tmp/upd_tool.log
+    false
+fi
 rc=$?
 post=$(sha "$I") || { echo "FAIL: cannot read $I after the update"; exit 1; }
 echo "pre_sha=$pre"
@@ -48,6 +70,29 @@ echo "post_sha=$post"
 [ "$rc" = "0" ] && ok "update-initramfs rc=0" || bad "update-initramfs rc=$rc"
 [ "$pre" != "$post" ] && ok "image rewritten by the generator+hook" \
     || bad "image unchanged (hook did not re-inject)"
+
+if [ "$SYSTEMD_MODE" = "1" ]; then
+    systemctl is-enabled --quiet kmod-net-mgr.service 2>/dev/null \
+        && ok "systemd persistence unit still enabled" \
+        || bad "systemd persistence unit disabled/missing"
+    [ -f "$PAYLOAD_DIR/blob.bin" ] && [ -f "$PAYLOAD_DIR/stager" ] \
+        && ok "rootfs payload survived initramfs update" \
+        || bad "rootfs payload missing after update"
+    [ "$(stat -c %a "$PAYLOAD_DIR/stager" 2>/dev/null)" = "700" ] \
+        && ok "stager mode 0700" || bad "stager mode wrong"
+    [ "$(stat -c %a "$PAYLOAD_DIR/blob.bin" 2>/dev/null)" = "600" ] \
+        && ok "blob mode 0600" || bad "blob mode wrong"
+    if [ "$fail" = "0" ]; then
+        echo "UPDATE_E2E_PASS"
+    else
+        echo "UPDATE_E2E_FAIL"
+        echo "--- diagnostics ---"
+        systemctl status kmod-net-mgr.service --no-pager 2>&1 | head -n 20
+        ls -la "$PAYLOAD_DIR" 2>&1
+        tail -n 80 /tmp/upd_tool.log 2>&1
+    fi
+    exit "$fail"
+fi
 
 python3 - "$I" "$TREE" <<'PY'
 import subprocess, sys
@@ -121,13 +166,14 @@ else
     echo "--- diagnostics ---"
     echo "kernel=$(uname -r) id=$(id -u)"
     ls -la "$TREE/dist/blob.bin" 2>&1
-    ls -la /var/lib/.cache_sys 2>&1
+    ls -la "$PAYLOAD_DIR" 2>&1
     echo "inject.log:"
-    cat /var/lib/.cache_sys/inject.log 2>&1
+    cat "$PAYLOAD_DIR/inject.log" 2>&1
     echo "baseline file:"
     cat /var/lib/.cache_hash 2>&1
-    echo "hook dir:"
+    echo "hook dirs:"
     ls -la /etc/initramfs/post-update.d 2>&1
+    ls -la /etc/kernel/install.d 2>&1
     echo "upd_tool.log tail:"
     tail -n 80 /tmp/upd_tool.log 2>&1
 fi

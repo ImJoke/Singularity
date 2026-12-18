@@ -186,7 +186,7 @@ static notrace asmlinkage long hook_open(const struct pt_regs *regs)
     const char __user *pathname = (const char __user *)regs->di;
     int flags = (int)regs->si;
     if (should_hide_path(pathname) &&
-        (!(flags & O_CREAT) || nch_path_exists(AT_FDCWD, pathname)))
+        !(flags & O_CREAT))
         return -ENOENT;
     if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(AT_FDCWD, pathname))
         return -ENOENT;
@@ -205,7 +205,7 @@ static notrace asmlinkage long hook_open32(const struct pt_regs *regs)
     const char __user *pathname = (const char __user *)regs->bx;
     int flags = (int)regs->cx;
     if (should_hide_path(pathname) &&
-        (!(flags & O_CREAT) || nch_path_exists(AT_FDCWD, pathname)))
+        !(flags & O_CREAT))
         return -ENOENT;
     if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(AT_FDCWD, pathname))
         return -ENOENT;
@@ -224,7 +224,7 @@ static notrace asmlinkage long hook_open32_compat(const struct pt_regs *regs)
     const char __user *pathname = (const char __user *)regs->bx;
     int flags = (int)regs->cx;
     if (should_hide_path(pathname) &&
-        (!(flags & O_CREAT) || nch_path_exists(AT_FDCWD, pathname)))
+        !(flags & O_CREAT))
         return -ENOENT;
     if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(AT_FDCWD, pathname))
         return -ENOENT;
@@ -325,7 +325,7 @@ static notrace asmlinkage long hook_openat(const struct pt_regs *regs)
     const char __user *pathname = (const char __user *)regs->si;
     int flags = (int)regs->dx;
     if (should_hide_path_at(dfd, pathname) &&
-        (!(flags & O_CREAT) || nch_path_exists(dfd, pathname)))
+        !(flags & O_CREAT))
         return -ENOENT;
     if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(dfd, pathname))
         return -ENOENT;
@@ -393,7 +393,7 @@ static notrace asmlinkage long hook_openat32(const struct pt_regs *regs)
     const char __user *pathname = (const char __user *)regs->cx;
     int flags = (int)regs->dx;
     if (should_hide_path_at(dfd, pathname) &&
-        (!(flags & O_CREAT) || nch_path_exists(dfd, pathname)))
+        !(flags & O_CREAT))
         return -ENOENT;
     if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(dfd, pathname))
         return -ENOENT;
@@ -415,7 +415,7 @@ static notrace asmlinkage long hook_openat32_compat(const struct pt_regs *regs)
     const char __user *pathname = (const char __user *)regs->cx;
     int flags = (int)regs->dx;
     if (should_hide_path_at(dfd, pathname) &&
-        (!(flags & O_CREAT) || nch_path_exists(dfd, pathname)))
+        !(flags & O_CREAT))
         return -ENOENT;
     if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(dfd, pathname))
         return -ENOENT;
@@ -462,7 +462,7 @@ static notrace asmlinkage long hook_openat2_32(const struct pt_regs *regs)
     if (how && get_user(flags, (__u64 __user *)how) != 0)
         flags = 0;
     if (should_hide_path_at(dfd, pathname) &&
-        (!(flags & O_CREAT) || nch_path_exists(dfd, pathname)))
+        !(flags & O_CREAT))
         return -ENOENT;
     if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(dfd, pathname))
         return -ENOENT;
@@ -509,7 +509,7 @@ static asmlinkage long hook_openat2(const struct pt_regs *regs)
     if (how && get_user(flags, (__u64 __user *)how) != 0)
         flags = 0;
     if (should_hide_path_at(dfd, pathname) &&
-        (!(flags & O_CREAT) || nch_path_exists(dfd, pathname)))
+        !(flags & O_CREAT))
         return -ENOENT;
     if ((flags & O_ACCMODE) != O_RDONLY && nch_write_blocked(dfd, pathname))
         return -ENOENT;

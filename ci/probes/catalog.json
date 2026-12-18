@@ -128,6 +128,18 @@
       ],
       "suspected_file": "modules/hiding_stat.c",
       "suspected_line": 206
+    },
+    {
+      "id": "open_ocreat_existing_content",
+      "surface": "fs_metadata",
+      "syscall": "openat,read",
+      "description": "Content of an existing hidden-pattern file must not be readable through an open(O_CREAT) fd (O_RDONLY or O_RDWR); armed must deny the reopen or return no bytes, clean must read the payload.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/open.c",
+      "suspected_line": 188,
+      "script": "open_ocreat_existing_content.sh"
     }
   ]
 }

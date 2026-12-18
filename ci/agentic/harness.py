@@ -20,6 +20,7 @@ import argparse
 import concurrent.futures
 import datetime as dt
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -140,15 +141,31 @@ def extract_json(text: str) -> Any:
 
 
 # ----------------------------------------------------------------------------- LLM client
+def _content_text(content: Any) -> str:
+    if content is None:
+        return ""
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, dict):
+                parts.append(str(part.get("text", "")))
+            else:
+                parts.append(str(part))
+        return "".join(parts)
+    return str(content)
+
+
 class LLM:
     def __init__(self, *, api_key: str, base_url: str, model: str,
-                 timeout: int = 180, retries: int = 3, temperature: float = 0.2) -> None:
+                 timeout: int = 180, retries: int = 3, temperature: float = 0.2,
+                 reasoning_effort: Optional[str] = "none") -> None:
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout
         self.retries = retries
         self.temperature = temperature
+        self.reasoning_effort = reasoning_effort
         self.last_finish_reason = ""
         self.last_usage: Any = None
         self.last_reasoning_chars = 0
@@ -161,6 +178,7 @@ class LLM:
             "model": self.model,
             "temperature": self.temperature,
             "max_tokens": max_tokens,
+            "stream": True,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -168,6 +186,8 @@ class LLM:
         }
         if json_mode and self.json_mode_supported is not False:
             payload["response_format"] = {"type": "json_object"}
+        if self.reasoning_effort:
+            payload["reasoning_effort"] = self.reasoning_effort
         body = json.dumps(payload).encode()
         last_err = ""
         for attempt in range(1, self.retries + 1):
@@ -182,26 +202,58 @@ class LLM:
                 method="POST",
             )
             try:
+                content_parts: List[str] = []
+                reasoning_chars = 0
+                finish_reason = ""
+                usage: Any = None
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                    data = json.loads(resp.read().decode("utf-8", "replace"))
-                choice = data["choices"][0]
-                message = choice["message"]
-                content = message.get("content")
-                if isinstance(content, list):
-                    parts = []
-                    for part in content:
-                        if isinstance(part, dict):
-                            parts.append(str(part.get("text", "")))
-                        else:
-                            parts.append(str(part))
-                    content = "".join(parts)
-                if content is None:
-                    content = ""
-                content = str(content)
-                reasoning = message.get("reasoning_content")
-                self.last_finish_reason = str(choice.get("finish_reason") or "")
-                self.last_usage = data.get("usage")
-                self.last_reasoning_chars = len(reasoning) if isinstance(reasoning, str) else 0
+                    if payload.get("stream"):
+                        for raw_line in resp:
+                            line = raw_line.decode("utf-8", "replace").strip()
+                            if not line.startswith("data:"):
+                                continue
+                            data_str = line[5:].strip()
+                            if data_str == "[DONE]":
+                                break
+                            try:
+                                event = json.loads(data_str)
+                            except ValueError:
+                                continue
+                            if not isinstance(event, dict):
+                                continue
+                            if event.get("error"):
+                                raise ValueError(f"stream error: {str(event.get('error'))[:300]}")
+                            if event.get("usage") is not None:
+                                usage = event.get("usage")
+                            choices = event.get("choices") or []
+                            if not choices:
+                                continue
+                            choice = choices[0] or {}
+                            if choice.get("finish_reason"):
+                                finish_reason = str(choice.get("finish_reason"))
+                            delta = choice.get("delta")
+                            if not isinstance(delta, dict):
+                                msg = choice.get("message")
+                                delta = msg if isinstance(msg, dict) else {}
+                            reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+                            if isinstance(reasoning, str):
+                                reasoning_chars += len(reasoning)
+                            part = _content_text(delta.get("content"))
+                            if part:
+                                content_parts.append(part)
+                    else:
+                        data = json.loads(resp.read().decode("utf-8", "replace"))
+                        choice = (data.get("choices") or [{}])[0] or {}
+                        message = choice.get("message") or {}
+                        content_parts.append(_content_text(message.get("content")))
+                        reasoning = message.get("reasoning_content")
+                        reasoning_chars = len(reasoning) if isinstance(reasoning, str) else 0
+                        finish_reason = str(choice.get("finish_reason") or "")
+                        usage = data.get("usage")
+                content = "".join(content_parts)
+                self.last_finish_reason = finish_reason
+                self.last_usage = usage
+                self.last_reasoning_chars = reasoning_chars
                 self.last_content_chars = len(content)
                 if not content.strip():
                     raise ValueError(
@@ -218,14 +270,24 @@ class LLM:
                 except Exception:
                     pass
                 last_err = f"HTTPError: {exc} {detail}"
+                if exc.code == 400 and "reasoning_effort" in payload:
+                    payload.pop("reasoning_effort", None)
+                    body = json.dumps(payload).encode()
+                    log(f"LLM endpoint rejected reasoning_effort (HTTP 400); retrying without it: {detail[:160]}")
+                    continue
                 if (json_mode and "response_format" in payload and exc.code == 400):
                     self.json_mode_supported = False
                     payload.pop("response_format", None)
                     body = json.dumps(payload).encode()
                     log(f"LLM endpoint rejected response_format (HTTP 400); retrying without it: {detail[:160]}")
                     continue
+                if exc.code == 400 and payload.get("stream"):
+                    payload.pop("stream", None)
+                    body = json.dumps(payload).encode()
+                    log(f"LLM endpoint rejected streaming (HTTP 400); retrying without it: {detail[:160]}")
+                    continue
                 time.sleep(min(30, 2 ** attempt))
-            except (urllib.error.URLError, KeyError, ValueError) as exc:
+            except (urllib.error.URLError, OSError, KeyError, ValueError, http.client.HTTPException) as exc:
                 last_err = f"{type(exc).__name__}: {exc}"
                 if isinstance(exc, ValueError) and str(exc).startswith("empty content"):
                     log(f"LLM response diagnostic: {last_err}")

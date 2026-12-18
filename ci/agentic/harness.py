@@ -636,6 +636,114 @@ def source_digest(max_files: int = 40, max_bytes: int = 300000) -> str:
     return "\n\n".join(chunks)
 
 
+BLUE_SOURCE_MAX_CHARS = max(50000, int(os.environ.get("AGENTIC_BLUE_SOURCE_CHARS", "240000")))
+BLUE_MODULE_PRIORITY = (
+    "modules/hooks_write.c",
+    "modules/hiding_directory.c",
+    "modules/hiding_stat.c",
+    "modules/hiding_tcp.c",
+    "modules/hide_module.c",
+    "modules/boot_camouflage.c",
+    "modules/audit.c",
+    "modules/selfdefense.c",
+    "modules/bpf_hook.c",
+    "modules/open.c",
+    "modules/clear_taint_dmesg.c",
+    "modules/hidden_inodes.c",
+    "modules/hidden_patterns.c",
+    "modules/hidden_pids.c",
+    "modules/hiding_chdir.c",
+    "modules/hiding_notify.c",
+    "modules/hiding_readlink.c",
+    "modules/mod_tree_hide.c",
+    "modules/task.c",
+    "modules/trace.c",
+    "modules/sysrq_hook.c",
+    "modules/lkrg_bypass.c",
+    "modules/icmp.c",
+    "modules/beacon.c",
+    "modules/pid_probes.c",
+    "modules/icmp_chacha.c",
+    "modules/mem_hide.c",
+    "modules/reset_tainted.c",
+)
+
+
+def blue_source_context(finding: Dict[str, Any],
+                        max_chars: int = BLUE_SOURCE_MAX_CHARS) -> str:
+    """Full-file source excerpt with the suspected file and headers first.
+
+    Blue must copy exact literal find blocks, so never start mid-file and never
+    let the alphabetical order of modules hide the suspected module behind
+    clear_taint_dmesg.c (the old 120 KB prefix stopped inside that file).
+    """
+    chunks: List[str] = []
+    included: set[str] = set()
+    omitted: List[str] = []
+    total = 0
+
+    def add_file(path: Path, *, required: bool = False) -> None:
+        nonlocal total
+        rel = str(path.relative_to(REPO_ROOT))
+        if rel in included or rel == "include/loader_blob.h":
+            return
+        try:
+            data = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return
+        chunk = f"## {rel}\n{data}"
+        if not required and total + len(chunk) > max_chars:
+            omitted.append(rel)
+            return
+        included.add(rel)
+        chunks.append(chunk)
+        total += len(chunk)
+
+    def resolve_rel(rel: str) -> Optional[Path]:
+        rel = rel.strip()
+        if not ALLOWED_EDIT_RE.fullmatch(rel):
+            return None
+        try:
+            path = (REPO_ROOT / rel).resolve()
+            path.relative_to(REPO_ROOT.resolve())
+        except (OSError, ValueError):
+            return None
+        return path if path.is_file() else None
+
+    suspected = str(finding.get("suspected_file", "") or "").strip()
+    suspected_path = resolve_rel(suspected)
+    if suspected_path is not None:
+        add_file(suspected_path, required=True)
+    else:
+        chunks.append(f"(suspected source file not found: {suspected or 'unset'})")
+
+    # All editable headers except the 3.5 MB generated loader blob.
+    for path in sorted((REPO_ROOT / "include").glob("*.h")):
+        if path.name != "loader_blob.h":
+            add_file(path, required=True)
+
+    # Any files explicitly named in the finding evidence come next.
+    finding_text = json.dumps(finding, sort_keys=True)
+    referenced = sorted(set(re.findall(
+        r"\b(?:modules|include)/[A-Za-z0-9_.-]+\.(?:c|h)\b", finding_text,
+    )))
+    for rel in referenced:
+        path = resolve_rel(rel)
+        if path is not None:
+            add_file(path)
+
+    for rel in BLUE_MODULE_PRIORITY:
+        path = resolve_rel(rel)
+        if path is not None:
+            add_file(path)
+    for path in sorted((REPO_ROOT / "modules").glob("*.c")):
+        add_file(path)
+
+    if omitted:
+        chunks.append("## Omitted files (context budget)\n" + ", ".join(omitted))
+    return "\n\n".join(chunks)
+
+
 # ----------------------------------------------------------------------------- red
 def _worker_prompt(base_ctx: str, probes: List[Dict[str, Any]],
                    per_worker: int) -> str:
@@ -869,12 +977,15 @@ def _normalize_blue(data: Any) -> Optional[Dict[str, Any]]:
 
 def blue_patch(llm: LLM, finding: Dict[str, Any], *, retries: int) -> Optional[Dict[str, Any]]:
     system = read_prompt("blue_prompt.md")
+    source_context = blue_source_context(finding)
+    log(f"blue source context: finding={finding.get('finding_id', '?')} "
+        f"chars={len(source_context)}")
     user = textwrap.dedent(f"""
         Confirmed finding JSON:
         {json.dumps(finding, indent=2)[:14000]}
 
-        Current source excerpt (modules/*.c):
-        {source_digest()[:120000]}
+        Current source excerpt (full files, suspected file first, headers, related modules):
+        {source_context}
 
         Return ONLY the JSON schema from your instructions:
         {{"summary":"...", "edits":[{{"path":"modules/foo.c","find":"exact old text","replace":"new text"}}],

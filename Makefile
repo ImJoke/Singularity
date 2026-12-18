@@ -63,6 +63,7 @@ $(MODULE_NAME)-objs := main.o \
     modules/hooks_write.o \
     modules/hiding_chdir.o \
     modules/hiding_readlink.o \
+    modules/hiding_maps.o \
     modules/open.o \
     modules/bpf_hook.o \
     modules/icmp.o \

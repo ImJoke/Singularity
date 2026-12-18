@@ -890,6 +890,85 @@ else
 fi
 rm -f /tmp/uxbind_abs.out 2>/dev/null
 
+echo "=== C13d: hidden file path filtered from /proc/<pid>/maps ==="
+# show_map_vma hook (hiding_maps.c): a file-backed VMA whose d_path matches a
+# hidden pattern / .cache_ basename must not print its path in /proc/self/maps,
+# while a control mapping still shows. The file must really exist for mmap;
+# unique names per run. Python keeps both mmaps alive while bash greps.
+MPH="/tmp/.cache_helper_mapstest_$$"
+MPC="/tmp/mapstest_control_$$"
+python3 - "$MPH" "$MPC" <<'PYEOF' > /tmp/maps_probe.out 2>&1 &
+import mmap, os, sys, time
+h, c = sys.argv[1], sys.argv[2]
+fds = []
+for p in (h, c):
+    fd = os.open(p, os.O_CREAT | os.O_RDWR, 0o600)
+    os.write(fd, b"X" * 4096)
+    fds.append((fd, mmap.mmap(fd, 4096)))  # keep mapping alive
+time.sleep(15)
+PYEOF
+MPID=$!
+sleep 2
+if grep -q Traceback /tmp/maps_probe.out 2>/dev/null; then
+    kill "$MPID" 2>/dev/null; wait "$MPID" 2>/dev/null
+    bad "maps probe python failed ($(head -1 /tmp/maps_probe.out))"
+else
+    mph=$(grep -cF ".cache_helper_mapstest_" /proc/$MPID/maps 2>/dev/null || true)
+    mpc=$(grep -cF "mapstest_control_" /proc/$MPID/maps 2>/dev/null || true)
+    if [ "$mpc" -ge 1 ]; then
+        if [ "$mph" = "0" ]; then
+            ok "hidden mmap path absent from /proc/<pid>/maps, control listed"
+        else
+            bad "hidden mmap path visible in /proc/<pid>/maps ($mph rows)"
+        fi
+    else
+        bad "maps control mapping not listed — view broken"
+    fi
+    kill "$MPID" 2>/dev/null; wait "$MPID" 2>/dev/null
+fi
+rm -f "$MPH" "$MPC" /tmp/maps_probe.out 2>/dev/null
+
+echo "=== C13e: /proc/<pid>/fd readlink target filtered (vfs_readlink hook) ==="
+# The syscall-path hook only sees the LINK path (/proc/<pid>/fd/N is never
+# hidden), so readlink printed the resolved hidden target. The vfs_readlink
+# hook post-filters the filled buffer. Open a hidden-named file and a control,
+# readlink both fds from python (fd numbers differ per run — resolve inside
+# python and print, bash only checks the verdict).
+python3 - <<'PYEOF' > /tmp/fdlink_probe.out 2>&1
+import os
+h = "/tmp/.cache_helper_mapstest_$$"
+c = "/tmp/mapstest_control_$$"
+fh = os.open(h, os.O_CREAT | os.O_RDWR, 0o600)
+fc = os.open(c, os.O_CREAT | os.O_RDWR, 0o600)
+try:
+    lh = lc = None
+    try:
+        lh = os.readlink("/proc/self/fd/%d" % fh)
+    except OSError as e:
+        lh = "ERR:%d" % e.errno
+    lc = os.readlink("/proc/self/fd/%d" % fc)
+    print("H", lh)
+    print("C", lc)
+finally:
+    os.close(fh); os.close(fc)
+PYEOF
+if grep -q Traceback /tmp/fdlink_probe.out 2>/dev/null; then
+    bad "fd readlink probe python failed ($(head -1 /tmp/fdlink_probe.out))"
+else
+    lh=$(grep '^H ' /tmp/fdlink_probe.out | cut -d' ' -f2)
+    lc=$(grep '^C ' /tmp/fdlink_probe.out | cut -d' ' -f2-)
+    if [ "$lc" = "/tmp/mapstest_control_$$" ]; then
+        if [ "$lh" = "ERR:2" ]; then
+            ok "readlink of hidden fd target returns ENOENT, control resolved"
+        else
+            bad "readlink of hidden fd target leaked: $lh"
+        fi
+    else
+        bad "fd readlink control wrong ($lc) — probe broken"
+    fi
+fi
+rm -f "/tmp/.cache_helper_mapstest_$$" "/tmp/mapstest_control_$$" /tmp/fdlink_probe.out 2>/dev/null
+
 echo "=== C14: ftrace liveness + tracefs plausibility (v8.6) ==="
 # F1/SD-2: enabling a tracer flips recs — with the stale-snapshot bug this
 # ftrace_kills the host. SD-1: AFF must be non-empty. F4: tracing_on

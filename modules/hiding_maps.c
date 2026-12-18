@@ -1,6 +1,7 @@
 #include "../include/core.h"
 #include "../ftrace/hook_helper.h"
 #include "../include/hiding_stat.h"
+#include "../include/hiding_maps.h"
 
 static void (*orig_show_map_vma)(struct seq_file *m, struct vm_area_struct *vma);
 

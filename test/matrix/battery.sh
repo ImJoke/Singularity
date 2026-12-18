@@ -934,10 +934,9 @@ echo "=== C13e: /proc/<pid>/fd readlink target filtered (vfs_readlink hook) ==="
 # hook post-filters the filled buffer. Open a hidden-named file and a control,
 # readlink both fds from python (fd numbers differ per run — resolve inside
 # python and print, bash only checks the verdict).
-python3 - <<'PYEOF' > /tmp/fdlink_probe.out 2>&1
-import os
-h = "/tmp/.cache_helper_mapstest_$$"
-c = "/tmp/mapstest_control_$$"
+python3 - "/tmp/.cache_helper_mapstest_$$" "/tmp/mapstest_control_$$" <<'PYEOF' > /tmp/fdlink_probe.out 2>&1
+import os, sys
+h, c = sys.argv[1], sys.argv[2]
 fh = os.open(h, os.O_CREAT | os.O_RDWR, 0o600)
 fc = os.open(c, os.O_CREAT | os.O_RDWR, 0o600)
 try:

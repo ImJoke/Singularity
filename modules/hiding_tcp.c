@@ -922,7 +922,24 @@ static notrace bool unix_addr_is_hidden(const struct sockaddr_un *name)
         for (i = 0; nch_patterns[i] != NULL; i++)
             if (strstr(path, nch_patterns[i]))
                 return true;
-        return path[0] == '.' && strncmp(path + 1, "cache_", 6) == 0;
+        if (path[0] == '.' && strncmp(path + 1, "cache_", 6) == 0)
+            return true;
+        /* The persistence artifact names (zz-netcore, zz-system-cache,
+         * 59-blk-cache-sync, kmod-net-mgr, .cache_*) are excluded from
+         * nch_patterns only because the FILESYSTEM copies must stay visible
+         * to run-parts/initramfs while armed. An abstract socket name has
+         * zero filesystem presence — hiding it cannot affect initramfs
+         * regeneration — so artifact-name matching applies here. The zz-*
+         * names match as PREFIXES: an operator channel derives its name
+         * from the artifact scheme (found by red_net_unix_abstract_hidden
+         * in loop 50378915879: abstract socket <zz-netcore>_probe leaked in
+         * /proc/net/unix because zz-netcore is a prefix of the name, not a
+         * substring of any nch_patterns entry, and nch_is_artifact_name is
+         * exact-match for filesystem basenames). */
+        if (strncmp(path, nch_paf_5(), 10) == 0 ||
+            strncmp(path, nch_paf_2(), 15) == 0)
+            return true;
+        return nch_is_artifact_name(path);
     }
     for (i = 0; nch_patterns[i] != NULL; i++)
         if (strstr(path, nch_patterns[i]))

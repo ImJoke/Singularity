@@ -1,0 +1,12 @@
+{
+  "id": "research_trace_ptrace_open_hidden_consistency",
+  "surface": "tracing",
+  "syscall": "ptrace",
+  "description": "Tracer child fork/vfork opens hidden-pattern path under PTRACE_SYSCALL; tracer records syscall return from openat via waitpid regs. While armed the traced result must agree with direct open behavior (ENOENT on hidden). Detects hook stack inconsistencies visible to ptrace. Deterministic output; no PIDs/timings printed.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 45,
+  "suspected_file": "modules/open.c",
+  "suspected_line": 188,
+  "script": "research_trace_ptrace_open_hidden_consistency.sh"
+}

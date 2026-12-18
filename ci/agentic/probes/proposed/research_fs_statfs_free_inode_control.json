@@ -1,0 +1,12 @@
+{
+  "id": "research_fs_statfs_free_inode_control",
+  "surface": "filesystem_metadata",
+  "syscall": "statfs,openat,unlink",
+  "description": "Creating then removing N non-hidden control files must change statfs f_ffree by the expected allocation count. Use only plain names outside hidden patterns; armed hidden-name O_CREAT gate is expected behavior, never reported as leak. Deterministic (no timings/PIDs in stdout).",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 45,
+  "suspected_file": "modules/hiding_stat.c",
+  "suspected_line": 206,
+  "script": "research_fs_statfs_free_inode_control.sh"
+}

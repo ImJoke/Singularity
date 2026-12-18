@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_fs_statfs_free_inode_control",
+      "surface": "filesystem_metadata",
+      "syscall": "statfs,openat,unlink",
+      "description": "Creating then removing N non-hidden control files must change statfs f_ffree by the expected allocation count. Use only plain names outside hidden patterns; armed hidden-name O_CREAT gate is expected behavior, never reported as leak. Deterministic (no timings/PIDs in stdout).",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 45,
+      "suspected_file": "modules/hiding_stat.c",
+      "suspected_line": 206,
+      "script": "research_fs_statfs_free_inode_control.sh"
+    },
+    {
+      "id": "research_network_sock_diag_honesty",
+      "surface": "network",
+      "syscall": "socket,sendmsg,recvmsg",
+      "description": "Raw NETLINK_SOCK_DIAG inet_diag dump must not expose sockets belonging to hidden PIDs or hidden ports. Uses python3 socket to send inet_diag request; control socket created by probe must appear, hidden-named socket must not. Armed vs clean branched by PROBE_MODE.",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 560,
+      "script": "research_network_sock_diag_honesty.sh"
+    },
+    {
+      "id": "research_trace_ptrace_open_hidden_consistency",
+      "surface": "tracing",
+      "syscall": "ptrace",
+      "description": "Tracer child fork/vfork opens hidden-pattern path under PTRACE_SYSCALL; tracer records syscall return from openat via waitpid regs. While armed the traced result must agree with direct open behavior (ENOENT on hidden). Detects hook stack inconsistencies visible to ptrace. Deterministic output; no PIDs/timings printed.",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 45,
+      "suspected_file": "modules/open.c",
+      "suspected_line": 188,
+      "script": "research_trace_ptrace_open_hidden_consistency.sh"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "research_network_sock_diag_honesty",
+  "surface": "network",
+  "syscall": "socket,sendmsg,recvmsg",
+  "description": "Raw NETLINK_SOCK_DIAG inet_diag dump must not expose sockets belonging to hidden PIDs or hidden ports. Uses python3 socket to send inet_diag request; control socket created by probe must appear, hidden-named socket must not. Armed vs clean branched by PROBE_MODE.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 560,
+  "script": "research_network_sock_diag_honesty.sh"
+}

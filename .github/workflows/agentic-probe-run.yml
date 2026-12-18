@@ -1,0 +1,107 @@
+name: agentic-probe-run
+
+"on":
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Target kernel minor (must match the lab cell image)"
+        type: string
+        default: "6.8"
+      cell:
+        description: "Lab cell number"
+        type: string
+        default: "2"
+      probe_b64:
+        description: "Probe script, base64-encoded (utf-8)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agentic-probe-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe-run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install host dependencies
+        run: |
+          set -euo pipefail
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -iname '*microsoft*' -delete || true
+          sudo apt-get update -qq
+          sudo apt-get install -yq --no-install-recommends \
+            qemu-system-x86 qemu-utils genisoimage wget openssh-client
+      - name: Provision hosted VM snapshot
+        env:
+          CELL: ${{ inputs.cell || '2' }}
+        run: |
+          set -euo pipefail
+          export LABROOT=/var/lib/vm-lab
+          sudo mkdir -p "$LABROOT"
+          sudo chown -R "$(id -u):$(id -g)" "$LABROOT"
+          if [ -e /dev/kvm ] && [ ! -r /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm 2>/dev/null || true
+          fi
+          if [ -e /dev/kvm ] && [ -r /dev/kvm ]; then
+            export QEMU_ACCEL=kvm
+          else
+            export QEMU_ACCEL=tcg
+          fi
+          echo "QEMU_ACCEL=${QEMU_ACCEL}" >> "$GITHUB_ENV"
+          bash lab/vm-setup.sh images "$CELL"
+          bash lab/vm-setup.sh cell "$CELL"
+          export CI_SNAPSHOT=ci-clean
+          bash ci/prepare-cell.sh "$CELL"
+      - name: Run probe clean+armed
+        env:
+          CELL: ${{ inputs.cell || '2' }}
+          TARGET: ${{ inputs.target || '6.8' }}
+          PROBE_B64: ${{ inputs.probe_b64 }}
+        run: |
+          set -euo pipefail
+          cat > /tmp/run_probe.py <<'DRIVER'
+          import base64, json, os, sys
+          sys.path.insert(0, "ci/agentic")
+          from vm_bridge import VMBridge
+          script = base64.b64decode(os.environ["PROBE_B64"]).decode("utf-8")
+          bridge = VMBridge(
+              cell=int(os.environ.get("CELL", "2")),
+              kernel=os.environ.get("TARGET", "6.8"),
+              repo_root=os.getcwd(),
+          )
+          results = {}
+          for mode in ("clean", "armed"):
+              res = bridge.run_probe_script(
+                  probe_id="diag_run", script=script, mode=mode, timeout=120
+              )
+              results[mode] = {
+                  "exit_code": res["exit_code"],
+                  "output": res["output"],
+                  "stderr": res["stderr"][-2000:],
+                  "timed_out": res["timed_out"],
+                  "duration_ms": res["duration_ms"],
+              }
+              print(f"== {mode} rc={res['exit_code']} ==")
+              print(res["output"])
+              if res["stderr"].strip():
+                  print("stderr tail:", res["stderr"][-800:])
+          with open("probe-run-results.json", "w") as fh:
+              json.dump(results, fh, indent=2)
+          DRIVER
+          sed -i 's/^          //' /tmp/run_probe.py
+          python3 /tmp/run_probe.py
+      - name: Upload probe results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-run-results
+          if-no-files-found: ignore
+          path: probe-run-results.json

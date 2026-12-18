@@ -211,6 +211,34 @@ jobs:
           set -euo pipefail
           mkdir -p artifacts/agentic
           cp "/var/lib/vm-lab/lab${AGENTIC_CELL}/serial.log" artifacts/agentic/serial.log 2>/dev/null || true
+      - name: File persistent issue for unpatched confirmed leaks
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.AGENTIC_GH_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, subprocess, sys
+          root = pathlib.Path("artifacts/agentic")
+          leaks = []
+          fd = root / "findings"
+          if fd.is_dir():
+              for f in sorted(fd.glob("*.json")):
+                  try:
+                      d = json.loads(f.read_text())
+                  except Exception:
+                      continue
+                  if d.get("verdict") == "confirmed_leak":
+                      leaks.append(d)
+          if not leaks:
+              print("no confirmed leaks; no issue")
+              sys.exit(0)
+          lines = [f"- **{d.get('probe_id','?')}** — {d.get('summary','')[:300]}" for d in leaks]
+          body = ("Autonomous adversarial run %s found confirmed leaks without a Blue patch "
+                  "in this run. They are re-triable; next research job should consider them.\\n\\n" % "${{ github.run_id }}") + "\\n".join(lines)
+          title = "agentic: unpatched confirmed leaks (run %s)" % "${{ github.run_id }}"
+          subprocess.run(["gh", "issue", "create", "--title", title, "--body", body], check=False)
+          PY
       - name: Autoland validated patch PRs
         if: always()
         env:

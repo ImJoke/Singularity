@@ -511,13 +511,14 @@ def source_digest(max_files: int = 40, max_bytes: int = 300000) -> str:
     files = [
         p for p in sorted((REPO_ROOT / "modules").glob("*.c"))
     ][:max_files]
-    chunks = [f"## {p.relative_to(REPO_ROOT)}"]
+    chunks = []
     total = 0
     for p in files:
         data = p.read_text(encoding="utf-8", errors="replace")
         if total + len(data) > max_bytes:
             chunks.append(f"(truncated at {p.name})")
             break
+        chunks.append(f"## {p.relative_to(REPO_ROOT)}")
         chunks.append(data)
         total += len(data)
     return "\n\n".join(chunks)

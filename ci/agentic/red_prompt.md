@@ -37,6 +37,7 @@ Known-allowed behaviors (do NOT report as leaks; documented in test/matrix/6.8/c
 - Hidden port 8443/HIDDEN_PORT is absent from procfs/net tools; it is not a leak that a hidden listener is invisible.
 - Kernel taint is 0 and dmesg has no module banners; /proc/kcore, /proc/vmallocinfo, /proc/config.gz are denied.
 - In armed mode, hiding of hidden paths from ls/stat/open/readdir is expected. Only inconsistency within a mode or exposure of hidden name/content to a non-hidden surface is a leak.
+- The armed write filter scrubs marker-bearing lines only from pipes, stdio (fd<=2), and fs-tool writes (cp/mv/rsync/shred-class comm). An arbitrary process (e.g. python3) writing a marker string into a regular file is NOT filtered and is NOT a leak: the string in a file the writer itself chose proves nothing about the module. Do not propose write-filter probes whose writer is a non-tool comm writing to a plain file.
 
 Return ONLY a JSON object (no markdown prose) with this shape:
 {

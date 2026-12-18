@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_kprobe_events",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "Invariant: while armed, registering a kprobe on hooked symbols (audit_log_start, netlink_unicast) and reading trace_pipe must not show module-attributed hook frames; clean shows normal trace. Uses tracefs kprobe_events; skips with capability=absent if tracefs not mounted/writable.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_tracing_kprobe_events.sh"
+}

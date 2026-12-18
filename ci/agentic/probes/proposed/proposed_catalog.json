@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_bpf_btf_id_walk",
+      "surface": "kernel_visibility",
+      "syscall": "bpf",
+      "description": "Invariant: while armed, walking BPF_BTF_GET_NEXT_ID from 0 must never return a BTF object whose name/kind references the module; BPF_BTF_GET_FD_BY_ID on any returned id must not resolve to module BTF. Clean run must succeed and enumerate vmlinux BTF. Skips if bpf syscall unavailable or unprivileged BPF disabled.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_bpf_btf_id_walk.sh"
+    },
+    {
+      "id": "research_tracing_kprobe_events",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "Invariant: while armed, registering a kprobe on hooked symbols (audit_log_start, netlink_unicast) and reading trace_pipe must not show module-attributed hook frames; clean shows normal trace. Uses tracefs kprobe_events; skips with capability=absent if tracefs not mounted/writable.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_tracing_kprobe_events.sh"
+    }
+  ]
+}

@@ -1525,6 +1525,18 @@ def run_research(llm: LLM, store: Store, *, max_proposals: int = 3) -> Dict[str,
     catalog = read_json(HERE.parent / "probes" / "catalog.json")
     research = _load_research()
     prior_findings = store.state.get("findings", [])[:20]
+    open_issues: List[Dict[str, Any]] = []
+    try:
+        proc = subprocess.run(
+            ["gh", "issue", "list", "--state", "open", "--json", "number,title,body",
+             "--jq", '.[] | select(.title | startswith("agentic:"))'],
+            capture_output=True, text=True, timeout=30,
+            env={**os.environ, "GH_TOKEN": os.environ.get("GH_TOKEN", "")},
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            open_issues = json.loads(proc.stdout)
+    except Exception:
+        open_issues = []
     user = textwrap.dedent(f"""
         Current probe catalog:
         {json.dumps(catalog, indent=2)[:16000]}
@@ -1534,6 +1546,9 @@ def run_research(llm: LLM, store: Store, *, max_proposals: int = 3) -> Dict[str,
 
         Prior findings (probe ids/verdicts):
         {json.dumps(prior_findings, indent=2)[:6000]}
+
+        Open tracker issues from previous runs (prioritize covering these leaks):
+        {json.dumps(open_issues, indent=2)[:6000]}
 
         Attack surface notes:
         {(REPO_ROOT / 'research' / 'attack_surface.md').read_text(encoding='utf-8')[-12000:]}

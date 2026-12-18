@@ -169,6 +169,7 @@ class LLM:
                 headers={
                     "Content-Type": "application/json",
                     "Authorization": f"Bearer {self.api_key}",
+                    "User-Agent": "singularity-agentic/1.0",
                 },
                 method="POST",
             )

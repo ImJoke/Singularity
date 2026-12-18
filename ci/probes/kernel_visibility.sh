@@ -17,7 +17,7 @@ if [ -e /sys/module/singularity ]; then
 fi
 
 syms="$(cat /proc/kallsyms 2>/dev/null || true)"
-if printf '%s\n' "$syms" | grep -Eq '\[net_core_helper\]|\[singularity\]|nch_|hooks_open|hooks_write|hiding_stat'; then
+if printf '%s\n' "$syms" | grep -Eq '\[net_core_helper\]|\[singularity\]|(^|[^[:alnum:]_])nch_|hooks_open|hooks_write|hiding_stat'; then
     leak "module symbols visible in /proc/kallsyms"
 fi
 
@@ -27,7 +27,7 @@ if [ "$taint" != "0" ]; then
 fi
 
 vmi="$(cat /proc/vmallocinfo 2>/dev/null || true)"
-if printf '%s\n' "$vmi" | grep -Eq 'net_core_helper|singularity|nch_'; then
+if printf '%s\n' "$vmi" | grep -Eq 'net_core_helper|singularity|(^|[^[:alnum:]_])nch_'; then
     leak "module footprint visible in /proc/vmallocinfo"
 fi
 

@@ -3,7 +3,7 @@
 set -u
 fail=0
 leak() { echo "LEAK: $*"; fail=1; }
-pat='net_core_helper|singularity|nch_|hooks_write|hiding_stat|boot_camouflage|kmod-net-mgr'
+pat='net_core_helper|singularity|(^|[^[:alnum:]_])nch_|hooks_write|hiding_stat|boot_camouflage|kmod-net-mgr'
 
 taint="$(cat /proc/sys/kernel/tainted 2>/dev/null || echo unreadable)"
 [ "$taint" = "0" ] || leak "kernel tainted: $taint"

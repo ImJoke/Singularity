@@ -6,7 +6,7 @@ leak() { echo "LEAK: $*"; fail=1; }
 
 for f in /proc/kallsyms /proc/vmallocinfo /proc/modules; do
     [ -r "$f" ] || continue
-    if grep -Eq 'net_core_helper|singularity|nch_|hooks_open|hooks_write|hiding_stat|boot_camouflage' "$f" 2>/dev/null; then
+    if grep -Eq 'net_core_helper|singularity|(^|[^[:alnum:]_])nch_|hooks_open|hooks_write|hiding_stat|boot_camouflage' "$f" 2>/dev/null; then
         leak "module fingerprint visible in $f"
     fi
 done

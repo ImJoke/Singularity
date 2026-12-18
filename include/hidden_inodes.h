@@ -14,6 +14,24 @@
  * counted at init by a bounded scan of the persistence directories. */
 void nch_hidden_ino_add(struct inode *inode);
 void nch_hidden_ino_del(struct inode *inode);
+/* v8.12: value-keyed (dev, ino) capture for destructive ops — the values
+ * survive the file's death, so unlink can capture before, drop after. */
+struct nch_hidden_key {
+    dev_t dev;
+    u64 ino;
+    bool valid;
+};
+
+void nch_ino_key_path(int dfd, const char __user *pathname,
+                      struct nch_hidden_key *k);
+void nch_hidden_key_del(const struct nch_hidden_key *k);
+/* True when the inode is a tracked hidden artifact (locks_show filter). */
+bool nch_hidden_ino_hit(const struct inode *inode);
+/* /proc/locks line filter: hook over locks_show (static, kallsyms-
+ * resolved). Suppresses lines whose file_lock targets a tracked hidden
+ * inode — the orphan-inode oracle from the loop7 pre-audit. */
+notrace int nch_locks_filter_init(void);
+notrace void nch_locks_filter_exit(void);
 /* Resolve a user path and add/drop its inode's superblock counter. No-op
  * when the path does not resolve. */
 void nch_ino_add_path(int dfd, const char __user *pathname);

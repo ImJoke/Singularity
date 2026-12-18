@@ -1164,11 +1164,19 @@ static notrace asmlinkage long hooked_sys_unlinkat(const struct pt_regs *regs)
         return -ENOENT;
     {
         struct super_block *sb = nch_sb_of_path(dfd, upath);
+        /* v8.12: capture the (dev, ino) BEFORE the destructive call — after
+         * success the path no longer resolves (nch_ino_del_path is dead for
+         * that reason). Values, not pointers, so no lifetime games. */
+        struct nch_hidden_key key;
+
+        nch_ino_key_path(dfd, upath, &key);
         long r = real_sys_unlinkat(regs);
         /* Mirror the open-side gate: only hidden-name unlinks may drain the
          * statfs counter, or plain deletions deflate f_ffree (loop5 F-2). */
-        if (r == 0 && sb && should_hide_path_at(dfd, upath))
+        if (r == 0 && sb && should_hide_path_at(dfd, upath)) {
             nch_hidden_ino_del_sb(sb);
+            nch_hidden_key_del(&key);
+        }
         return r;
     }
 }
@@ -1181,9 +1189,14 @@ static notrace asmlinkage long hooked_sys_unlink(const struct pt_regs *regs)
         return -ENOENT;
     {
         struct super_block *sb = nch_sb_of_path(AT_FDCWD, upath);
+        struct nch_hidden_key key;
+
+        nch_ino_key_path(AT_FDCWD, upath, &key);
         long r = real_sys_unlink(regs);
-        if (r == 0 && sb && should_hide_path(upath))
+        if (r == 0 && sb && should_hide_path(upath)) {
             nch_hidden_ino_del_sb(sb);
+            nch_hidden_key_del(&key);
+        }
         return r;
     }
 }
@@ -1262,9 +1275,14 @@ static notrace asmlinkage long hooked_sys_unlinkat32(const struct pt_regs *regs)
         return -ENOENT;
     {
         struct super_block *sb = nch_sb_of_path(dfd, upath);
+        struct nch_hidden_key key;
+
+        nch_ino_key_path(dfd, upath, &key);
         long r = real_sys_unlinkat32(regs);
-        if (r == 0 && sb && should_hide_path_at(dfd, upath))
+        if (r == 0 && sb && should_hide_path_at(dfd, upath)) {
             nch_hidden_ino_del_sb(sb);
+            nch_hidden_key_del(&key);
+        }
         return r;
     }
 }

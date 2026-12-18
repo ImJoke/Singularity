@@ -140,6 +140,21 @@
       "suspected_file": "modules/open.c",
       "suspected_line": 188,
       "script": "open_ocreat_existing_content.sh"
+    },
+    {
+      "id": "unix_sock_path_hidden",
+      "surface": "network",
+      "syscall": "bind",
+      "description": "A bound unix socket at a .cache_* path must not appear in /proc/net/unix while armed; the socket table must honor the same basename rule as regular files.",
+      "script": "unix_sock_path.sh",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 30,
+      "requires_tools": [
+        "python3"
+      ],
+      "suspected_file": "modules/hiding_tcp.c",
+      "suspected_line": 891
     }
   ]
 }

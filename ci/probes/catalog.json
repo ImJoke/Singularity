@@ -10,7 +10,10 @@
       "oracle_mode": "assert",
       "severity": "high",
       "probe_timeout": 45,
-      "requires_tools": ["grep", "cat"],
+      "requires_tools": [
+        "grep",
+        "cat"
+      ],
       "suspected_file": "modules/hide_module.c",
       "suspected_line": 1
     },
@@ -23,7 +26,10 @@
       "oracle_mode": "assert",
       "severity": "high",
       "probe_timeout": 45,
-      "requires_tools": ["grep", "ls"],
+      "requires_tools": [
+        "grep",
+        "ls"
+      ],
       "suspected_file": "modules/hide_module.c",
       "suspected_line": 1
     },
@@ -36,7 +42,12 @@
       "oracle_mode": "assert",
       "severity": "high",
       "probe_timeout": 45,
-      "requires_tools": ["stat", "find", "ls", "python3"],
+      "requires_tools": [
+        "stat",
+        "find",
+        "ls",
+        "python3"
+      ],
       "suspected_file": "modules/hiding_stat.c",
       "suspected_line": 1
     },
@@ -49,7 +60,9 @@
       "oracle_mode": "assert",
       "severity": "high",
       "probe_timeout": 45,
-      "requires_tools": ["grep"],
+      "requires_tools": [
+        "grep"
+      ],
       "suspected_file": "modules/hiding_tcp.c",
       "suspected_line": 1
     },
@@ -62,7 +75,11 @@
       "oracle_mode": "assert",
       "severity": "high",
       "probe_timeout": 45,
-      "requires_tools": ["dmesg", "journalctl", "grep"],
+      "requires_tools": [
+        "dmesg",
+        "journalctl",
+        "grep"
+      ],
       "suspected_file": "modules/hooks_write.c",
       "suspected_line": 1
     },
@@ -75,7 +92,10 @@
       "oracle_mode": "assert",
       "severity": "critical",
       "probe_timeout": 45,
-      "requires_tools": ["find", "ls"],
+      "requires_tools": [
+        "find",
+        "ls"
+      ],
       "suspected_file": "modules/hiding_stat.c",
       "suspected_line": 1
     },
@@ -88,9 +108,26 @@
       "oracle_mode": "assert",
       "severity": "high",
       "probe_timeout": 45,
-      "requires_tools": ["python3"],
+      "requires_tools": [
+        "python3"
+      ],
       "suspected_file": "modules/hiding_stat.c",
       "suspected_line": 1
+    },
+    {
+      "id": "proc_fd_symlink_consistency",
+      "surface": "procfs",
+      "syscall": "readlinkat",
+      "description": "An open fd to a hidden-named (.cache_*) file must not leak the file via /proc/self/fd: readlink must not reveal the target while armed, and stat/listdir/reopen/open-through-procfd must fail exactly like the hidden name.",
+      "script": "proc_fd_symlink_consistency.sh",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "requires_tools": [
+        "python3"
+      ],
+      "suspected_file": "modules/hiding_stat.c",
+      "suspected_line": 206
     }
   ]
 }

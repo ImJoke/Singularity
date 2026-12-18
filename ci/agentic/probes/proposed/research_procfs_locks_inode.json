@@ -1,0 +1,12 @@
+{
+  "id": "research_procfs_locks_inode",
+  "surface": "procfs",
+  "syscall": "flock,fcntl",
+  "description": "A flock/fcntl lock on a hidden-pattern file must not appear in /proc/locks while armed; control lock must appear.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 45,
+  "suspected_file": "modules/hiding_stat.c",
+  "suspected_line": 1,
+  "script": "research_procfs_locks_inode.sh"
+}

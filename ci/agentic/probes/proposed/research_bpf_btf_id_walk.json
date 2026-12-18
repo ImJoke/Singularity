@@ -1,0 +1,12 @@
+{
+  "id": "research_bpf_btf_id_walk",
+  "surface": "bpf_btf",
+  "syscall": "bpf",
+  "description": "Walk BPF_BTF_GET_NEXT_ID via raw bpf() and compare against /sys/kernel/btf entries; armed must not expose module BTF object.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 1,
+  "script": "research_bpf_btf_id_walk.sh"
+}

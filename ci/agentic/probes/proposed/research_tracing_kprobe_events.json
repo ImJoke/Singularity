@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_kprobe_events",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "tracefs kprobe_events and available_filter_functions must not expose hooked symbol names (audit_log_start, netlink_unicast, bpf_ringbuf_submit) while armed; clean may show them.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_tracing_kprobe_events.sh"
+}

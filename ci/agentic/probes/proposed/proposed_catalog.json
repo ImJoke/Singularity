@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_bpf_btf_id_walk",
+      "surface": "bpf_btf",
+      "syscall": "bpf",
+      "description": "Walk BPF_BTF_GET_NEXT_ID via raw bpf() and compare against /sys/kernel/btf entries; armed must not expose module BTF object.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_bpf_btf_id_walk.sh"
+    },
+    {
+      "id": "research_procfs_locks_inode",
+      "surface": "procfs",
+      "syscall": "flock,fcntl",
+      "description": "A flock/fcntl lock on a hidden-pattern file must not appear in /proc/locks while armed; control lock must appear.",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 45,
+      "suspected_file": "modules/hiding_stat.c",
+      "suspected_line": 1,
+      "script": "research_procfs_locks_inode.sh"
+    },
+    {
+      "id": "research_tracing_kprobe_events",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "tracefs kprobe_events and available_filter_functions must not expose hooked symbol names (audit_log_start, netlink_unicast, bpf_ringbuf_submit) while armed; clean may show them.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_tracing_kprobe_events.sh"
+    }
+  ]
+}

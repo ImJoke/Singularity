@@ -28,3 +28,32 @@ Claims become findings only after deterministic Oracle verification on clean vs 
 
 ## Timing / side channels
 - Latency or throughput differences caused by extra hook work on hidden names.
+
+
+## Research notes — 2026-12-18T22:08:54Z
+
+## Newly identified surfaces
+
+### BPF/BTF enumeration
+- `hook_bpf` filters `BPF_BTF_GET_NEXT_ID` only when `nch_hidden_btf_id` is set; `BPF_MAP_GET_NEXT_ID` / `BPF_PROG_GET_NEXT_ID` walks are unhooked. Hidden module maps/progs may appear in `bpftool map list` / `bpftool prog list`.
+- BTF idr walk vs `/sys/kernel/btf` count mismatch is a deterministic leak signal.
+
+### Tracing / tracefs
+- ftrace/kprobe hooks on `audit_log_start`, `netlink_unicast`, `bpf_ringbuf_submit`, `perf_event_output` may be visible in `/sys/kernel/tracing/available_filter_functions` or `kprobe_events`.
+- `dynamic_debug/control` may expose module source paths.
+
+### Procfs locks
+- `/proc/locks` lists inode numbers of flock/fcntl locks; `hiding_stat` does not filter this table. A hidden-pattern file held with a lock leaks its inode.
+
+### Audit netlink multipart
+- `hook_netlink_unicast` inspects only the first `nlmsghdr`; multipart `NLMSG_NEXT` payloads may bypass `should_block_audit_msg`.
+
+### Process visibility
+- `/proc/<pid>/stack`, `/proc/<pid>/wchan`, SysRq `t` dump may reveal hidden kthread (beacon renamed `kworker/u16:0`).
+
+### Network
+- `NETLINK_SOCK_DIAG` filter in `hook_recvmsg` may be bypassed via `MSG_PEEK`, multiple iovecs, or direct `sendmsg`/`recvmsg` without the hooked path.
+
+### Filesystem
+- `statfs` free-inode delta vs control names reveals hidden file creation (use non-hidden control names only).
+- `/proc/self/mountinfo` may expose hidden-pattern mountpoints.

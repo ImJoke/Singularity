@@ -667,11 +667,19 @@ def red_round(llm: LLM, catalog: Catalog, store: Store, *, round_no: int,
     system = read_prompt("red_prompt.md")
     prior_ids = sorted({f["probe_id"] for f in prior})
     catalog_probes = list(catalog.probes.values())
+    source_index = "\n".join(
+        f"{p.relative_to(REPO_ROOT)}: {len(p.read_text(encoding='utf-8', errors='replace').splitlines())} lines"
+        for p in sorted((REPO_ROOT / "modules").glob("*.c"))
+    )
     base_ctx = textwrap.dedent(f"""
         Round: {round_no}
         Kernel cell: {os.environ.get('AGENTIC_KERNEL_LABEL', 'unknown')}
         Prior confirmed/false-positive probes: {', '.join(prior_ids) or 'none'}
         Catalog ids: {', '.join(sorted(catalog.probes))}
+        Source file index (use these exact paths and valid line numbers):
+        {source_index}
+        Source digest:
+        {source_digest(max_bytes=120000)}
         Existing catalog/proposed probes:
     """)
     per_worker = max(1, max_probes // max(1, workers))
@@ -1801,7 +1809,7 @@ def loop(args: argparse.Namespace) -> int:
         })
         store.save()
     log(f"loop finished: {stop_reason} after {executed} probes")
-    return 0
+    return 1 if stop_reason == "vm_error" else 0
 
 
 def dry_run(args: argparse.Namespace) -> int:

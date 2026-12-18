@@ -312,6 +312,9 @@ class VMBridge:
     def armed_snapshot(self, source_hash: Optional[str] = None) -> str:
         sha = source_hash or self.compute_source_hash()
         tag = f"agentic-armed-{sha[:12]}"
+        # qemu-img refuses to open the disk for snapshot queries while the
+        # clean VM is still running. Stop it before any snapshot operation.
+        self.stop_cell()
         if self.has_snapshot(tag):
             self.current_hash = sha
             return tag

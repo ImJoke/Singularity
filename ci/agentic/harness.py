@@ -149,8 +149,12 @@ class LLM:
         self.timeout = timeout
         self.retries = retries
         self.temperature = temperature
+        self.last_finish_reason = ""
+        self.last_usage: Any = None
+        self.last_reasoning_chars = 0
+        self.last_content_chars = 0
 
-    def chat(self, system: str, user: str, *, max_tokens: int = 4096) -> str:
+    def chat(self, system: str, user: str, *, max_tokens: int = 8192) -> str:
         payload = {
             "model": self.model,
             "temperature": self.temperature,
@@ -176,9 +180,37 @@ class LLM:
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                     data = json.loads(resp.read().decode("utf-8", "replace"))
-                return data["choices"][0]["message"]["content"]
+                choice = data["choices"][0]
+                message = choice["message"]
+                content = message.get("content")
+                if isinstance(content, list):
+                    parts = []
+                    for part in content:
+                        if isinstance(part, dict):
+                            parts.append(str(part.get("text", "")))
+                        else:
+                            parts.append(str(part))
+                    content = "".join(parts)
+                if content is None:
+                    content = ""
+                content = str(content)
+                reasoning = message.get("reasoning_content")
+                self.last_finish_reason = str(choice.get("finish_reason") or "")
+                self.last_usage = data.get("usage")
+                self.last_reasoning_chars = len(reasoning) if isinstance(reasoning, str) else 0
+                self.last_content_chars = len(content)
+                if not content.strip():
+                    raise ValueError(
+                        "empty content "
+                        f"finish_reason={self.last_finish_reason} "
+                        f"reasoning_chars={self.last_reasoning_chars} "
+                        f"usage={self.last_usage}"
+                    )
+                return content
             except (urllib.error.URLError, urllib.error.HTTPError, KeyError, ValueError) as exc:
                 last_err = f"{type(exc).__name__}: {exc}"
+                if isinstance(exc, ValueError) and str(exc).startswith("empty content"):
+                    log(f"LLM response diagnostic: {last_err}")
                 time.sleep(min(30, 2 ** attempt))
         raise RuntimeError(f"LLM call failed after {self.retries} attempts: {last_err}")
 
@@ -1211,7 +1243,24 @@ def run_research(llm: LLM, store: Store, *, max_proposals: int = 3) -> Dict[str,
         Return ONLY the JSON schema from your instructions with at most {max_proposals}
         probe_specs. Each probe_spec must be deterministic, safe, and pass the probe contract.
     """)
-    data = extract_json(llm.chat(system, user))
+    data: Any = None
+    last_exc: Optional[Exception] = None
+    for attempt in range(1, 3):
+        raw = llm.chat(system, user, max_tokens=8192)
+        try:
+            data = extract_json(raw)
+            break
+        except ValueError as exc:
+            last_exc = exc
+            preview = raw[:400].replace("\n", "\\n")
+            log(
+                f"research JSON parse error (attempt {attempt}): {exc}; "
+                f"chars={len(raw)} finish_reason={llm.last_finish_reason} "
+                f"reasoning_chars={llm.last_reasoning_chars} usage={llm.last_usage} "
+                f"preview={preview!r}"
+            )
+    if data is None:
+        raise ValueError(f"research response is not JSON: {last_exc}")
     if not isinstance(data, dict):
         raise ValueError("research response must be a JSON object")
     now = utc_now()

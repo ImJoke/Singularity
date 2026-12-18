@@ -51,11 +51,12 @@ static inline bool is_hidden_ipv6(const struct in6_addr *addr) {
  * list is only filled from the audit path), so path matching is what hides
  * a pattern-named AF_UNIX listener from `ss -x`. The attribute is
  * rtattr-style: rta_len (aligned), rta_type, then the raw bytes. */
+static notrace bool unix_addr_is_hidden(const struct sockaddr_un *name);
+
 static notrace bool unix_diag_name_hidden(const struct nlmsghdr *nlh)
 {
     int alen = (int)nlh->nlmsg_len - (int)NLMSG_LENGTH(sizeof(struct unix_diag_msg));
     struct rtattr *rta;
-    int i;
 
     if (alen <= 0)
         return false;
@@ -65,15 +66,20 @@ static notrace bool unix_diag_name_hidden(const struct nlmsghdr *nlh)
         if (rta->rta_type == UNIX_DIAG_NAME) {
             const char *name = (const char *)RTA_DATA(rta);
             int nlen = (int)RTA_PAYLOAD(rta);
-            char tmp[108];
+            struct sockaddr_un tmp;
+
             if (nlen <= 0)
                 return false;
-            nlen = min(nlen, (int)sizeof(tmp) - 1);
-            memcpy(tmp, name, nlen);
-            tmp[nlen] = '\0';
-            for (i = 0; nch_patterns[i] != NULL; i++)
-                if (strstr(tmp, nch_patterns[i]))
-                    return true;
+            nlen = min(nlen, (int)sizeof(tmp.sun_path));
+            memset(&tmp, 0, sizeof(tmp));
+            /* UNIX_DIAG_NAME carries the raw address bytes: pathname
+             * names start with '/', abstract names with '\0'. memcpy()
+             * + strstr() on the raw bytes never matched abstract names
+             * (search began at the NUL), so route both namespaces
+             * through unix_addr_is_hidden like /proc/net/unix does. */
+            memcpy(tmp.sun_path, name, nlen);
+            if (unix_addr_is_hidden(&tmp))
+                return true;
             return false;
         }
         rta = RTA_NEXT(rta, alen);
@@ -888,29 +894,56 @@ static notrace asmlinkage long hooked_inet_bind32(const struct pt_regs *regs)
  * hide when the bound path or the peer path matches a hidden pattern. */
 static asmlinkage long (*orig_unix_seq_show)(struct seq_file *seq, void *v);
 
+/* One bound address, either namespace:
+ * - pathname: sun_path[0] != '\0', match the full path and the .cache_
+ *   basename rule like the file side does;
+ * - abstract: sun_path[0] == '\0', the name starts at sun_path[1] and has
+ *   no filesystem presence at all, so /proc/net/unix (and ss -x) are the
+ *   only places it shows — match patterns against &sun_path[1] (the
+ *   sun_path[0] guard used to skip this whole block and left abstract
+ *   sockets named with hidden patterns visible; found by red_net_unix_
+ *   sock_abstract_hidden in loop 50368683888). */
+static notrace bool unix_addr_is_hidden(const struct sockaddr_un *name)
+{
+    const char *path;
+    const char *bname;
+    int i;
+
+    if (!name)
+        return false;
+    path = name->sun_path;
+    if (!path[0]) {
+        /* Abstract namespace: the name follows the NUL and never hits the
+         * filesystem, so the whole name IS the basename — apply the .cache_
+         * rule to path[0] directly (strrchr('/') would never match). */
+        path = path + 1;
+        if (!path[0])
+            return false;
+        for (i = 0; nch_patterns[i] != NULL; i++)
+            if (strstr(path, nch_patterns[i]))
+                return true;
+        return path[0] == '.' && strncmp(path + 1, "cache_", 6) == 0;
+    }
+    for (i = 0; nch_patterns[i] != NULL; i++)
+        if (strstr(path, nch_patterns[i]))
+            return true;
+    bname = strrchr(path, '/');
+    if (bname && bname[1] == '.' && strncmp(bname + 2, "cache_", 6) == 0)
+        return true;
+    return false;
+}
+
 static notrace bool unix_sock_is_hidden(struct sock *sk)
 {
     struct unix_sock *u;
     struct sock *peer;
-    int i;
 
     if (!sk)
         return false;
     u = unix_sk(sk);
-    if (u->addr && u->addr->name && u->addr->name->sun_path[0]) {
-        for (i = 0; nch_patterns[i] != NULL; i++)
-            if (strstr(u->addr->name->sun_path, nch_patterns[i]))
-                return true;
-        /* Mirror the file-side .cache_ basename rule (hiding_stat.c): a
-         * socket bound to /tmp/.cache_foo must vanish from /proc/net/unix
-         * just like a file of that name vanishes from stat/readdir. */
-        {
-            const char *bname = strrchr(u->addr->name->sun_path, '/');
-            if (bname && bname[1] == '.' &&
-                strncmp(bname + 2, "cache_", 6) == 0)
-                return true;
-        }
-    }
+    if (u->addr && u->addr->name &&
+        unix_addr_is_hidden(u->addr->name))
+        return true;
     /*
      * The peer pointer is published without an RCU grace period and can be
      * cleared (and the sock released) by unix_release_sock while we hold no
@@ -922,20 +955,10 @@ static notrace bool unix_sock_is_hidden(struct sock *sk)
     peer = unix_peer_get(sk);
     if (peer) {
         struct unix_sock *p = unix_sk(peer);
-        if (p->addr && p->addr->name && p->addr->name->sun_path[0]) {
-            for (i = 0; nch_patterns[i] != NULL; i++)
-                if (strstr(p->addr->name->sun_path, nch_patterns[i])) {
-                    sock_put(peer);
-                    return true;
-                }
-            {
-                const char *bname = strrchr(p->addr->name->sun_path, '/');
-                if (bname && bname[1] == '.' &&
-                    strncmp(bname + 2, "cache_", 6) == 0) {
-                    sock_put(peer);
-                    return true;
-                }
-            }
+        if (p->addr && p->addr->name &&
+            unix_addr_is_hidden(p->addr->name)) {
+            sock_put(peer);
+            return true;
         }
         sock_put(peer);
     }

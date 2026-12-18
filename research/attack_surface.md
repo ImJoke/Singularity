@@ -9,7 +9,7 @@ Claims become findings only after deterministic Oracle verification on clean vs 
 
 ## Filesystem metadata
 - `stat`, `lstat`, `newfstatat`, `statx`, `getdents64`, `readdir`, Python `scandir`/`glob`.
-- Hidden pattern `.cache_*`, module name, persistence paths; direct root read remains allowed by design.
+- Hidden pattern `.cache_*`, module name, persistence paths; while armed, metadata is hidden and direct open of a hidden `.cache_*` path returns ENOENT unless the unlock window is active; control paths remain visible/readable.
 - Compat/ia32 ABIs and handle-based access (`open_by_handle_at`).
 
 ## Process visibility

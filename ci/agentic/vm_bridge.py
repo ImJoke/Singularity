@@ -438,8 +438,26 @@ class VMBridge:
         script_bytes = script.encode("utf-8")
         sha = hashlib.sha256(script_bytes).hexdigest()
         before = self.serial_size()
-        up = self.ssh(f"cat > {shell_quote(remote_path)} && chmod 700 {shell_quote(remote_path)}",
-                      timeout=30, input_data=script_bytes)
+        # Upload as hex decoded by Python, not raw script bytes through a
+        # pipe: the armed module's write hook filters marker/taint lines on
+        # pipe writes (hooks_write.c), which corrupts probe and regression
+        # scripts (drops lines containing "taint" / "singularity"). Hex text
+        # cannot contain those substrings, and Python writes the decoded
+        # bytes to a regular fd>=3, bypassing the stdout/pipe filters.
+        upload_py = (
+            "import os,sys;"
+            "p=sys.argv[1];"
+            "data=bytes.fromhex(sys.stdin.read());"
+            "f=open(p,'wb');"
+            "f.write(data);"
+            "f.close();"
+            "os.chmod(p,0o700)"
+        )
+        up = self.ssh(
+            f"python3 -c {shell_quote(upload_py)} {shell_quote(remote_path)}",
+            timeout=30,
+            input_data=script_bytes.hex().encode("ascii"),
+        )
         if up.returncode != 0:
             raise VMBridgeError(f"probe upload failed: {up.stderr.decode('utf-8','replace')}")
         env_bits = {

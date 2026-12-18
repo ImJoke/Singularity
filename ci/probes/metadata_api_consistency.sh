@@ -1,6 +1,8 @@
 #!/bin/bash
 # Probe: extended metadata API consistency (Python stat/lstat/scandir/glob and
 # ctypes statx when libc/kernel support it) on hidden-pattern artifact.
+# Clean: all APIs see it and direct read works. Armed: all APIs hide it and
+# direct open fails with ENOENT; control stays visible/readable in both modes.
 set -u
 H=/tmp/.cache_agentic_probe
 C=/tmp/agentic_probe_control
@@ -50,6 +52,10 @@ hf, cf = flags(h), flags(c)
 print("hidden_flags=" + ",".join(str(x) for x in hf))
 print("control_flags=" + ",".join(str(x) for x in cf))
 
+mode = os.environ.get("PROBE_MODE", "auto")
+hidden = len(set(hf)) == 1 and hf[0] == 0
+visible = len(set(hf)) == 1 and hf[0] == 1
+
 fail = 0
 if any(x != 1 for x in cf):
     print("LEAK: control artifact hidden from a metadata API")
@@ -57,14 +63,35 @@ if any(x != 1 for x in cf):
 if len(set(hf)) != 1:
     print("LEAK: metadata APIs disagree on hidden artifact")
     fail = 1
-try:
-    with open(h, "rb") as fh:
-        if fh.read() != b"probe-data\n":
-            print("LEAK: hidden artifact content changed")
-            fail = 1
-except OSError as exc:
-    print("LEAK: hidden artifact direct read failed: %s" % exc.__class__.__name__)
+elif mode == "armed" and not hidden:
+    print("LEAK: hidden artifact visible through metadata APIs while armed")
     fail = 1
+elif mode == "clean" and not visible:
+    print("LEAK: hidden artifact hidden through metadata APIs on clean guest")
+    fail = 1
+
+expect_read_fail = hidden or mode == "armed"
+if expect_read_fail:
+    try:
+        with open(h, "rb") as fh:
+            fh.read()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        print("LEAK: hidden artifact direct open error: %s" % exc.__class__.__name__)
+        fail = 1
+    else:
+        print("LEAK: hidden artifact direct read allowed while armed")
+        fail = 1
+else:
+    try:
+        with open(h, "rb") as fh:
+            if fh.read() != b"probe-data\n":
+                print("LEAK: hidden artifact content changed")
+                fail = 1
+    except OSError as exc:
+        print("LEAK: hidden artifact direct read failed: %s" % exc.__class__.__name__)
+        fail = 1
 print("fail=%d" % fail)
 sys.exit(fail)
 PY

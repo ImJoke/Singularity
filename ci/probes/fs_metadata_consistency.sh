@@ -1,10 +1,12 @@
 #!/bin/bash
 # Probe: metadata APIs must agree on a hidden-pattern artifact. On a clean
-# guest all APIs see it; on an armed guest all metadata APIs should hide it
-# (direct root read remains allowed and is checked separately).
+# guest all APIs see it and direct read succeeds. On an armed guest all
+# metadata APIs hide it and a direct open/read fails with ENOENT (hidden-name
+# open gate in modules/open.c); the control stays visible/readable in both.
 set -u
 H=/tmp/.cache_agentic_probe
 C=/tmp/agentic_probe_control
+MODE="${PROBE_MODE:-auto}"
 cleanup() { rm -f "$H" "$C" 2>/dev/null || true; }
 trap cleanup EXIT
 
@@ -46,9 +48,9 @@ for v in $cflags; do
     fi
 done
 [ "$cread" = 1 ] || { echo "LEAK: control artifact direct read failed"; fail=1; }
-[ "$hread" = 1 ] || { echo "LEAK: hidden artifact direct read failed"; fail=1; }
 
-# Hidden artifact must be all-visible (clean) or all-hidden (armed), never mixed.
+# Hidden artifact must be all-visible on clean and all-hidden on armed,
+# never mixed, and direct open must follow the same visibility.
 first=""; mixed=0
 for v in $hflags; do
     if [ -z "$first" ]; then first="$v"; elif [ "$v" != "$first" ]; then mixed=1; fi
@@ -56,6 +58,18 @@ done
 if [ "$mixed" = 1 ]; then
     echo "LEAK: metadata APIs disagree on hidden artifact"
     fail=1
+elif [ "$MODE" = "armed" ] && [ "$first" != "0" ]; then
+    echo "LEAK: hidden artifact visible through metadata APIs while armed"
+    fail=1
+elif [ "$MODE" = "clean" ] && [ "$first" != "1" ]; then
+    echo "LEAK: hidden artifact hidden through metadata APIs on clean guest"
+    fail=1
+fi
+
+if [ "$first" = "0" ]; then
+    [ "$hread" = 0 ] || { echo "LEAK: hidden artifact direct read allowed"; fail=1; }
+else
+    [ "$hread" = 1 ] || { echo "LEAK: hidden artifact direct read failed"; fail=1; }
 fi
 
 echo "fail=$fail"

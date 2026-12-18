@@ -13,6 +13,7 @@ name: armed-matrix
           - e2e
           - update
           - c2
+          - regression
       cells:
         description: "Space-separated target:cell overrides; empty uses ci/cells.txt"
         type: string
@@ -24,7 +25,7 @@ name: armed-matrix
   schedule:
     - cron: "17 2 * * 1"
   pull_request:
-    types: [labeled]
+    types: [labeled, synchronize]
 
 permissions:
   contents: read
@@ -35,7 +36,7 @@ concurrency:
 
 jobs:
   prepare:
-    if: github.event_name != 'pull_request' || github.event.label.name == 'ci/armed'
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci/armed')
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -66,7 +67,7 @@ jobs:
 
   armed:
     needs: prepare
-    if: github.event_name != 'pull_request' || github.event.label.name == 'ci/armed'
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci/armed')
     runs-on: [self-hosted, linux, x64, singularity-lab]
     timeout-minutes: 90
     strategy:

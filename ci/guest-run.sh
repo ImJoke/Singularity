@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Run one CI phase INSIDE the target guest as the passwordless-sudo lab user.
-# Phases: prepare | build | battery | c2 | install | e2e | update
+# Phases: prepare | build | battery | c2 | install | e2e | update | regression
 set -euo pipefail
 
 TREE="${TREE:-/home/lab/tk}"
 LAB_ROOT="${LAB_ROOT:-/home/lab}"
 ART="${LAB_ROOT}/ci-artifacts"
-PHASE="${1:?usage: guest-run.sh <prepare|build|battery|c2|install|e2e|update>}"
+PHASE="${1:?usage: guest-run.sh <prepare|build|battery|c2|install|e2e|update|regression>}"
 LABEL="${LABEL:-$PHASE}"
 mkdir -p "$ART"
 
@@ -199,6 +199,32 @@ case "$PHASE" in
     update)
         load_config
         run_test "$LABEL" test/update_e2e.sh
+        ;;
+    regression)
+        load_config
+        if [ ! -d "${TREE}/test/regression" ]; then
+            echo "WARNING: no test/regression directory; skipping regression phase" >&2
+            exit 0
+        fi
+        tests=()
+        for t in "${TREE}"/test/regression/*.sh; do
+            [ -f "$t" ] || continue
+            base=$(basename "$t" .sh)
+            case "$base" in
+                run*|helper|helpers|common) continue ;;
+            esac
+            tests+=("test/regression/${base}.sh")
+        done
+        if [ "${#tests[@]}" -eq 0 ]; then
+            echo "WARNING: no regression tests present under test/regression; skipping regression phase" >&2
+            exit 0
+        fi
+        ensure_services
+        ensure_armed
+        for script in "${tests[@]}"; do
+            base=$(basename "$script" .sh)
+            run_test "regression-${base}" "$script"
+        done
         ;;
     *)
         echo "unknown phase: $PHASE" >&2

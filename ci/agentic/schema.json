@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://singularity.local/ci/agentic/schema.json",
+  "$ref": "#/$defs/evidence",
+  "$defs": {
+    "probe": {
+      "type": "object",
+      "required": ["id", "surface", "description", "script", "oracle_mode", "severity"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_]{1,63}$"},
+        "surface": {"type": "string", "minLength": 1},
+        "syscall": {"type": "string"},
+        "description": {"type": "string", "minLength": 1},
+        "script": {"type": "string", "minLength": 1},
+        "oracle_mode": {"enum": ["assert", "equal"]},
+        "severity": {"enum": ["low", "medium", "high", "critical"]},
+        "probe_timeout": {"type": "integer", "minimum": 1, "maximum": 600},
+        "requires_tools": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "suspected_file": {"type": "string"},
+        "suspected_line": {"type": "integer", "minimum": 0},
+        "root_cause_hypothesis": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "probe_result": {
+      "type": "object",
+      "required": ["probe_id", "mode", "cell", "kernel", "exit_code", "output", "stderr", "timed_out", "duration_ms"],
+      "properties": {
+        "probe_id": {"type": "string", "minLength": 1},
+        "mode": {"enum": ["clean", "armed"]},
+        "cell": {"type": "integer", "minimum": 1},
+        "kernel": {"type": "string", "minLength": 1},
+        "exit_code": {"type": "integer"},
+        "output": {"type": "string"},
+        "stderr": {"type": "string"},
+        "timed_out": {"type": "boolean"},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "probe_sha256": {"type": "string"},
+        "serial_snippet": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "evidence": {
+      "type": "object",
+      "required": [
+        "finding_id",
+        "round",
+        "kernel",
+        "cell",
+        "probe_id",
+        "surface",
+        "syscall",
+        "comm",
+        "clean_output",
+        "armed_output",
+        "diff",
+        "serial_snippet",
+        "host_side_evidence",
+        "suspected_file",
+        "suspected_line",
+        "root_cause_hypothesis",
+        "severity",
+        "confidence",
+        "verdict",
+        "reproducer",
+        "patch_commit"
+      ],
+      "properties": {
+        "finding_id": {"type": "string", "pattern": "^F-[0-9]+-[a-z0-9_]+-[a-f0-9]{8,16}$"},
+        "round": {"type": "integer", "minimum": 0},
+        "kernel": {"type": "string", "minLength": 1},
+        "cell": {"type": "integer", "minimum": 1},
+        "probe_id": {"type": "string", "minLength": 1},
+        "surface": {"type": "string", "minLength": 1},
+        "syscall": {"type": "string"},
+        "comm": {"type": "string"},
+        "clean_output": {"type": "string"},
+        "armed_output": {"type": "string"},
+        "diff": {"type": "string"},
+        "serial_snippet": {"type": "string"},
+        "host_side_evidence": {"type": "string"},
+        "suspected_file": {"type": "string", "minLength": 1},
+        "suspected_line": {"type": "integer", "minimum": 0},
+        "root_cause_hypothesis": {"type": "string", "minLength": 1},
+        "severity": {"enum": ["low", "medium", "high", "critical"]},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "verdict": {"enum": ["confirmed_leak", "probable", "false_positive"]},
+        "reproducer": {"type": "string", "minLength": 1},
+        "patch_commit": {"type": ["string", "null"]},
+        "oracle_reasons": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

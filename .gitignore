@@ -24,3 +24,4 @@ server/cache/
 server/ops.log
 config.mk
 test/sysprobe
+artifacts/

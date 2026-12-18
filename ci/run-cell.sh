@@ -128,12 +128,18 @@ case "${SUITE}" in
         reboot_guest
         phase e2e e2e-armed
         phase update update-armed
+        phase regression regression-armed
         ;;
     battery)
         phase battery battery-before
         phase install
         reboot_guest
         phase battery battery-armed
+        ;;
+    regression)
+        phase install
+        reboot_guest
+        phase regression regression-armed
         ;;
     e2e)
         phase install
@@ -149,7 +155,7 @@ case "${SUITE}" in
         phase c2 c2-before
         ;;
     *)
-        die "unknown suite '${SUITE}' (all|battery|e2e|update|c2)"
+        die "unknown suite '${SUITE}' (all|battery|e2e|update|c2|regression)"
         ;;
 esac
 

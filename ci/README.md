@@ -46,6 +46,6 @@ done
 ## Invocation
 
 - Push/PR: hosted workflow only.
-- Armed matrix: Actions -> `armed-matrix` -> Run workflow (`suite`: `all|battery|e2e|update|c2`, optional `cells` override like `6.8:2 5.4:3`), weekly schedule, or add the `ci/armed` label to a PR. Default `ci/cells.txt` runs all eight supported kernels; each cell needs `bash lab/vm-setup.sh images <N>` and `cell <N>` plus `prepare-cell.sh <N>` once.
+- Armed matrix: Actions -> `armed-matrix` -> Run workflow (`suite`: `all|battery|e2e|update|c2|regression`, optional `cells` override like `6.8:2 5.4:3`), weekly schedule, or add the `ci/armed` label to a PR. Default `ci/cells.txt` runs all eight supported kernels; each cell needs `bash lab/vm-setup.sh images <N>` and `cell <N>` plus `prepare-cell.sh <N>` once.
 - Local single cell: `QEMU_ACCEL=kvm bash ci/run-cell.sh 2 all 6.8`.
 - Local baseline snapshot: `bash ci/prepare-cell.sh 2`.

@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "kernel_visibility_basic",
+      "surface": "kernel_visibility",
+      "syscall": "",
+      "description": "Module name/symbols/trace footprint must be hidden from /proc/modules, /proc/kallsyms, /sys/module, /proc/vmallocinfo and taint must be zero while armed.",
+      "script": "kernel_visibility.sh",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "requires_tools": ["grep", "cat"],
+      "suspected_file": "modules/hide_module.c",
+      "suspected_line": 1
+    },
+    {
+      "id": "procfs_visibility_extended",
+      "surface": "kernel_visibility",
+      "syscall": "",
+      "description": "Extended procfs/sysfs enumeration must not expose module fingerprints.",
+      "script": "procfs_visibility.sh",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "requires_tools": ["grep", "ls"],
+      "suspected_file": "modules/hide_module.c",
+      "suspected_line": 1
+    },
+    {
+      "id": "fs_metadata_api_consistency",
+      "surface": "filesystem_metadata",
+      "syscall": "stat,newfstatat,lstat,getdents64",
+      "description": "Hidden-pattern artifact enumeration/stat consistency across shell metadata APIs with visible control and direct read.",
+      "script": "fs_metadata_consistency.sh",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "requires_tools": ["stat", "find", "ls", "python3"],
+      "suspected_file": "modules/hiding_stat.c",
+      "suspected_line": 1
+    },
+    {
+      "id": "network_procfs_hidden_ports",
+      "surface": "network_procfs",
+      "syscall": "openat,read",
+      "description": "Configured hidden service ports must not appear in procfs network/conntrack tables.",
+      "script": "network_procfs.sh",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "requires_tools": ["grep"],
+      "suspected_file": "modules/hiding_tcp.c",
+      "suspected_line": 1
+    },
+    {
+      "id": "log_audit_fingerprint_clean",
+      "surface": "audit_logging",
+      "syscall": "",
+      "description": "dmesg, journald kernel log, taint and audit/syslog files must not expose module fingerprints.",
+      "script": "log_audit.sh",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "requires_tools": ["dmesg", "journalctl", "grep"],
+      "suspected_file": "modules/hooks_write.c",
+      "suspected_line": 1
+    },
+    {
+      "id": "persistence_artifacts_hidden",
+      "surface": "persistence",
+      "syscall": "newfstatat,getdents64",
+      "description": "Persistence/loader artifacts and filenames must not be enumerated through normal metadata APIs after install.",
+      "script": "persistence_files.sh",
+      "oracle_mode": "assert",
+      "severity": "critical",
+      "probe_timeout": 45,
+      "requires_tools": ["find", "ls"],
+      "suspected_file": "modules/hiding_stat.c",
+      "suspected_line": 1
+    },
+    {
+      "id": "metadata_api_consistency_py",
+      "surface": "filesystem_metadata",
+      "syscall": "stat,newfstatat,lstat,statx,getdents64",
+      "description": "Python os.stat/lstat/scandir/glob and ctypes statx must agree on hidden-pattern artifact visibility with a visible control.",
+      "script": "metadata_api_consistency.sh",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "requires_tools": ["python3"],
+      "suspected_file": "modules/hiding_stat.c",
+      "suspected_line": 1
+    }
+  ]
+}

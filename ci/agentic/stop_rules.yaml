@@ -1,0 +1,15 @@
+# Runtime stop rules for ci/agentic/harness.py.
+# All limits are enforced on the host; the model API itself is not trusted.
+max_rounds: 5
+no_new_findings_rounds: 2
+max_probes_per_round: 12
+max_probes_total: 100
+red_workers: 4
+wall_clock_minutes: 180
+blue_retries: 1
+probe_timeout_seconds: 45
+verify_fail_before: true
+clean_runs: 2
+coverage_target: 0
+max_concurrent_vms: 1
+require_human_review: true

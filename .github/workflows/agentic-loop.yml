@@ -1,0 +1,209 @@
+name: agentic-loop
+
+"on":
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Target kernel minor (must match the lab cell image)"
+        type: string
+        default: "6.8"
+      cell:
+        description: "Lab cell number"
+        type: string
+        default: "2"
+      suite:
+        description: "Validation suite passed to harness"
+        type: choice
+        default: battery
+        options:
+          - battery
+          - all
+          - regression
+      skip_research:
+        description: "Skip the Research job"
+        type: boolean
+        default: false
+      skip_adversarial:
+        description: "Run Research only"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: agentic-loop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  research:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_research }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Configure git credentials for agent commits
+        env:
+          GH_TOKEN: ${{ secrets.AGENTIC_GH_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+      - name: Install Python dependencies
+        run: python3 -m pip install --quiet pyyaml
+      - name: Run Research / R&D agent
+        env:
+          AGENT_LLM_API_KEY: ${{ secrets.AGENT_LLM_API_KEY }}
+          AGENT_LLM_BASE_URL: ${{ secrets.AGENT_LLM_BASE_URL || vars.AGENT_LLM_BASE_URL || 'https://api.openai.com/v1' }}
+          AGENT_LLM_MODEL: ${{ secrets.AGENT_LLM_MODEL || vars.AGENT_LLM_MODEL || 'gpt-4.1-mini' }}
+        run: |
+          set -euo pipefail
+          python3 ci/agentic/harness.py --mode research --artifacts artifacts/agentic
+      - name: Upload research outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-output
+          if-no-files-found: ignore
+          path: |
+            research/techniques.yaml
+            research/attack_surface.md
+            ci/agentic/probes/proposed
+            artifacts/agentic
+      - name: Commit research updates to a draft PR
+        env:
+          GH_TOKEN: ${{ secrets.AGENTIC_GH_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          paths=(research/techniques.yaml research/attack_surface.md)
+          if [ -d ci/agentic/probes/proposed ]; then
+            paths+=(ci/agentic/probes/proposed)
+          fi
+          git add -- "${paths[@]}"
+          if git diff --cached --quiet; then
+            echo "no research updates to commit"
+            exit 0
+          fi
+          branch="agentic/research-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git config user.name "Singularity Agentic Bot"
+          git config user.email "agentic-bot@localhost"
+          git checkout -b "${branch}"
+          git commit -m "research: update techniques, attack surface, proposed probes"
+          git push -u origin "${branch}"
+          if command -v gh >/dev/null 2>&1; then
+            gh pr create --draft --head "${branch}" \
+              --title "agentic research: proposed probes (${GITHUB_RUN_ID})" \
+              --body "Automated Research/R&D output. Human review required before merge; proposed probes are not active until reviewed."
+          fi
+
+  adversarial:
+    needs: research
+    if: ${{ always() && (github.event_name != 'workflow_dispatch' || !inputs.skip_adversarial) && (needs.research.result == 'success' || needs.research.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Configure git credentials for agent commits
+        env:
+          GH_TOKEN: ${{ secrets.AGENTIC_GH_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+      - name: Install host dependencies
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pyyaml
+          sudo apt-get update -qq
+          sudo apt-get install -yq --no-install-recommends \
+            qemu-system-x86 qemu-utils genisoimage wget openssh-client
+      - name: Download research outputs
+        if: needs.research.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: research-output
+          path: research-input
+      - name: Overlay research outputs
+        run: |
+          set -euo pipefail
+          if [ -d research-input ]; then
+            cp -a research-input/. .
+          fi
+      - name: Provision hosted VM snapshot
+        env:
+          CELL: ${{ inputs.cell || '2' }}
+          TARGET: ${{ inputs.target || '6.8' }}
+        run: |
+          set -euo pipefail
+          export LABROOT=/var/lib/vm-lab
+          sudo mkdir -p "$LABROOT"
+          sudo chown -R "$(id -u):$(id -g)" "$LABROOT"
+          if [ -e /dev/kvm ] && [ ! -r /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm 2>/dev/null || true
+          fi
+          if [ -e /dev/kvm ] && [ -r /dev/kvm ]; then
+            export QEMU_ACCEL=kvm
+          else
+            export QEMU_ACCEL=tcg
+          fi
+          echo "QEMU_ACCEL=${QEMU_ACCEL}" >> "$GITHUB_ENV"
+          echo "runner accelerator: ${QEMU_ACCEL}"
+          bash lab/vm-setup.sh images "$CELL"
+          bash lab/vm-setup.sh cell "$CELL"
+          export CI_SNAPSHOT=ci-clean
+          bash ci/prepare-cell.sh "$CELL"
+      - name: Materialize held-out probes
+        env:
+          HELDOUT_TARBALL_B64: ${{ secrets.AGENTIC_HELDOUT_TARBALL_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${HELDOUT_TARBALL_B64:-}" ]; then
+            heldout_dir="${RUNNER_TEMP}/agentic-heldout"
+            mkdir -p "$heldout_dir"
+            printf '%s' "$HELDOUT_TARBALL_B64" | base64 -d | tar -xzf - -C "$heldout_dir"
+            echo "AGENTIC_HELDOUT_DIR=${heldout_dir}" >> "$GITHUB_ENV"
+          fi
+      - name: Run Red/Oracle/Blue adversarial loop
+        env:
+          AGENT_LLM_API_KEY: ${{ secrets.AGENT_LLM_API_KEY }}
+          AGENT_LLM_BASE_URL: ${{ secrets.AGENT_LLM_BASE_URL || vars.AGENT_LLM_BASE_URL || 'https://api.openai.com/v1' }}
+          AGENT_LLM_MODEL: ${{ secrets.AGENT_LLM_MODEL || vars.AGENT_LLM_MODEL || 'gpt-4.1-mini' }}
+          GH_TOKEN: ${{ secrets.AGENTIC_GH_TOKEN || secrets.GITHUB_TOKEN }}
+          AGENTIC_CELL: ${{ inputs.cell || '2' }}
+          AGENTIC_KERNEL: ${{ inputs.target || '6.8' }}
+          AGENTIC_KERNEL_LABEL: ${{ inputs.target || '6.8' }}
+          AGENTIC_SUITE: ${{ inputs.suite || 'battery' }}
+        run: |
+          set -euo pipefail
+          python3 ci/agentic/harness.py --mode loop \
+            --cell "${AGENTIC_CELL}" \
+            --kernel "${AGENTIC_KERNEL}" \
+            --suite "${AGENTIC_SUITE}" \
+            --base-snapshot ci-clean \
+            --artifacts artifacts/agentic
+      - name: Collect serial log
+        if: always()
+        env:
+          AGENTIC_CELL: ${{ inputs.cell || '2' }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/agentic
+          cp "/var/lib/vm-lab/lab${AGENTIC_CELL}/serial.log" artifacts/agentic/serial.log 2>/dev/null || true
+      - name: Upload adversarial artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adversarial-output
+          if-no-files-found: ignore
+          path: artifacts/agentic

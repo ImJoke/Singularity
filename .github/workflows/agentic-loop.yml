@@ -125,6 +125,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m pip install --quiet pyyaml
+          # Hosted Ubuntu images can ship a Microsoft repo whose fetch fails
+          # with 403; these packages come from the standard Ubuntu archive.
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -iname '*microsoft*' -delete || true
           sudo apt-get update -qq
           sudo apt-get install -yq --no-install-recommends \
             qemu-system-x86 qemu-utils genisoimage wget openssh-client

@@ -797,7 +797,9 @@ def red_round(llm: LLM, catalog: Catalog, store: Store, *, round_no: int,
         {source_index}
         Existing catalog/proposed probes:
     """)
-    per_worker = max(1, max_probes // max(1, workers))
+    # With the account limited to 2 concurrent requests, 6 probes per worker
+    # would overflow the 8192-token response cap and truncate JSON.
+    per_worker = max(1, min(3, max_probes // max(1, workers)))
     user = _worker_prompt(base_ctx, catalog_probes, per_worker)
     log(f"red round {round_no}: starting {workers} worker(s), prompt chars={len(user)}")
     red_started = time.monotonic()

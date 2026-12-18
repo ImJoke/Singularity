@@ -667,23 +667,32 @@ def red_round(llm: LLM, catalog: Catalog, store: Store, *, round_no: int,
     system = read_prompt("red_prompt.md")
     prior_ids = sorted({f["probe_id"] for f in prior})
     catalog_probes = list(catalog.probes.values())
-    source_index = "\n".join(
-        f"{p.relative_to(REPO_ROOT)}: {len(p.read_text(encoding='utf-8', errors='replace').splitlines())} lines"
-        for p in sorted((REPO_ROOT / "modules").glob("*.c"))
-    )
+    index_rows = []
+    for path in sorted((REPO_ROOT / "modules").glob("*.c")):
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        hooks = []
+        for lineno, line in enumerate(lines, 1):
+            match = re.search(r'HOOK\(\s*"([^"]+)"', line)
+            if match:
+                hooks.append(f"{match.group(1)}:{lineno}")
+        row = f"{path.relative_to(REPO_ROOT)} ({len(lines)} lines)"
+        if hooks:
+            row += " hooks: " + ", ".join(hooks)
+        index_rows.append(row)
+    source_index = "\n".join(index_rows)
     base_ctx = textwrap.dedent(f"""
         Round: {round_no}
         Kernel cell: {os.environ.get('AGENTIC_KERNEL_LABEL', 'unknown')}
         Prior confirmed/false-positive probes: {', '.join(prior_ids) or 'none'}
         Catalog ids: {', '.join(sorted(catalog.probes))}
-        Source file index (use these exact paths and valid line numbers):
+        Source index (exact module paths, line counts, HOOK registrations with line numbers):
         {source_index}
-        Source digest:
-        {source_digest(max_bytes=120000)}
         Existing catalog/proposed probes:
     """)
     per_worker = max(1, max_probes // max(1, workers))
     user = _worker_prompt(base_ctx, catalog_probes, per_worker)
+    log(f"red round {round_no}: starting {workers} worker(s), prompt chars={len(user)}")
+    red_started = time.monotonic()
     responses: List[Tuple[int, str]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futures = {
@@ -697,6 +706,8 @@ def red_round(llm: LLM, catalog: Catalog, store: Store, *, round_no: int,
             except RuntimeError as exc:
                 log(f"red worker {idx}: {exc}")
     responses.sort(key=lambda item: item[0])
+    log(f"red round {round_no}: {len(responses)} response(s) in "
+        f"{time.monotonic() - red_started:.1f}s")
 
     proposals: List[Dict[str, Any]] = []
     wanted_existing: List[str] = []

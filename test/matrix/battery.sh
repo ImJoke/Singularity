@@ -840,6 +840,56 @@ else
 fi
 rm -f "$UXH" "$UXC" /tmp/uxbind.out 2>/dev/null
 
+echo "=== C13c: abstract-namespace AF_UNIX hidden names filtered from /proc/net/unix ==="
+# Mirrors the hiding_tcp.c unix_addr_is_hidden abstract branch (fef51c2): an
+# abstract name (sun_path[0]=='\0') holding a full hidden-pattern token, or
+# one starting with .cache_ (the whole abstract name is the basename; there
+# is no '/' in it), must be absent from /proc/net/unix while an abstract
+# control stays listed. Abstract binds never touch the filesystem, so the
+# stale-file EADDRINUSE trap of C13b cannot happen, but unique names are
+# still used for determinism.
+UXAH=".cache_helper_absprobe_$$"
+UXAC="absprobe_control_$$"
+# The abstract name needs a leading NUL, which execve argv cannot carry —
+# pass the bare name and prepend "\0" inside python.
+python3 - "$UXAH" "$UXAC" <<'PYEOF' > /tmp/uxbind_abs.out 2>&1 &
+import socket, sys, time
+h, c = sys.argv[1], sys.argv[2]
+socks = []
+for p in (h, c):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.bind("\0" + p)
+    except OSError as e:
+        print("BINDFAIL", repr(p), e.errno, flush=True)
+        sys.exit(1)
+    s.listen(1)
+    socks.append(s)  # keep both alive: rebinding the var GCs the first socket
+time.sleep(15)
+PYEOF
+UXAPID=$!
+sleep 2
+if grep -q BINDFAIL /tmp/uxbind_abs.out 2>/dev/null; then
+    kill "$UXAPID" 2>/dev/null; wait "$UXAPID" 2>/dev/null
+    bad "abstract unix socket bind failed ($(head -1 /tmp/uxbind_abs.out))"
+else
+    # /proc/net/unix shows abstract names with a leading '@' — grep for the
+    # name without the NUL. .cache_helper is a full hidden-pattern token.
+    uxh=$(grep -cF ".cache_helper_absprobe_" /proc/net/unix 2>/dev/null || true)
+    uxc=$(grep -cF "absprobe_control_" /proc/net/unix 2>/dev/null || true)
+    if [ "$uxc" -ge 1 ]; then
+        if [ "$uxh" = "0" ]; then
+            ok "abstract hidden unix socket absent from /proc/net/unix, control listed"
+        else
+            bad "abstract hidden unix socket visible in /proc/net/unix ($uxh rows)"
+        fi
+    else
+        bad "abstract control unix socket not listed in /proc/net/unix — view broken"
+    fi
+    kill "$UXAPID" 2>/dev/null; wait "$UXAPID" 2>/dev/null
+fi
+rm -f /tmp/uxbind_abs.out 2>/dev/null
+
 echo "=== C14: ftrace liveness + tracefs plausibility (v8.6) ==="
 # F1/SD-2: enabling a tracer flips recs — with the stale-snapshot bug this
 # ftrace_kills the host. SD-1: AFF must be non-empty. F4: tracing_on

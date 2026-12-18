@@ -1,0 +1,12 @@
+{
+  "id": "research_bpf_btf_id_enumeration",
+  "surface": "bpf_btf",
+  "syscall": "bpf",
+  "description": "Raw bpf(BPF_BTF_GET_NEXT_ID) walk and /sys/kernel/btf listing must not expose the module's BTF id while armed.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 1,
+  "script": "research_bpf_btf_id_enumeration.sh"
+}

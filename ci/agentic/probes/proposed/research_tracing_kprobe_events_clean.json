@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_kprobe_events_clean",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "tracefs kprobe_events and dynamic_debug control must not expose module hook symbols or names while armed.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_tracing_kprobe_events_clean.sh"
+}

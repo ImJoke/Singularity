@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_audit_finit_module_suppression",
+      "surface": "audit_logging",
+      "syscall": "finit_module",
+      "description": "Audit log must not contain finit_module/init_module records for hidden module load while armed, but must contain them on clean.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_audit_finit_module_suppression.sh"
+    },
+    {
+      "id": "research_bpf_btf_id_enumeration",
+      "surface": "bpf_btf",
+      "syscall": "bpf",
+      "description": "Raw bpf(BPF_BTF_GET_NEXT_ID) walk and /sys/kernel/btf listing must not expose the module's BTF id while armed.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_bpf_btf_id_enumeration.sh"
+    },
+    {
+      "id": "research_tracing_kprobe_events_clean",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "tracefs kprobe_events and dynamic_debug control must not expose module hook symbols or names while armed.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_tracing_kprobe_events_clean.sh"
+    }
+  ]
+}

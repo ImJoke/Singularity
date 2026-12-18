@@ -33,6 +33,7 @@ name: agentic-loop
 permissions:
   contents: write
   pull-requests: write
+  workflows: write
 
 concurrency:
   group: agentic-loop-${{ github.ref }}

@@ -249,7 +249,7 @@ jobs:
           # diff limited to modules/ include/ test/regression/, and the loop's
           # regression suite already validated the patch inside the armed VM.
           mapfile -t prs < <(gh pr list --state open --json number,headRefName,author \
-            --jq '.[] | select(.author.login == "github-actions[bot]" or .author.login == "Singularity Agentic Bot") | select(.headRefName | startswith("agentic/auto-")) | "\(.number) \(.headRefName)"')
+            --jq '.[] | select(.author.login == "app/github-actions" or .author.login == "github-actions[bot]") | select(.headRefName | startswith("agentic/auto-")) | "\(.number) \(.headRefName)"')
           if [ "${#prs[@]}" -eq 0 ]; then
             echo "no autoland candidates"
             exit 0

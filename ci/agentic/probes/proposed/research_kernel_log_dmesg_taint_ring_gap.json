@@ -1,0 +1,12 @@
+{
+  "id": "research_kernel_log_dmesg_taint_ring_gap",
+  "surface": "kernel_log",
+  "syscall": "",
+  "description": "Arm writes kernel log records. dmesg filtered output line count must match /dev/kmsg raw record count; if fast kmsg read fails, fall back to seq of first read (numeric). Compare counts exactly. Armed-only tamper gap leaks existence when dmesg line count < kmsg countable records or kernel ring seq decrement appears.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/clear_taint_dmesg.c",
+  "suspected_line": 1,
+  "script": "research_kernel_log_dmesg_taint_ring_gap.sh"
+}

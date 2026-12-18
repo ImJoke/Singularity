@@ -28,3 +28,14 @@ Claims become findings only after deterministic Oracle verification on clean vs 
 
 ## Timing / side channels
 - Latency or throughput differences caused by extra hook work on hidden names.
+
+
+## Research notes — 2026-12-18T18:45:44Z
+
+## Newly identified surfaces
+
+- **Kernel log ring gap**: dmesg filtering may clear lines without clearing records counter. Probe compares raw `/dev/kmsg` record window against dmesg line count; single-record raw read is deterministic.
+- **statx vs fstat coherence**: boot_camouflage patches stat() but not fstat(fd); any mismatch identifies active spoofing.
+- **procfs self-consistency**: repeated `/proc` enumeration hash must be stable; nondeterminism leaks hide hook interference with readdir ordering.
+- **Audit fork race**: audit_log_start suppression keyed on current hidden pid; fork-to-non-hidden-child escapes suppression (child pid not in hidden_pids) — worth separate empirical probe later.
+- **Hidden-name O_CREAT inode consumption**: hidden-name creation is denied with ENOENT, but inode reservation behavior may still observably consume statfs free-inode slots; measure with non-hidden names only.

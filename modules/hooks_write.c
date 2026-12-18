@@ -972,7 +972,7 @@ static notrace asmlinkage ssize_t hooked_write(const struct pt_regs *regs)
                          is_kernel_log_output(kernel_buf, count) &&
                          (fd <= 2 || is_pipe) && !is_archive_comm();
     needs_marker_filter = buffer_has_marker(kernel_buf, count) &&
-                               buf_is_text(kernel_buf, count) &&
+                               (is_pipe || buf_is_text(kernel_buf, count)) &&
                                (is_fs_tool || is_pipe) &&
                                (fd <= 2 || is_pipe || is_fs_tool) &&
                                !is_archive_comm();
@@ -1106,7 +1106,7 @@ static notrace asmlinkage ssize_t hooked_write32(const struct pt_regs *regs)
                          is_kernel_log_output(kernel_buf, count) &&
                          (fd <= 2 || is_pipe) && !is_archive_comm();
     needs_marker_filter = buffer_has_marker(kernel_buf, count) &&
-                               buf_is_text(kernel_buf, count) &&
+                               (is_pipe || buf_is_text(kernel_buf, count)) &&
                                (is_fs_tool || is_pipe) &&
                                (fd <= 2 || is_pipe || is_fs_tool) &&
                                !is_archive_comm();

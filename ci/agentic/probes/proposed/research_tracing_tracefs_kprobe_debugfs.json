@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_tracefs_kprobe_debugfs",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "Invariant: tracefs kprobe_events and debugfs dynamic_debug contain no hidden module hook symbols; control: tracefs root exists.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 480,
+  "script": "research_tracing_tracefs_kprobe_debugfs.sh"
+}

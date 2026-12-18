@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_bpf_btf_idr_walk",
+      "surface": "kernel_visibility",
+      "syscall": "bpf",
+      "description": "Invariant: /sys/kernel/btf has no module-name BTF entry while armed; control /sys/kernel/btf/vmlinux visible and dir readable.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 30,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 660,
+      "script": "research_bpf_btf_idr_walk.sh"
+    },
+    {
+      "id": "research_network_procfs_sock_diag",
+      "surface": "network_procfs",
+      "syscall": "",
+      "description": "Invariant: hidden listen port must not surface via ss/netlink sock_diag even when queried from non-systemctl comm (audit.c recvmsg filter gates on comm==systemctl).",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 30,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 560,
+      "script": "research_network_procfs_sock_diag.sh"
+    },
+    {
+      "id": "research_tracing_tracefs_kprobe_debugfs",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "Invariant: tracefs kprobe_events and debugfs dynamic_debug contain no hidden module hook symbols; control: tracefs root exists.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 480,
+      "script": "research_tracing_tracefs_kprobe_debugfs.sh"
+    }
+  ]
+}

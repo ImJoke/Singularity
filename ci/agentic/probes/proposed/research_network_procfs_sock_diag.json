@@ -1,0 +1,12 @@
+{
+  "id": "research_network_procfs_sock_diag",
+  "surface": "network_procfs",
+  "syscall": "",
+  "description": "Invariant: hidden listen port must not surface via ss/netlink sock_diag even when queried from non-systemctl comm (audit.c recvmsg filter gates on comm==systemctl).",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 30,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 560,
+  "script": "research_network_procfs_sock_diag.sh"
+}

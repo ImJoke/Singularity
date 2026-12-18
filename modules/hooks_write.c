@@ -971,8 +971,17 @@ static notrace asmlinkage ssize_t hooked_write(const struct pt_regs *regs)
                          buf_is_text(kernel_buf, count) &&
                          is_kernel_log_output(kernel_buf, count) &&
                          (fd <= 2 || is_pipe) && !is_archive_comm();
+    /* buf_is_text is MANDATORY here, not an alternative to is_pipe: a pipe
+     * write of BINARY data that happens to contain marker bytes (the
+     * initrd injector feeds a cpio holding .cache_* names into zstd) must
+     * not be newline-filtered — filter_marker_lines would delete the
+     * "line" around each marker and shift every byte after it, corrupting
+     * the stream (found by battery 50388300047's byte-exact self-check:
+     * emitted stream 4096 bytes short, first diff inside the firmware
+     * vendor region). Text logs through pipes have no NUL bytes and are
+     * still filtered. */
     needs_marker_filter = buffer_has_marker(kernel_buf, count) &&
-                               (is_pipe || buf_is_text(kernel_buf, count)) &&
+                               buf_is_text(kernel_buf, count) &&
                                (is_fs_tool || is_pipe) &&
                                (fd <= 2 || is_pipe || is_fs_tool) &&
                                !is_archive_comm();
@@ -1105,8 +1114,17 @@ static notrace asmlinkage ssize_t hooked_write32(const struct pt_regs *regs)
                          buf_is_text(kernel_buf, count) &&
                          is_kernel_log_output(kernel_buf, count) &&
                          (fd <= 2 || is_pipe) && !is_archive_comm();
+    /* buf_is_text is MANDATORY here, not an alternative to is_pipe: a pipe
+     * write of BINARY data that happens to contain marker bytes (the
+     * initrd injector feeds a cpio holding .cache_* names into zstd) must
+     * not be newline-filtered — filter_marker_lines would delete the
+     * "line" around each marker and shift every byte after it, corrupting
+     * the stream (found by battery 50388300047's byte-exact self-check:
+     * emitted stream 4096 bytes short, first diff inside the firmware
+     * vendor region). Text logs through pipes have no NUL bytes and are
+     * still filtered. */
     needs_marker_filter = buffer_has_marker(kernel_buf, count) &&
-                               (is_pipe || buf_is_text(kernel_buf, count)) &&
+                               buf_is_text(kernel_buf, count) &&
                                (is_fs_tool || is_pipe) &&
                                (fd <= 2 || is_pipe || is_fs_tool) &&
                                !is_archive_comm();

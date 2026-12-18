@@ -274,11 +274,27 @@ def main():
     if comp == 'cpio':
         enc_out = cpio
     else:
-        enc = subprocess.run(ENC[comp], input=cpio, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if enc.returncode != 0:
-            print('[inject] compression failed')
-            return 3
-        enc_out = enc.stdout
+        # File-based, not pipe-based: while the module is armed its write
+        # filter intercepts pipe writes, and any marker byte inside the
+        # binary cpio would get newline-"scrubbed" in transit, corrupting
+        # the stream before zstd ever sees it (battery 50388300047).
+        # Regular-file writes (fd>=3, not a pipe) are not filtered.
+        with tempfile.NamedTemporaryFile(delete=False) as tf:
+            tf.write(cpio)
+            inpath = tf.name
+        try:
+            # ENC forms carry '-' only for lz4; zst/gz/xz read stdin by
+            # default, so the file path must be appended explicitly.
+            cmd = [a if a != '-' else inpath for a in ENC[comp]]
+            if '-' not in ENC[comp]:
+                cmd.append(inpath)
+            enc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if enc.returncode != 0:
+                print('[inject] compression failed')
+                return 3
+            enc_out = enc.stdout
+        finally:
+            os.unlink(inpath)
     new = early + enc_out
     if len(new) < 1000000:
         print('[inject] sanity failed: initrd too small')
@@ -307,11 +323,18 @@ def main():
     if comp == 'cpio':
         emitted = enc_out
     else:
-        rt = subprocess.run(DEC[comp], input=enc_out, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if rt.returncode != 0:
-            print('[inject] emitted stream does not decompress')
-            return 3
-        emitted = rt.stdout
+        with tempfile.NamedTemporaryFile(delete=False) as tf:
+            tf.write(enc_out)
+            inpath = tf.name
+        try:
+            cmd = [a if a != '-' else inpath for a in DEC[comp]] + [inpath]
+            rt = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if rt.returncode != 0:
+                print('[inject] emitted stream does not decompress')
+                return 3
+            emitted = rt.stdout
+        finally:
+            os.unlink(inpath)
     if emitted != cpio:
         n = min(len(emitted), len(cpio))
         off = next((k for k in range(n) if emitted[k] != cpio[k]), n)

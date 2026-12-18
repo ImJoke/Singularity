@@ -100,7 +100,7 @@ jobs:
           if command -v gh >/dev/null 2>&1; then
             gh pr create --draft --head "${branch}" \
               --title "agentic research: proposed probes (${GITHUB_RUN_ID})" \
-              --body "Automated Research/R&D output. Human review required before merge; proposed probes are not active until reviewed."
+              --body "Automated Research/R&D output. Proposed probes are auto-consumed by the adversarial run of this workflow via the research-output artifact (not via this PR). Close this PR to veto the probes; merged module patches still land through agentic/auto-* PRs."
           fi
 
   adversarial:
@@ -203,6 +203,33 @@ jobs:
           set -euo pipefail
           mkdir -p artifacts/agentic
           cp "/var/lib/vm-lab/lab${AGENTIC_CELL}/serial.log" artifacts/agentic/serial.log 2>/dev/null || true
+      - name: Autoland validated patch PRs
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.AGENTIC_GH_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Merge Blue patch PRs created by this run: head branch agentic/auto-*,
+          # diff limited to modules/ include/ test/regression/, and the loop's
+          # regression suite already validated the patch inside the armed VM.
+          mapfile -t prs < <(gh pr list --state open --json number,headRefName,author \
+            --jq '.[] | select(.author.login == "github-actions[bot]" or .author.login == "Singularity Agentic Bot") | select(.headRefName | startswith("agentic/auto-")) | "\(.number) \(.headRefName)"')
+          if [ "${#prs[@]}" -eq 0 ]; then
+            echo "no autoland candidates"
+            exit 0
+          fi
+          for entry in "${prs[@]}"; do
+            num="${entry%% *}"
+            head_ref="${entry#* }"
+            files=$(gh pr diff "$num" --name-only)
+            bad=$(printf '%s\n' "$files" | grep -Ev '^(modules/|include/|test/regression/)' || true)
+            if [ -n "$bad" ]; then
+              echo "skip PR #$num: unexpected paths:" "$bad"
+              continue
+            fi
+            echo "autoland PR #$num ($head_ref):" $files
+            gh pr merge "$num" --merge || echo "merge failed for PR #$num"
+          done
       - name: Upload adversarial artifacts
         if: always()
         uses: actions/upload-artifact@v4

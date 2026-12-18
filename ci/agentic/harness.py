@@ -349,6 +349,22 @@ def validate_probe_script(script: str) -> List[str]:
             f"probe script line {lineno} puts an armed-filtered marker literal in a "
             "heredoc body (the armed write hook drops that line; encode bytes or avoid heredoc)"
         )
+    # A probe that captures a command's exit status into a variable and then
+    # exits 0 unconditionally discards its own evidence — the oracle's assert
+    # mode keys on the probe's exit code, so the probe can never fail and is
+    # vacuous (this exact shape produced the retired
+    # research_filesystem_metadata_statx_fstat_mismatch proposal).
+    stripped = [ln.strip() for ln in script.splitlines()]
+    for i, ln in enumerate(stripped):
+        if re.fullmatch(r"rc=\$\?", ln):
+            tail = [x for x in stripped[i + 1:] if x and not x.startswith("#")]
+            if tail and re.fullmatch(r"exit 0", tail[-1]):
+                errors.append(
+                    f"probe script line {i + 1} captures rc=$? but the script ends "
+                    "with an unconditional 'exit 0' — the captured status is "
+                    "discarded and the probe can never report a leak"
+                )
+            break
     return errors
 
 

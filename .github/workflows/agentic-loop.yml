@@ -228,7 +228,7 @@ jobs:
                       d = json.loads(f.read_text())
                   except Exception:
                       continue
-                  if d.get("verdict") == "confirmed_leak":
+                  if d.get("verdict") == "confirmed_leak" and not (root / "patches" / f.name).exists():
                       leaks.append(d)
           if not leaks:
               print("no confirmed leaks; no issue")

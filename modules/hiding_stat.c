@@ -1165,7 +1165,9 @@ static notrace asmlinkage long hooked_sys_unlinkat(const struct pt_regs *regs)
     {
         struct super_block *sb = nch_sb_of_path(dfd, upath);
         long r = real_sys_unlinkat(regs);
-        if (r == 0 && sb)
+        /* Mirror the open-side gate: only hidden-name unlinks may drain the
+         * statfs counter, or plain deletions deflate f_ffree (loop5 F-2). */
+        if (r == 0 && sb && should_hide_path_at(dfd, upath))
             nch_hidden_ino_del_sb(sb);
         return r;
     }
@@ -1180,7 +1182,7 @@ static notrace asmlinkage long hooked_sys_unlink(const struct pt_regs *regs)
     {
         struct super_block *sb = nch_sb_of_path(AT_FDCWD, upath);
         long r = real_sys_unlink(regs);
-        if (r == 0 && sb)
+        if (r == 0 && sb && should_hide_path(upath))
             nch_hidden_ino_del_sb(sb);
         return r;
     }
@@ -1261,7 +1263,7 @@ static notrace asmlinkage long hooked_sys_unlinkat32(const struct pt_regs *regs)
     {
         struct super_block *sb = nch_sb_of_path(dfd, upath);
         long r = real_sys_unlinkat32(regs);
-        if (r == 0 && sb)
+        if (r == 0 && sb && should_hide_path_at(dfd, upath))
             nch_hidden_ino_del_sb(sb);
         return r;
     }

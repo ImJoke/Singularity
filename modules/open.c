@@ -194,7 +194,10 @@ static notrace asmlinkage long hook_open(const struct pt_regs *regs)
         return -ENOENT;
     {
         long r = orig_open(regs);
-        if (r >= 0 && (flags & O_CREAT))
+        /* Count only hidden-name creations: the statfs adjust must add back
+         * exactly the inodes hiding consumed (battery loop5 F-2 statfs
+         * oracle: counting plain O_CREAT re-opens inflated f_ffree). */
+        if (r >= 0 && (flags & O_CREAT) && should_hide_path(pathname))
             nch_ino_add_path(AT_FDCWD, pathname);
         return r;
     }
@@ -213,7 +216,7 @@ static notrace asmlinkage long hook_open32(const struct pt_regs *regs)
         return -ENOENT;
     {
         long r = orig_open32(regs);
-        if (r >= 0 && (flags & O_CREAT))
+        if (r >= 0 && (flags & O_CREAT) && should_hide_path(pathname))
             nch_ino_add_path(AT_FDCWD, pathname);
         return r;
     }
@@ -232,7 +235,7 @@ static notrace asmlinkage long hook_open32_compat(const struct pt_regs *regs)
         return -ENOENT;
     {
         long r = orig_open32_compat(regs);
-        if (r >= 0 && (flags & O_CREAT))
+        if (r >= 0 && (flags & O_CREAT) && should_hide_path(pathname))
             nch_ino_add_path(AT_FDCWD, pathname);
         return r;
     }
@@ -277,7 +280,9 @@ static notrace asmlinkage long hook_creat(const struct pt_regs *regs)
         return -ENOENT;
     {
         long r = orig_creat(regs);
-        if (r >= 0)
+        /* Existing hidden targets were denied above, so reaching here means
+         * a fresh inode was consumed: count it only for hidden names. */
+        if (r >= 0 && should_hide_path(p))
             nch_ino_add_path(AT_FDCWD, p);
         return r;
     }
@@ -294,7 +299,7 @@ static notrace asmlinkage long hook_creat32(const struct pt_regs *regs)
         return -ENOENT;
     {
         long r = orig_creat32(regs);
-        if (r >= 0)
+        if (r >= 0 && should_hide_path(p))
             nch_ino_add_path(AT_FDCWD, p);
         return r;
     }
@@ -333,7 +338,7 @@ static notrace asmlinkage long hook_openat(const struct pt_regs *regs)
         return -ENOENT;
     {
         long r = orig_openat(regs);
-        if (r >= 0 && (flags & O_CREAT))
+        if (r >= 0 && (flags & O_CREAT) && should_hide_path_at(dfd, pathname))
             nch_ino_add_path(dfd, pathname);
         return r;
     }
@@ -401,7 +406,7 @@ static notrace asmlinkage long hook_openat32(const struct pt_regs *regs)
         return -ENOENT;
     {
         long r = orig_openat32(regs);
-        if (r >= 0 && (flags & O_CREAT))
+        if (r >= 0 && (flags & O_CREAT) && should_hide_path_at(dfd, pathname))
             nch_ino_add_path(dfd, pathname);
         return r;
     }
@@ -423,7 +428,7 @@ static notrace asmlinkage long hook_openat32_compat(const struct pt_regs *regs)
         return -ENOENT;
     {
         long r = orig_openat32_compat(regs);
-        if (r >= 0 && (flags & O_CREAT))
+        if (r >= 0 && (flags & O_CREAT) && should_hide_path_at(dfd, pathname))
             nch_ino_add_path(dfd, pathname);
         return r;
     }
@@ -515,7 +520,14 @@ static asmlinkage long hook_openat2(const struct pt_regs *regs)
         return -ENOENT;
     if (is_blocked_proc_path(pathname) || is_hidden_proc_path(pathname))
         return -ENOENT;
-    return orig_openat2(regs);
+    {
+        long r = orig_openat2(regs);
+        /* openat2 must feed the same counter or hidden creations through
+         * it deflate f_ffree by one (negative statfs oracle). */
+        if (r >= 0 && (flags & O_CREAT) && should_hide_path_at(dfd, pathname))
+            nch_ino_add_path(dfd, pathname);
+        return r;
+    }
 }
 
 static notrace void bc_fix_fstat_user(void __user *ubuf, bool compat)

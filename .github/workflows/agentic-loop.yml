@@ -264,6 +264,7 @@ jobs:
               continue
             fi
             echo "autoland PR #$num ($head_ref):" $files
+            gh pr ready "$num" || true
             gh pr merge "$num" --merge || echo "merge failed for PR #$num"
           done
       - name: Upload adversarial artifacts

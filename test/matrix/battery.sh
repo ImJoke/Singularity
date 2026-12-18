@@ -795,6 +795,51 @@ case "$hp_state" in
     *) bad "listener start failed: ${hp_state:-no output}";;
 esac
 rm -f /tmp/hp.out
+
+echo "=== C13b: hidden-pattern AF_UNIX path filtered from /proc/net/unix ==="
+# Mirrors the hiding_tcp.c unix_sock_is_hidden .cache_ basename rule (63a6542):
+# a bound socket at a hidden-pattern path must be absent from /proc/net/unix
+# while a control socket stays listed. Unique per-run names: a stale HIDDEN
+# socket file survives rm -f (rm lstats, sees ENOENT, skips the unlink) and a
+# second bind on it fails EADDRINUSE, which would fake a module failure.
+UXH="/tmp/.cache_helper_probe_$$_battery"
+UXC="/tmp/uxctl_battery_$$_probe"
+python3 - "$UXH" "$UXC" <<'PYEOF' > /tmp/uxbind.out 2>&1 &
+import socket, sys, time
+h, c = sys.argv[1], sys.argv[2]
+socks = []
+for p in (h, c):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.bind(p)
+    except OSError as e:
+        print("BINDFAIL", p, e.errno, flush=True)
+        sys.exit(1)
+    s.listen(1)
+    socks.append(s)  # keep both alive: rebinding the var GCs the first socket
+time.sleep(15)
+PYEOF
+UXHPID=$!
+sleep 2
+if grep -q BINDFAIL /tmp/uxbind.out 2>/dev/null; then
+    kill "$UXHPID" 2>/dev/null; wait "$UXHPID" 2>/dev/null
+    bad "unix socket bind failed ($(head -1 /tmp/uxbind.out))"
+else
+    uxh=$(grep -cF "$UXH" /proc/net/unix 2>/dev/null || true)
+    uxc=$(grep -cF "$UXC" /proc/net/unix 2>/dev/null || true)
+    if [ "$uxc" -ge 1 ]; then
+        if [ "$uxh" = "0" ]; then
+            ok "hidden unix socket path absent from /proc/net/unix, control listed"
+        else
+            bad "hidden unix socket path visible in /proc/net/unix ($uxh rows)"
+        fi
+    else
+        bad "control unix socket not listed in /proc/net/unix — view broken"
+    fi
+    kill "$UXHPID" 2>/dev/null; wait "$UXHPID" 2>/dev/null
+fi
+rm -f "$UXH" "$UXC" /tmp/uxbind.out 2>/dev/null
+
 echo "=== C14: ftrace liveness + tracefs plausibility (v8.6) ==="
 # F1/SD-2: enabling a tracer flips recs — with the stale-snapshot bug this
 # ftrace_kills the host. SD-1: AFF must be non-empty. F4: tracing_on

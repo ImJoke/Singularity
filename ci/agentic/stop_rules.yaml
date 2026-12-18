@@ -6,7 +6,7 @@ max_probes_per_round: 12
 max_probes_total: 100
 red_workers: 2
 wall_clock_minutes: 180
-blue_retries: 1
+blue_retries: 2
 probe_timeout_seconds: 45
 verify_fail_before: true
 clean_runs: 2

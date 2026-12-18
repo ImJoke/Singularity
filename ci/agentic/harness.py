@@ -996,16 +996,25 @@ def blue_patch(llm: LLM, finding: Dict[str, Any], *, retries: int) -> Optional[D
         If evidence is insufficient, return edits:[] and regression_test:null.
     """)
     last = ""
+    prompt = user
     for attempt in range(1, max(1, retries) + 1):
         try:
-            data = extract_json(llm.chat(system, user, json_mode=True))
+            data = extract_json(llm.chat(system, prompt, json_mode=True))
             normalized = _normalize_blue(data)
             if normalized is not None:
                 return normalized
-            last = "blue declined to patch"
+            # Valid blocked response: retrying would just repeat the block.
+            log(f"blue attempt {attempt} rejected: blue declined to patch")
+            return None
         except (ValueError, RuntimeError) as exc:
             last = str(exc)
-        log(f"blue attempt {attempt} rejected: {last}")
+            log(f"blue attempt {attempt} rejected: {last}")
+            prompt = (
+                user
+                + "\n\nYour previous response failed validation: "
+                + last[:1000]
+                + "\nReturn a corrected complete JSON object matching the schema."
+            )
     return None
 
 

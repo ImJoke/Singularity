@@ -18,6 +18,10 @@ Claims become findings only after deterministic Oracle verification on clean vs 
 
 ## Network procfs
 - `/proc/net/{tcp,tcp6,udp,udp6}`, conntrack, socket inode references, hidden listen ports.
+- `/proc/net/sockstat` `TCP: inuse N` counts hidden C2 sockets (hash-table count) while
+  `ss` output hides them → weak counting delta, no identification (accepted known-weak;
+  no raw/ping/packet sockets exist in the beacon path so `/proc/net/{raw,ping,packet}`
+  have no hidden rows).
 
 ## Audit and logs
 - `dmesg`, journald kernel log, `/var/log/{kern.log,syslog,audit/audit.log}`, taint, module-load audit records.

@@ -1,0 +1,12 @@
+{
+  "id": "research_persistence_boot_camouflage_ino_change",
+  "surface": "persistence",
+  "syscall": "statx",
+  "description": "boot_camouflage only spoofs stat on the exact baseline ino/dev. A hardlink/copy or recreated initrd path breaching the inode identity escapes spoofing. Probe: locate /boot/initrd* or /.cache_hash; stat and compare size/block against expected baseline if .cache_hash readable; non-vacuous safe.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 45,
+  "suspected_file": "modules/boot_camouflage.c",
+  "suspected_line": 175,
+  "script": "research_persistence_boot_camouflage_ino_change.sh"
+}

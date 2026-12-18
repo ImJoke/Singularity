@@ -1,0 +1,12 @@
+{
+  "id": "research_process_visibility_kworker_comm_collision",
+  "surface": "process_visibility",
+  "syscall": "",
+  "description": "When armed, beacon.c renames a kthread to comm 'kworker/u16:0'. Detect duplicate comm names among live tasks. Clean mode: no duplicates expected beyond normal kernel behavior; treat as leak only if armed has an extra kworker/u16:0 instance vs clean. Non-vacuous: scan /proc/*/comm, compare counts; report capability=absent if /proc unavailable.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/beacon.c",
+  "suspected_line": 72,
+  "script": "research_process_visibility_kworker_comm_collision.sh"
+}

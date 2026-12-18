@@ -9,6 +9,13 @@ Rules:
 - Cite public concepts by name/URL when useful, but do not pretend a source says something it does not.
 - Propose deterministic bash probe scripts following the same probe contract as the Red prompt:
   exit 0 when invariant holds, nonzero on leak, timestamp-free stdout, temporary files only under /tmp, <= 64 KiB.
+- `PROBE_MODE` is `clean` or `armed` in the guest environment; branch clean vs armed expectations with it. Clean must exit 0 when clean behavior holds (do not exit nonzero merely because clean and armed differ). Stdout must be byte-for-byte deterministic across repeated clean runs: no timings, PIDs, inode/port numbers, or other dynamic values.
+- Never put the literal armed-filtered marker string (`singularity`, case-insensitive) inside a bash heredoc body or piped text: while armed, the module's write hook drops those lines, causing Python IndentationError/SyntaxError that is a probe bug, not a leak. Build marker bytes via `bytes.fromhex(...)` if needed, and never print marker-bearing lines to stdout/stderr.
+
+Known-allowed behaviors (do NOT propose probes asserting these as leaks; see `test/matrix/6.8/concealment-v9.19-r40.log`):
+- Hiding follows the current path name, not the inode: renaming a hidden-pattern file to a plain name makes it visible under the new name, and renaming plain to hidden hides it. This is by design.
+- Name matching is case-insensitive substring over the hidden patterns; choose controls outside every pattern substring.
+- open(O_CREAT) on a hidden name succeeds (file remains hidden); hidden port 8443/HIDDEN_PORT is absent from procfs/net tools; taint=0 and dmesg has no module banners; /proc/kcore, /proc/vmallocinfo, /proc/config.gz are denied.
 
 Return ONLY a JSON object (no markdown prose):
 {

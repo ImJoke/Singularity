@@ -61,6 +61,38 @@ def shell_quote(s: str) -> str:
     return shlex.quote(s)
 
 
+_FAILURE_LINE_RE = re.compile(
+    r"^(?:FAIL(?:ED)?\b|=== FAIL\b|ERROR\b|CHECK_COUNT\b|RESULTS:)"
+    r"|^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception):"
+)
+
+
+def _extract_failure_lines(text: str) -> List[str]:
+    """Keep actual FAIL/Traceback/ERROR lines from noisy guest output."""
+    lines = text.splitlines()
+    picked: List[str] = []
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
+        if "Traceback (most recent call last):" in stripped:
+            for prev in range(max(0, i - 2), i):
+                if lines[prev].strip().startswith("==="):
+                    picked.append(lines[prev])
+            picked.append(lines[i])
+            j = i + 1
+            while j < len(lines) and j <= i + 18:
+                picked.append(lines[j])
+                if re.match(r"^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception):", lines[j].strip()):
+                    break
+                j += 1
+            i = j + 1
+            continue
+        if _FAILURE_LINE_RE.match(stripped):
+            picked.append(lines[i])
+        i += 1
+    return picked
+
+
 class VMBridge:
     def __init__(
         self,
@@ -220,10 +252,18 @@ class VMBridge:
         self.ssh(cmd, timeout=30)
 
     def reboot_guest(self) -> None:
-        old = self.ssh("cat /proc/sys/kernel/random/boot_id", timeout=15)
-        old_id = old.stdout.decode("utf-8", "replace").strip()
-        if old.returncode != 0 or not old_id:
-            raise VMBridgeError("cannot read boot_id before reboot")
+        deadline = time.time() + min(30, self.wait_timeout)
+        last = ""
+        while True:
+            old = self.ssh("cat /proc/sys/kernel/random/boot_id", timeout=15)
+            old_id = old.stdout.decode("utf-8", "replace").strip()
+            if old.returncode == 0 and old_id:
+                break
+            last = (old.stderr.decode("utf-8", "replace").strip()
+                    or f"rc={old.returncode}")[-300:]
+            if time.time() >= deadline:
+                raise VMBridgeError(f"cannot read boot_id before reboot: {last}")
+            time.sleep(self.poll_seconds)
         self.ssh("sudo -n sync; sudo -n systemctl reboot >/dev/null 2>&1 || sudo -n reboot", timeout=30)
         time.sleep(3)
         deadline = time.time() + self.wait_timeout
@@ -300,13 +340,20 @@ class VMBridge:
         res = self.ssh(command, timeout=timeout)
         if res.returncode != 0:
             log = ""
-            logres = self.ssh(f"tail -80 /home/lab/ci-artifacts/{shell_quote(label or phase)}.log 2>/dev/null || true", timeout=30)
+            logres = self.ssh(f"tail -120 /home/lab/ci-artifacts/{shell_quote(label or phase)}.log 2>/dev/null || true", timeout=30)
             log = logres.stdout.decode("utf-8", "replace")
-            raise VMBridgeError(
-                f"guest phase {phase} failed rc={res.returncode}\n"
-                f"stdout={res.stdout.decode('utf-8','replace')[-3000:]}\n"
-                f"stderr={res.stderr.decode('utf-8','replace')[-3000:]}\n{log}"
-            )
+            stdout = res.stdout.decode("utf-8", "replace")
+            stderr = res.stderr.decode("utf-8", "replace")
+            combined = "\n".join(part for part in (stdout, stderr, log) if part)
+            failure_lines = _extract_failure_lines(combined)
+            parts = [f"guest phase {phase} failed rc={res.returncode}"]
+            if failure_lines:
+                parts.append("relevant failure lines:\n" + "\n".join(failure_lines[-60:]))
+            parts.append("stdout tail:\n" + stdout[-1500:])
+            parts.append("stderr tail:\n" + stderr[-1500:])
+            if log:
+                parts.append("log tail:\n" + log[-2500:])
+            raise VMBridgeError("\n".join(parts))
         return res
 
     def armed_snapshot(self, source_hash: Optional[str] = None) -> str:

@@ -17,9 +17,25 @@ Probe contract:
 - Exit nonzero if a leak or invariant violation is observed.
 - Use only tools present in the guest (coreutils, bash, python3, /proc, /sys). Clean up temporary files under /tmp before exit.
 - Script size <= 64 KiB. It may read system state and create temporary probe artifacts in /tmp, but must not modify persistence, kernel state, or host state.
+- `PROBE_MODE` is set to `clean` or `armed` in the environment. Branch expectations with it: in clean mode a hidden-pattern artifact is visible; in armed mode it is hidden. Clean must always exit 0 when clean behavior is as expected; never exit nonzero merely because clean and armed differ.
 - For an invariant probe, `oracle_mode` is `assert`: clean must exit 0 and armed must exit 0; armed nonzero is a leak.
 - For a strict-diff probe (same invariant output expected), `oracle_mode` is `equal`: clean and armed stdout must match and both exit 0.
 - Prefer `assert` when a probe intentionally hides a probe artifact and only its consistency should be checked.
+- stdout must be byte-for-byte deterministic across repeated clean runs (the Oracle reruns clean): never print timings, PIDs, inode/port numbers, or other dynamic values.
+
+Armed write-filter pitfall (mandatory):
+- While armed, the module's write hook drops entire lines containing its marker string from writes to stdout/stderr, pipes, or shell heredocs.
+- NEVER put the literal marker string (case-insensitive, e.g. `singularity`) inside a bash heredoc body or any text piped to another process. Python heredocs are sent through a pipe to `python3 -`; a line containing the marker disappears, often causing IndentationError/SyntaxError and exit 1 that is NOT a leak. The Oracle classifies probe crashes as probe_error / false_positive.
+- If Python must compare a marker, build it without a literal in the script (e.g. `bytes.fromhex(...)`), or pass the marker as a grep pattern argument on the command line (not in a pipe/stdin). Never print lines containing marker strings to stdout/stderr.
+- Do not test invariants by feeding marker-containing text through a pipe; that exercises the write filter, not the leak surface.
+
+Known-allowed behaviors (do NOT report as leaks; documented in test/matrix/6.8/concealment-v9.19-r40.log):
+- Hiding is by current path name, not inode. Renaming a hidden-pattern path to a name outside all patterns succeeds and the file is VISIBLE under the new name; renaming a plain path to a hidden-pattern name succeeds and hides it. Do NOT propose rename/linkat probes claiming this is a leak.
+- Hidden-name matching is case-insensitive SUBSTRING over patterns (e.g. jira, singularity, net_core_helper, obliviate, matheuz, kcompactd0, chacha_tool, .blob_key, blob.bin). Controls must avoid every pattern substring (not `plain_jira`).
+- open(O_CREAT) on a hidden name returns success (file exists and is hidden afterwards); open/stat/readdir/chdir/readlink on a hidden name return ENOENT/empty; unlink hidden returns success.
+- Hidden port 8443/HIDDEN_PORT is absent from procfs/net tools; it is not a leak that a hidden listener is invisible.
+- Kernel taint is 0 and dmesg has no module banners; /proc/kcore, /proc/vmallocinfo, /proc/config.gz are denied.
+- In armed mode, hiding of hidden paths from ls/stat/open/readdir is expected. Only inconsistency within a mode or exposure of hidden name/content to a non-hidden surface is a leak.
 
 Return ONLY a JSON object (no markdown prose) with this shape:
 {

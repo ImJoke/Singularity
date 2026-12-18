@@ -29,6 +29,13 @@ Regression test contract:
 - Must be standalone: no dependency on files outside the guest repo tree.
 - The armed module hides `HIDDEN_PORT` and `C2_PORT` from procfs by design; do not assert those ports must remain visible. Test the specific bug behavior directly and deterministically.
 - Do not assume undocumented control files such as `/proc/.nch_ctl` exist. Use only documented module interfaces, procfs, syscalls, and guest tools.
+- Never put the literal armed-filtered marker string (`singularity`, case-insensitive) in a regression heredoc body or piped text; the armed write hook drops matching lines. Encode bytes (e.g. `bytes.fromhex`) if a literal is needed.
+
+Known-allowed behavior and validation constraints:
+- Renaming a hidden-pattern path to a visible name succeeding and exposing the file under the new name is BY DESIGN (name-based hiding, see `test/matrix/6.8/concealment-v9.19-r40.log`). Never change rename hooks to block this; battery C23 (`open_by_handle_at` hidden inode) and existing tests rely on current rename semantics. If the finding is only this documented behavior, return `edits:[]`.
+- open(O_CREAT) on a hidden name succeeding, hidden ports being absent from procfs, and taint=0/dmesg filtering are by design too.
+- Preserve every existing battery cell; a patch that breaks them fails validation.
+- If prior failed attempts for this finding are included in the user message, address their actual failure lines in the next patch/regression instead of repeating the same edits.
 
 Return ONLY a JSON object (no markdown prose):
 {

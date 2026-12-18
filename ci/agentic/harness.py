@@ -50,6 +50,8 @@ FORBIDDEN_PROBE_RE = re.compile(
     r"\bsysctl\s+-w\b|"
     r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*\s+/(?:\s|$|\*)"
 )
+ARMED_FILTER_MARKER = "singularity"
+HEREDOC_RE = re.compile(r"(?<!<)<<(?!<)(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
 BLUE_WRITABLE = ("modules/", "include/", "test/regression/")
 BLUE_FORBIDDEN = (
     "ci/agentic/oracle.py",
@@ -296,6 +298,35 @@ class LLM:
 
 
 # ----------------------------------------------------------------------------- probe validation
+def _heredoc_marker_lines(script: str) -> List[Tuple[int, str]]:
+    """Find marker literals inside shell heredoc bodies.
+
+    While armed, hooks_write.c filters lines containing the hidden marker from
+    pipes/heredocs. A Python heredoc is piped to `python3 -`, so a marker line
+    is dropped and the script fails with IndentationError/SyntaxError. Reject
+    such probes instead of letting that error masquerade as a leak.
+    """
+    lines = script.splitlines()
+    found: List[Tuple[int, str]] = []
+    i = 0
+    while i < len(lines):
+        header = lines[i]
+        i += 1
+        pending: List[Tuple[bool, str]] = []
+        for match in HEREDOC_RE.finditer(header):
+            pending.append((match.group(1) == "-", match.group(3)))
+        for strip_tabs, delimiter in pending:
+            while i < len(lines):
+                body_line = lines[i]
+                i += 1
+                candidate = body_line.lstrip("\t") if strip_tabs else body_line
+                if candidate == delimiter:
+                    break
+                if ARMED_FILTER_MARKER in body_line.lower():
+                    found.append((i, body_line.strip()[:160]))
+    return found
+
+
 def validate_probe_script(script: str) -> List[str]:
     errors: List[str] = []
     if not isinstance(script, str) or not script.strip():
@@ -313,6 +344,11 @@ def validate_probe_script(script: str) -> List[str]:
     match = FORBIDDEN_PROBE_RE.search(code)
     if match:
         errors.append(f"probe script contains forbidden operation: {match.group(0).strip()}")
+    for lineno, _sample in _heredoc_marker_lines(script)[:4]:
+        errors.append(
+            f"probe script line {lineno} puts an armed-filtered marker literal in a "
+            "heredoc body (the armed write hook drops that line; encode bytes or avoid heredoc)"
+        )
     return errors
 
 
@@ -774,6 +810,23 @@ def red_round(llm: LLM, catalog: Catalog, store: Store, *, round_no: int,
     """Ask Red workers in parallel; return (existing catalog probes, valid new probes)."""
     system = read_prompt("red_prompt.md")
     prior_ids = sorted({f["probe_id"] for f in prior})
+    prior_lines: List[str] = []
+    for meta in prior[-12:]:
+        fid = str(meta.get("finding_id", ""))
+        reasons: List[str] = []
+        try:
+            fpath = store.finding_path(fid)
+            if fid and fpath.is_file():
+                ev_prior = json.loads(fpath.read_text(encoding="utf-8"))
+                reasons = [str(r) for r in (ev_prior.get("oracle_reasons") or [])][:3]
+        except (OSError, ValueError):
+            reasons = []
+        reason_text = " | ".join(reasons)[:400]
+        prior_lines.append(
+            f"- probe={meta.get('probe_id')} verdict={meta.get('verdict')}"
+            + (f" reasons={reason_text}" if reason_text else "")
+        )
+    prior_summary = "\n".join(prior_lines) or "none"
     catalog_probes = list(catalog.probes.values())
     index_rows = []
     for path in sorted((REPO_ROOT / "modules").glob("*.c")):
@@ -792,6 +845,8 @@ def red_round(llm: LLM, catalog: Catalog, store: Store, *, round_no: int,
         Round: {round_no}
         Kernel cell: {os.environ.get('AGENTIC_KERNEL_LABEL', 'unknown')}
         Prior confirmed/false-positive probes: {', '.join(prior_ids) or 'none'}
+        Prior finding outcomes (avoid repeating false-positive strategies):
+        {prior_summary}
         Catalog ids: {', '.join(sorted(catalog.probes))}
         Source index (exact module paths, line counts, HOOK registrations with line numbers):
         {source_index}
@@ -977,7 +1032,8 @@ def _normalize_blue(data: Any) -> Optional[Dict[str, Any]]:
     }
 
 
-def blue_patch(llm: LLM, finding: Dict[str, Any], *, retries: int) -> Optional[Dict[str, Any]]:
+def blue_patch(llm: LLM, finding: Dict[str, Any], *, retries: int,
+               prior_attempts: Optional[List[Dict[str, Any]]] = None) -> Optional[Dict[str, Any]]:
     system = read_prompt("blue_prompt.md")
     source_context = blue_source_context(finding)
     log(f"blue source context: finding={finding.get('finding_id', '?')} "
@@ -997,6 +1053,18 @@ def blue_patch(llm: LLM, finding: Dict[str, Any], *, retries: int) -> Optional[D
         The regression test must fail on the unpatched armed module and pass after the patch.
         If evidence is insufficient, return edits:[] and regression_test:null.
     """)
+    if prior_attempts:
+        chunks: List[str] = []
+        for idx, prev in enumerate(prior_attempts[-3:], 1):
+            status = str(prev.get("status", "rejected"))
+            details = "\n".join(str(d) for d in (prev.get("details") or []))
+            chunks.append(f"Attempt {idx} ({status}):\n{details[-3500:]}")
+        user += (
+            "\n\nPrevious rejected Blue attempts for THIS finding. The fixes below "
+            "failed VM validation; use the reported failures to avoid repeating the "
+            "same mistake (and return edits:[] if this is documented/allowed behavior):\n"
+            + "\n\n".join(chunks)
+        )
     last = ""
     prompt = user
     for attempt in range(1, max(1, retries) + 1):
@@ -1126,10 +1194,11 @@ def run_blue(
     pr_ctx: Optional[Dict[str, Any]] = None,
     heldout_probes: Optional[List[Dict[str, Any]]] = None,
     round_no: int = 0,
+    prior_attempts: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Apply a Blue patch with fail-before proof and armed battery validation."""
     result = {"finding_id": finding["finding_id"], "status": "rejected", "details": []}
-    proposal = blue_patch(llm, finding, retries=retries)
+    proposal = blue_patch(llm, finding, retries=retries, prior_attempts=prior_attempts)
     if not proposal:
         result["details"].append("blue agent produced no valid patch")
         return result
@@ -1180,7 +1249,9 @@ def run_blue(
             result["fail_before_exit_code"] = res_fail.get("exit_code")
             if not ok_fail:
                 result["details"].append(
-                    f"regression did not fail before patch (rc={res_fail['exit_code']})"
+                    f"regression did not fail before patch (rc={res_fail['exit_code']})\n"
+                    f"stdout={str(res_fail.get('output') or '')[-1500:]}\n"
+                    f"stderr={str(res_fail.get('stderr') or '')[-1000:]}"
                 )
                 return result
         # Re-apply and let run_regression_script boot/build the patched armed snapshot.
@@ -1193,7 +1264,11 @@ def run_blue(
         )
         result["post_patch_exit_code"] = res_pass.get("exit_code")
         if not ok_pass:
-            result["details"].append(f"patched regression still fails (rc={res_pass['exit_code']})")
+            result["details"].append(
+                f"patched regression still fails (rc={res_pass['exit_code']})\n"
+                f"stdout={str(res_pass.get('output') or '')[-1500:]}\n"
+                f"stderr={str(res_pass.get('stderr') or '')[-1000:]}"
+            )
             return result
         # Battery plus full regression phase on the patched armed snapshot.
         tag = f"agentic-armed-{source_hash[:12]}"
@@ -1258,7 +1333,7 @@ def run_blue(
                 return result
         return result
     except (ValueError, VMBridgeError, subprocess.SubprocessError, OSError) as exc:
-        result["details"].append(f"error: {str(exc)[:4000]}")
+        result["details"].append(f"error: {str(exc)[:8000]}")
         return result
     finally:
         if result["status"] != "validated" and not committed:
@@ -1896,6 +1971,10 @@ def loop(args: argparse.Namespace) -> int:
             findings_pool = load_patchable_findings(store)
             for finding in select_patches(findings_pool, store.state.get("patches", [])):
                 log(f"blue: patching {finding['finding_id']} ({finding['probe_id']})")
+                prior_attempts = [
+                    p for p in store.state.get("patches", [])
+                    if p.get("finding_id") == finding["finding_id"]
+                ]
                 result = run_blue(
                     llm=llm, finding=finding, bridge=bridge, store=store,
                     suite=args.suite, retries=rules["blue_retries"],
@@ -1904,6 +1983,7 @@ def loop(args: argparse.Namespace) -> int:
                     pr_ctx=pr_ctx if not args.no_pr else None,
                     heldout_probes=heldout_probes,
                     round_no=round_no,
+                    prior_attempts=prior_attempts,
                 )
                 store.state.setdefault("patches", []).append(result)
                 for detail in result.get("details", []):

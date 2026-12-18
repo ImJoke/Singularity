@@ -16,6 +16,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -60,6 +61,35 @@ def evidence_id(round_no: int, probe_id: str, kernel: str, cell: int, diff: str)
 def _normalize_output(text: str) -> str:
     # Normalize CRLF from SSH only; everything else is evidence.
     return (text or "").replace("\r\n", "\n").replace("\r", "\n")
+
+
+# An uncaught Python/shell error in a probe is a probe-script defect (for
+# example the armed write hook dropping a marker line from a heredoc piped to
+# python3), not deterministic leak evidence. Classify it as probe_error /
+# false_positive instead of trusting the script's nonzero exit code.
+_PROBE_CRASH_RE = re.compile(
+    r"Traceback \(most recent call last\):"
+    r"|^(?:IndentationError|SyntaxError|NameError|AttributeError|ImportError|"
+    r"ModuleNotFoundError|UnboundLocalError):"
+    r"|syntax error near unexpected token"
+    r"|unexpected EOF while looking for matching"
+    r"|syntax error: unexpected end of file"
+    r"|command not found"
+    r"|cannot open shared object file"
+    r"|python3: can't open file",
+    re.IGNORECASE,
+)
+
+
+def _probe_crash(res: Optional[Dict[str, Any]]) -> str:
+    if not res:
+        return ""
+    stderr = _normalize_output(res.get("stderr") or "")
+    for line in stderr.splitlines():
+        stripped = line.strip()
+        if stripped and _PROBE_CRASH_RE.search(stripped):
+            return stripped[:240]
+    return ""
 
 
 def _has_host_evidence(result: Dict[str, Any]) -> bool:
@@ -171,6 +201,19 @@ def evaluate(
         )
         return {"verdict": "false_positive", "reasons": reasons, "evidence": ev}
 
+    clean_crash = _probe_crash(clean)
+    if clean_crash:
+        reasons.append(
+            f"probe_error: clean stderr shows probe script/host failure: {clean_crash}"
+        )
+        ev = _make_evidence(
+            probe=probe, round_no=round_no, kernel=kernel, cell=cell,
+            clean=clean, armed=armed, diff=diff, verdict="false_positive",
+            reasons=reasons, host_evidence=host_evidence,
+            serial_snippet=serial_snippet, confidence=0.15,
+        )
+        return {"verdict": "false_positive", "reasons": reasons, "evidence": ev}
+
     if clean_repeat is not None:
         rep_out = _normalize_output(_out(clean_repeat))
         if not _ok(clean_repeat) or rep_out != clean_out or _rc(clean_repeat) != _rc(clean):
@@ -182,6 +225,19 @@ def evaluate(
                 serial_snippet=serial_snippet, confidence=0.2,
             )
             return {"verdict": "false_positive", "reasons": reasons, "evidence": ev}
+
+    armed_crash = _probe_crash(armed)
+    if armed_crash:
+        reasons.append(
+            f"probe_error: armed stderr shows probe script/host failure: {armed_crash}"
+        )
+        ev = _make_evidence(
+            probe=probe, round_no=round_no, kernel=kernel, cell=cell,
+            clean=clean, armed=armed, diff=diff, verdict="false_positive",
+            reasons=reasons, host_evidence=host_evidence,
+            serial_snippet=serial_snippet, confidence=0.15,
+        )
+        return {"verdict": "false_positive", "reasons": reasons, "evidence": ev}
 
     if mode == "assert":
         violated = (not armed_ok) or _rc(armed) != 0

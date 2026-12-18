@@ -153,8 +153,10 @@ class LLM:
         self.last_usage: Any = None
         self.last_reasoning_chars = 0
         self.last_content_chars = 0
+        self.json_mode_supported: Optional[bool] = None
 
-    def chat(self, system: str, user: str, *, max_tokens: int = 8192) -> str:
+    def chat(self, system: str, user: str, *, max_tokens: int = 8192,
+             json_mode: bool = False) -> str:
         payload = {
             "model": self.model,
             "temperature": self.temperature,
@@ -164,6 +166,8 @@ class LLM:
                 {"role": "user", "content": user},
             ],
         }
+        if json_mode and self.json_mode_supported is not False:
+            payload["response_format"] = {"type": "json_object"}
         body = json.dumps(payload).encode()
         last_err = ""
         for attempt in range(1, self.retries + 1):
@@ -207,7 +211,21 @@ class LLM:
                         f"usage={self.last_usage}"
                     )
                 return content
-            except (urllib.error.URLError, urllib.error.HTTPError, KeyError, ValueError) as exc:
+            except urllib.error.HTTPError as exc:
+                detail = ""
+                try:
+                    detail = exc.read().decode("utf-8", "replace")[:300]
+                except Exception:
+                    pass
+                last_err = f"HTTPError: {exc} {detail}"
+                if (json_mode and "response_format" in payload and exc.code == 400):
+                    self.json_mode_supported = False
+                    payload.pop("response_format", None)
+                    body = json.dumps(payload).encode()
+                    log(f"LLM endpoint rejected response_format (HTTP 400); retrying without it: {detail[:160]}")
+                    continue
+                time.sleep(min(30, 2 ** attempt))
+            except (urllib.error.URLError, KeyError, ValueError) as exc:
                 last_err = f"{type(exc).__name__}: {exc}"
                 if isinstance(exc, ValueError) and str(exc).startswith("empty content"):
                     log(f"LLM response diagnostic: {last_err}")
@@ -599,7 +617,7 @@ def red_round(llm: LLM, catalog: Catalog, store: Store, *, round_no: int,
     responses: List[Tuple[int, str]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futures = {
-            pool.submit(llm.chat, system, user): idx
+            pool.submit(llm.chat, system, user, json_mode=True): idx
             for idx in range(max(1, workers))
         }
         for fut in concurrent.futures.as_completed(futures):
@@ -788,7 +806,7 @@ def blue_patch(llm: LLM, finding: Dict[str, Any], *, retries: int) -> Optional[D
     last = ""
     for attempt in range(1, max(1, retries) + 1):
         try:
-            data = extract_json(llm.chat(system, user))
+            data = extract_json(llm.chat(system, user, json_mode=True))
             normalized = _normalize_blue(data)
             if normalized is not None:
                 return normalized
@@ -1218,7 +1236,11 @@ def _load_proposed_catalog(out_dir: Path) -> Dict[str, Dict[str, Any]]:
 
 
 def run_research(llm: LLM, store: Store, *, max_proposals: int = 3) -> Dict[str, Any]:
-    system = read_prompt("research_prompt.md")
+    system = read_prompt("research_prompt.md") + (
+        "\n\nCRITICAL OUTPUT FORMAT: Return a single valid JSON object only, "
+        "starting with '{' and ending with '}'. Do not output markdown, headings, "
+        "bullet lists, tables, or prose outside the JSON object."
+    )
     catalog = read_json(HERE.parent / "probes" / "catalog.json")
     research = _load_research()
     prior_findings = store.state.get("findings", [])[:20]
@@ -1245,8 +1267,9 @@ def run_research(llm: LLM, store: Store, *, max_proposals: int = 3) -> Dict[str,
     """)
     data: Any = None
     last_exc: Optional[Exception] = None
+    prompt = user
     for attempt in range(1, 3):
-        raw = llm.chat(system, user, max_tokens=8192)
+        raw = llm.chat(system, prompt, max_tokens=8192, json_mode=True)
         try:
             data = extract_json(raw)
             break
@@ -1258,6 +1281,10 @@ def run_research(llm: LLM, store: Store, *, max_proposals: int = 3) -> Dict[str,
                 f"chars={len(raw)} finish_reason={llm.last_finish_reason} "
                 f"reasoning_chars={llm.last_reasoning_chars} usage={llm.last_usage} "
                 f"preview={preview!r}"
+            )
+            prompt = user + (
+                "\n\nYour previous response was not valid JSON. Return ONLY one raw "
+                "JSON object matching the schema now; no markdown, no prose, no fences."
             )
     if data is None:
         raise ValueError(f"research response is not JSON: {last_exc}")
@@ -1440,7 +1467,7 @@ def referee_finding(llm: LLM, finding: Dict[str, Any], probe: Dict[str, Any],
         Return ONLY the Referee JSON schema from your instructions.
     """)
     try:
-        data = extract_json(llm.chat(system, user))
+        data = extract_json(llm.chat(system, user, max_tokens=4096, json_mode=True))
     except (ValueError, RuntimeError) as exc:
         log(f"referee failed for {finding.get('finding_id')}: {exc}")
         return finding

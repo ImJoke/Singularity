@@ -26,12 +26,11 @@ PROTECTED = {
     'resolve_sym',
 
     # inter-module API
-    'SpawnRoot','hide_process_tree','hide_parent_lineage',
     'sd_protect_symbol','sd_bootstrap_kprobe_hook','sd_register_hidden_task',
     'sd_init_mod_pages','lkrg_bypass_init','lkrg_bypass_exit',
     'selfdefense_init','selfdefense_exit','reset_tainted_init',
     'reset_tainted_exit','hiding_open_init','hiding_open_exit',
-    'become_root_init','become_root_exit','hiding_directory_init',
+    'hiding_directory_init',
     'hiding_directory_exit','hiding_stat_init','hiding_stat_exit',
     'hiding_tcp_init','hiding_tcp_exit','clear_taint_dmesg_init',
     'clear_taint_dmesg_exit','hooks_write_init','hooks_write_exit',

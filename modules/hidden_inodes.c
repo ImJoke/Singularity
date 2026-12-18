@@ -85,19 +85,6 @@ static notrace void nch_ino_table_add(dev_t dev, u64 ino)
      * (over-exposure), the sb counter stays exact. Never corrupts a slot. */
 }
 
-static notrace void nch_ino_table_del(dev_t dev, u64 ino)
-{
-    int i;
-
-    for (i = 0; i < NCH_HIDDEN_INO_MAX; i++) {
-        if (nch_ino_slots[i].used && nch_ino_slots[i].dev == dev &&
-            nch_ino_slots[i].ino == ino) {
-            nch_ino_slots[i].used = false;
-            nch_ino_slots[i].ino = 0;
-            return;
-        }
-    }
-}
 
 static notrace struct nch_sb_slot *nch_slot_for(struct super_block *sb,
                                                 bool create)
@@ -197,16 +184,6 @@ void nch_hidden_ino_add(struct inode *inode)
     }
 }
 
-void nch_hidden_ino_del(struct inode *inode)
-{
-    if (inode && inode->i_sb) {
-        nch_sb_add(inode->i_sb, -1);
-        spin_lock(&nch_hidden_lock);
-        nch_ino_table_del(inode->i_sb->s_dev, inode->i_ino);
-        spin_unlock(&nch_hidden_lock);
-    }
-}
-
 /* Capture the (dev, ino) of a user path BEFORE a destructive op; the
  * values stay valid after the file is gone. */
 void nch_ino_key_path(int dfd, const char __user *pathname,
@@ -231,15 +208,18 @@ void nch_ino_key_path(int dfd, const char __user *pathname,
     path_put(&path);
 }
 
-/* Drop the sb counter and the inode-table entry captured earlier. */
+/* Unlink side: drain the sb counter (statfs f_ffree must recover) but
+ * KEEP the table entry. The unlinking caller may hold an fd with an
+ * active flock — the fd (and its /proc/locks line) survives the unlink
+ * as an orphan, and dropping the entry would re-expose the inode there.
+ * A stale entry at worst suppresses a later legit file's locks line if
+ * the fs recycles that inode number: a false-negative for a detector,
+ * never a false leak. Exit purges the table. */
 void nch_hidden_key_del(const struct nch_hidden_key *k)
 {
     if (!k->valid)
         return;
     nch_sb_add_dev(k->dev, -1);
-    spin_lock(&nch_hidden_lock);
-    nch_ino_table_del(k->dev, k->ino);
-    spin_unlock(&nch_hidden_lock);
 }
 
 /* locks_show filter: is this inode one the hiding layers created? */
@@ -274,19 +254,6 @@ void nch_ino_add_path(int dfd, const char __user *pathname)
         return;
     if (path.dentry)
         nch_hidden_ino_add(d_backing_inode(path.dentry));
-    path_put(&path);
-}
-
-void nch_ino_del_path(int dfd, const char __user *pathname)
-{
-    struct path path;
-
-    if (!pathname)
-        return;
-    if (user_path_at(dfd, pathname, LOOKUP_FOLLOW, &path) != 0)
-        return;
-    if (path.dentry)
-        nch_hidden_ino_del(d_backing_inode(path.dentry));
     path_put(&path);
 }
 

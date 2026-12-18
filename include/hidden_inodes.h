@@ -13,7 +13,6 @@
  * succeeds. Files that were already on disk when the module armed are
  * counted at init by a bounded scan of the persistence directories. */
 void nch_hidden_ino_add(struct inode *inode);
-void nch_hidden_ino_del(struct inode *inode);
 /* v8.12: value-keyed (dev, ino) capture for destructive ops — the values
  * survive the file's death, so unlink can capture before, drop after. */
 struct nch_hidden_key {

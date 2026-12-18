@@ -1004,6 +1004,9 @@ def blue_patch(llm: LLM, finding: Dict[str, Any], *, retries: int) -> Optional[D
             data = extract_json(llm.chat(system, prompt, json_mode=True))
             normalized = _normalize_blue(data)
             if normalized is not None:
+                # Catch literal find/replace mismatches inside the retry loop
+                # while the model still has the validation error in context.
+                apply_patches(normalized["edits"], dry=True)
                 return normalized
             # Valid blocked response: retrying would just repeat the block.
             log(f"blue attempt {attempt} rejected: blue declined to patch")

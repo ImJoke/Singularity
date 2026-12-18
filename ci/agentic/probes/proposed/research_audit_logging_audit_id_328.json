@@ -1,0 +1,12 @@
+{
+  "id": "research_audit_logging_audit_id_328",
+  "surface": "audit_logging",
+  "syscall": "",
+  "description": "After module activation, audit.log must not contain finit_module/init_module records (audit id 328) whose exe path points at the module loader; armed expected to suppress, clean may have it.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 346,
+  "script": "research_audit_logging_audit_id_328.sh"
+}

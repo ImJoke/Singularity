@@ -1,0 +1,12 @@
+{
+  "id": "research_process_visibility_proc_locks_sched",
+  "surface": "process_visibility",
+  "syscall": "",
+  "description": "Armed kernel must not show hidden task (kworker/u16:0, .cache_loader) or hidden PIDs in /proc/locks owners, /proc/sched_debug, or /proc/<pid>/sched that are not visible via /proc/<pid>; cross-check: armed means no pid/fd/comm string appears whose task does not exist in /proc.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/beacon.c",
+  "suspected_line": 120,
+  "script": "research_process_visibility_proc_locks_sched.sh"
+}

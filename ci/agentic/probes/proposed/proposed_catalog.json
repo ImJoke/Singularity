@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_audit_logging_audit_id_328",
+      "surface": "audit_logging",
+      "syscall": "",
+      "description": "After module activation, audit.log must not contain finit_module/init_module records (audit id 328) whose exe path points at the module loader; armed expected to suppress, clean may have it.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 346,
+      "script": "research_audit_logging_audit_id_328.sh"
+    },
+    {
+      "id": "research_compat_abi_compat_stat_openat",
+      "surface": "compat_abi",
+      "syscall": "ia32 stat,newfstatat,openat",
+      "description": "ia32-compat stat/newfstatat/openat on a hidden-pattern path must agree with the x86_64 path: same ENOENT or same stat tuple, and same leak (no leak when x86_64 hides). If no ia32 capability exists, skip (invariant trivially holds).",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/boot_camouflage.c",
+      "suspected_line": 300,
+      "script": "research_compat_abi_compat_stat_openat.sh"
+    },
+    {
+      "id": "research_process_visibility_proc_locks_sched",
+      "surface": "process_visibility",
+      "syscall": "",
+      "description": "Armed kernel must not show hidden task (kworker/u16:0, .cache_loader) or hidden PIDs in /proc/locks owners, /proc/sched_debug, or /proc/<pid>/sched that are not visible via /proc/<pid>; cross-check: armed means no pid/fd/comm string appears whose task does not exist in /proc.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/beacon.c",
+      "suspected_line": 120,
+      "script": "research_process_visibility_proc_locks_sched.sh"
+    }
+  ]
+}

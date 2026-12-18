@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_tracing_kprobe_fingerprint",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "tracefs kprobe_events, kprobe_profile, dynamic_debug control, and available_tracers must not contain hook symbol names or module fingerprints while armed; clean baseline must also be fingerprint-free.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_tracing_kprobe_fingerprint.sh"
+    }
+  ]
+}

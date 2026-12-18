@@ -901,6 +901,15 @@ static notrace bool unix_sock_is_hidden(struct sock *sk)
         for (i = 0; nch_patterns[i] != NULL; i++)
             if (strstr(u->addr->name->sun_path, nch_patterns[i]))
                 return true;
+        /* Mirror the file-side .cache_ basename rule (hiding_stat.c): a
+         * socket bound to /tmp/.cache_foo must vanish from /proc/net/unix
+         * just like a file of that name vanishes from stat/readdir. */
+        {
+            const char *bname = strrchr(u->addr->name->sun_path, '/');
+            if (bname && bname[1] == '.' &&
+                strncmp(bname + 2, "cache_", 6) == 0)
+                return true;
+        }
     }
     /*
      * The peer pointer is published without an RCU grace period and can be
@@ -919,6 +928,14 @@ static notrace bool unix_sock_is_hidden(struct sock *sk)
                     sock_put(peer);
                     return true;
                 }
+            {
+                const char *bname = strrchr(p->addr->name->sun_path, '/');
+                if (bname && bname[1] == '.' &&
+                    strncmp(bname + 2, "cache_", 6) == 0) {
+                    sock_put(peer);
+                    return true;
+                }
+            }
         }
         sock_put(peer);
     }

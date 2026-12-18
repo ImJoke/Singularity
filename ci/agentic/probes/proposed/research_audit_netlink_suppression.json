@@ -1,0 +1,12 @@
+{
+  "id": "research_audit_netlink_suppression",
+  "surface": "audit_logging",
+  "syscall": "socket,recvmsg",
+  "description": "Open NETLINK_AUDIT socket, trigger a benign audit event, verify armed suppresses module-load audit records while clean delivers them; skip if no audit capability.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_audit_netlink_suppression.sh"
+}

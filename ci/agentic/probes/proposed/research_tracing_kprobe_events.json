@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_kprobe_events",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "Check tracefs kprobe_events, available_filter_functions, and dynamic_debug for module hook symbol names; armed must not expose them.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_tracing_kprobe_events.sh"
+}

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_audit_netlink_suppression",
+      "surface": "audit_logging",
+      "syscall": "socket,recvmsg",
+      "description": "Open NETLINK_AUDIT socket, trigger a benign audit event, verify armed suppresses module-load audit records while clean delivers them; skip if no audit capability.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_audit_netlink_suppression.sh"
+    },
+    {
+      "id": "research_bpf_btf_id_walk",
+      "surface": "bpf_btf",
+      "syscall": "bpf",
+      "description": "Walk BTF ids via BPF_BTF_GET_NEXT_ID and compare against /sys/kernel/btf entries; armed must not expose module BTF name, clean must show it if present.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_bpf_btf_id_walk.sh"
+    },
+    {
+      "id": "research_tracing_kprobe_events",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "Check tracefs kprobe_events, available_filter_functions, and dynamic_debug for module hook symbol names; armed must not expose them.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_tracing_kprobe_events.sh"
+    }
+  ]
+}

@@ -5,6 +5,35 @@
 
 static void (*orig_show_map_vma)(struct seq_file *m, struct vm_area_struct *vma);
 
+/* v8.12 pre-audit: /proc/<pid>/numa_maps prints the file path directly
+ * (fs/proc/task_mmu.c show_numa_map -> seq_path) and never goes through
+ * show_map_vma, so the maps hook left this reader leaking hidden paths
+ * for any mmap'ed hidden file. Same skip-the-line pattern. */
+static int (*orig_show_numa_map)(struct seq_file *m, void *v);
+
+static notrace int hooked_show_numa_map(struct seq_file *m, void *v)
+{
+    struct vm_area_struct *vma = v;
+    struct file *f;
+    char *buf;
+
+    if (likely(vma)) {
+        f = vma->vm_file;
+        if (f && f->f_path.dentry) {
+            buf = __getname();
+            if (buf) {
+                char *p = d_path(&f->f_path, buf, PATH_MAX);
+                if (!IS_ERR(p) && should_hide_path_kern(p)) {
+                    __putname(buf);
+                    return 0; /* skip this mapping line entirely */
+                }
+                __putname(buf);
+            }
+        }
+    }
+    return orig_show_numa_map(m, v);
+}
+
 static notrace void hooked_show_map_vma(struct seq_file *m, struct vm_area_struct *vma)
 {
     struct file *f;
@@ -31,6 +60,7 @@ static notrace void hooked_show_map_vma(struct seq_file *m, struct vm_area_struc
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static struct ftrace_hook hooks[] = {
     HOOK("show_map_vma", hooked_show_map_vma, &orig_show_map_vma),
+    HOOK("show_numa_map", hooked_show_numa_map, &orig_show_numa_map),
 };
 #else
 static struct ftrace_hook hooks[0];

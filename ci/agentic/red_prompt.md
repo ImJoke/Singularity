@@ -19,9 +19,9 @@ Probe contract:
 - Script size <= 64 KiB. It may read system state and create temporary probe artifacts in /tmp, but must not modify persistence, kernel state, or host state.
 - `PROBE_MODE` is set to `clean` or `armed` in the environment. Branch expectations with it: in clean mode a hidden-pattern artifact is visible; in armed mode it is hidden. Clean must always exit 0 when clean behavior is as expected; never exit nonzero merely because clean and armed differ.
 - For an invariant probe, `oracle_mode` is `assert`: clean must exit 0 and armed must exit 0; armed nonzero is a leak.
-- For a strict-diff probe (same invariant output expected), `oracle_mode` is `equal`: clean and armed stdout must match and both exit 0.
+- For a strict-diff probe (same invariant output expected), `oracle_mode` is `equal`: clean and armed stdout must match and both exit 0. NEVER print mode-dependent lines (e.g. `mode=$PROBE_MODE`) in an `equal` probe: clean and armed stdout are compared byte-for-byte, so a mode label guarantees a false leak. Print mode labels to stderr only, or use `assert` mode.
 - Prefer `assert` when a probe intentionally hides a probe artifact and only its consistency should be checked.
-- stdout must be byte-for-byte deterministic across repeated clean runs (the Oracle reruns clean): never print timings, PIDs, inode/port numbers, or other dynamic values.
+- stdout must be byte-for-byte deterministic across repeated clean runs (the Oracle reruns clean): never print timings, PIDs, inode/port numbers, or other dynamic values. In `equal` mode stdout must ALSO be mode-independent (identical between clean and armed).
 
 Armed write-filter pitfall (mandatory):
 - While armed, the module's write hook drops entire lines containing its marker string from writes to stdout/stderr, pipes, or shell heredocs.

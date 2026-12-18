@@ -17,6 +17,7 @@ Known-allowed behaviors (do NOT propose probes asserting these as leaks; see `te
 - Hiding follows the current path name, not the inode: renaming a hidden-pattern file to a plain name makes it visible under the new name, and renaming plain to hidden hides it. This is by design.
 - Name matching is case-insensitive substring over the hidden patterns; choose controls outside every pattern substring.
 - open(O_CREAT) on a hidden name succeeds (file remains hidden); hidden port 8443/HIDDEN_PORT is absent from procfs/net tools; taint=0 and dmesg has no module banners; /proc/kcore, /proc/vmallocinfo, /proc/config.gz are denied.
+- open(O_CREAT) on an EXISTING hidden name is DENIED with ENOENT while armed (anti-leak gate). A probe that reports "cannot create hidden probe artifact" as LEAK is a false positive: treat armed denial of hidden-name creation as pass, and measure statfs/free-inode deltas with NON-hidden control names only.
 
 Return ONLY a JSON object (no markdown prose):
 {

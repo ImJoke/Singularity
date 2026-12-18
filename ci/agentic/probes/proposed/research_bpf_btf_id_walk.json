@@ -1,0 +1,12 @@
+{
+  "id": "research_bpf_btf_id_walk",
+  "surface": "kernel_visibility",
+  "syscall": "bpf",
+  "description": "Invariant: BTF id enumeration must be gapless and consistent. Walk BPF_BTF_GET_NEXT_ID from 0, collect all ids, verify /sys/kernel/btf/vmlinux readable and no id returns -ENOENT for GET_FD_BY_ID that appeared in walk. Armed mode hides one BTF id: walk skips it, GET_FD_BY_ID for that id returns -ENOENT. Detect via walk-count vs /sys/kernel/btf file count mismatch or fd-lookup failure on walked id.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 1,
+  "script": "research_bpf_btf_id_walk.sh"
+}

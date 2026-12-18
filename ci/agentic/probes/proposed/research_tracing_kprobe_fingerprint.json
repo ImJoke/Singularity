@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_kprobe_fingerprint",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "Invariant: armed module must not leave kprobe/tracefs fingerprints. Register kprobe on do_sys_open via tracefs kprobe_events, read kprobe_profile and available_filter_functions; armed must show no module symbol names and no extra hooked entries vs clean baseline. Uses only tracefs writes/reads, no module name in heredoc.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_tracing_kprobe_fingerprint.sh"
+}

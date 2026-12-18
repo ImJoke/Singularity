@@ -1,0 +1,12 @@
+{
+  "id": "research_audit_netlink_suppression",
+  "surface": "audit_logging",
+  "syscall": "sendto,recvmsg",
+  "description": "Invariant: audit netlink replies must not be suppressed for events referencing hidden PIDs when queried from a non-hidden process. Open NETLINK_AUDIT socket, send AUDIT_GET, then send a userlog-style message containing a hidden PID string; armed must still deliver reply (suppression only for hidden-process-originated or module-mentioning messages). Compare clean vs armed reply presence.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_audit_netlink_suppression.sh"
+}

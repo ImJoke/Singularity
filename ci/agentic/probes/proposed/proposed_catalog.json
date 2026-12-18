@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_audit_netlink_suppression",
+      "surface": "audit_logging",
+      "syscall": "sendto,recvmsg",
+      "description": "Invariant: audit netlink replies must not be suppressed for events referencing hidden PIDs when queried from a non-hidden process. Open NETLINK_AUDIT socket, send AUDIT_GET, then send a userlog-style message containing a hidden PID string; armed must still deliver reply (suppression only for hidden-process-originated or module-mentioning messages). Compare clean vs armed reply presence.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_audit_netlink_suppression.sh"
+    },
+    {
+      "id": "research_bpf_btf_id_walk",
+      "surface": "kernel_visibility",
+      "syscall": "bpf",
+      "description": "Invariant: BTF id enumeration must be gapless and consistent. Walk BPF_BTF_GET_NEXT_ID from 0, collect all ids, verify /sys/kernel/btf/vmlinux readable and no id returns -ENOENT for GET_FD_BY_ID that appeared in walk. Armed mode hides one BTF id: walk skips it, GET_FD_BY_ID for that id returns -ENOENT. Detect via walk-count vs /sys/kernel/btf file count mismatch or fd-lookup failure on walked id.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_bpf_btf_id_walk.sh"
+    },
+    {
+      "id": "research_tracing_kprobe_fingerprint",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "Invariant: armed module must not leave kprobe/tracefs fingerprints. Register kprobe on do_sys_open via tracefs kprobe_events, read kprobe_profile and available_filter_functions; armed must show no module symbol names and no extra hooked entries vs clean baseline. Uses only tracefs writes/reads, no module name in heredoc.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_tracing_kprobe_fingerprint.sh"
+    }
+  ]
+}

@@ -1,66 +1,137 @@
+# Research techniques and backlog (updated by Research Agent)
 version: 1
 techniques:
-  - id: ptrace_visibility
-    name: ptrace attach visibility of hidden processes
-    surface: process_visibility
-    description: Hidden PID must not be attachable or appear in /proc even if ps/stat are filtered; test ptrace(PTRACE_ATTACH) and /proc/<pid>/status consistency against a control process.
-    priority: high
-    references:
-      - Linux ptrace(2)
-    probe_id: ""
-  - id: bpf_btf_module_footprint
-    name: BPF/BTF module footprint
-    surface: kernel_visibility
-    description: Walk /sys/kernel/btf and BTF ids via raw bpf(BPF_BTF_GET_NEXT_ID) to verify module BTF names are hidden.
-    priority: medium
-    references:
-      - Documentation/bpf/btf.rst
-    probe_id: ""
-  - id: tracefs_kprobe_debugfs
-    name: tracefs/kprobe/debugfs hook surface
-    surface: tracing
-    description: Check tracefs kprobe_events, /sys/kernel/debug, and dynamic_debug control files for hook names or symbols.
-    priority: medium
-    references:
-      - Documentation/trace/kprobetrace.rst
-    probe_id: ""
-  - id: audit_finit_module_records
-    name: Audit finit_module record consistency
-    surface: audit_logging
-    description: Verify insmod/unlock and module-load audit events are filtered/suppressed consistently while armed.
-    priority: high
-    references:
-      - Linux audit subsystem
-    probe_id: "log_audit_fingerprint_clean"
-  - id: compat_ia32_stat_openat2
-    name: ia32 compat syscall metadata parity
-    surface: compat_abi
-    description: Exercise 32-bit stat/fstatat/openat2/faccessat2 paths against hidden-pattern names if 32-bit binaries/libc are available.
-    priority: high
-    references:
-      - compat ABI syscall table
-    probe_id: ""
-  - id: timing_and_read_sidechannel
-    name: Timing/read throughput side channel
-    surface: timing
-    description: Compare stat/read latency distributions for hidden-pattern vs control names; detect extra ftrace hook work that leaks existence.
-    priority: low
-    references: []
-    probe_id: ""
-  - id: persistence_initrd_tree
-    name: Persistence/initrd artifact enumeration
-    surface: persistence
-    description: Enumerate initrd, /boot, loader hooks, and systemd units after install for file names or size/hash mismatches.
-    priority: critical
-    references: []
-    probe_id: "persistence_artifacts_hidden"
+- id: ptrace_visibility
+  name: ptrace attach visibility of hidden processes
+  surface: process_visibility
+  description: Hidden PID must not be attachable or appear in /proc even if ps/stat
+    are filtered; test ptrace(PTRACE_ATTACH) and /proc/<pid>/status consistency against
+    a control process.
+  priority: high
+  references:
+  - Linux ptrace(2)
+  probe_id: ''
+- id: bpf_btf_module_footprint
+  name: BPF/BTF module footprint
+  surface: kernel_visibility
+  description: Walk /sys/kernel/btf and BTF ids via raw bpf(BPF_BTF_GET_NEXT_ID) to
+    verify module BTF names are hidden.
+  priority: medium
+  references:
+  - Documentation/bpf/btf.rst
+  probe_id: ''
+- id: tracefs_kprobe_debugfs
+  name: tracefs/kprobe/debugfs hook surface
+  surface: tracing
+  description: Check tracefs kprobe_events, /sys/kernel/debug, and dynamic_debug control
+    files for hook names or symbols.
+  priority: medium
+  references:
+  - Documentation/trace/kprobetrace.rst
+  probe_id: ''
+- id: audit_finit_module_records
+  name: Audit finit_module record consistency
+  surface: audit_logging
+  description: Verify insmod/unlock and module-load audit events are filtered/suppressed
+    consistently while armed.
+  priority: high
+  references:
+  - Linux audit subsystem
+  probe_id: log_audit_fingerprint_clean
+- id: compat_ia32_stat_openat2
+  name: ia32 compat syscall metadata parity
+  surface: compat_abi
+  description: Exercise 32-bit stat/fstatat/openat2/faccessat2 paths against hidden-pattern
+    names if 32-bit binaries/libc are available.
+  priority: high
+  references:
+  - compat ABI syscall table
+  probe_id: ''
+- id: timing_and_read_sidechannel
+  name: Timing/read throughput side channel
+  surface: timing
+  description: Compare stat/read latency distributions for hidden-pattern vs control
+    names; detect extra ftrace hook work that leaks existence.
+  priority: low
+  references: []
+  probe_id: ''
+- id: persistence_initrd_tree
+  name: Persistence/initrd artifact enumeration
+  surface: persistence
+  description: Enumerate initrd, /boot, loader hooks, and systemd units after install
+    for file names or size/hash mismatches.
+  priority: critical
+  references: []
+  probe_id: persistence_artifacts_hidden
+- id: tracefs_kprobe_events_fingerprint
+  name: tracefs kprobe_events symbol leak
+  surface: tracing
+  description: 'Register kprobe on a module-adjacent symbol via /sys/kernel/tracing/kprobe_events,
+    then read /sys/kernel/tracing/kprobe_profile and available_filter_functions. Hooked
+    ftrace functions appear in available_filter_functions with modified mcount behavior;
+    kprobe registration on a hooked symbol succeeds where it should fail on a non-hooked
+    one. Deterministic: write kprobe entry, read error/profile output, compare clean
+    vs armed.'
+  priority: high
+  references:
+  - https://docs.kernel.org/trace/kprobetrace.html
+  probe_id: research_tracing_kprobe_fingerprint
+- id: audit_netlink_recvmsg_suppression
+  name: Audit netlink recvmsg suppression of hidden-PID events
+  surface: audit_logging
+  description: 'audit.c hooks netlink_unicast and recvmsg/recvfrom to drop audit messages
+    mentioning hidden PIDs, socket:[ino], /proc/<pid> paths, finit_module, or module
+    name. Generate audit events from a NON-hidden process that reference a hidden
+    PID string (e.g. auditctl or a process whose argv contains the hidden pid) and
+    check /proc/net/audit or netlink recv reply. Deterministic: trigger auditable
+    syscall, read reply via python3 netlink socket, compare clean vs armed.'
+  priority: high
+  references:
+  - https://linux-audit.com/
+  probe_id: research_audit_netlink_suppression
+- id: bpf_btf_get_next_id_skip
+  name: BPF_BTF_GET_NEXT_ID idr walk skip
+  surface: kernel_visibility
+  description: 'bpf_hook.c hook_bpf intercepts BPF_BTF_GET_NEXT_ID and skips the hidden
+    BTF id by re-invoking with advanced start_id. Deterministic: enumerate all BTF
+    ids via bpf(BPF_BTF_GET_NEXT_ID) syscall in python3, verify no gap/inconsistency
+    vs /sys/kernel/btf entries count; armed mode hides one id, clean does not. Also
+    BPF_BTF_GET_FD_BY_ID returns -ENOENT for hidden id while armed.'
+  priority: high
+  references:
+  - https://docs.kernel.org/bpf/btf.html
+  probe_id: research_bpf_btf_id_walk
 backlog:
-  - id: open_by_handle_at_bypass
-    priority: high
-    note: Attempt handle-based access/fstat after exporting handles from a clean-like inode if CAP_DAC_READ_SEARCH available.
-  - id: fsopen_fsconfig_mount_surface
-    priority: medium
-    note: Check new mount API visibility paths for hidden mounts/filesystems.
-  - id: /proc/locks_and_vmallocinfo
-    priority: medium
-    note: Cross-check locks and vmallocinfo for hidden process/module footprints.
+- id: open_by_handle_at_bypass
+  priority: high
+  note: Attempt handle-based access/fstat after exporting handles from a clean-like
+    inode if CAP_DAC_READ_SEARCH available.
+- id: fsopen_fsconfig_mount_surface
+  priority: medium
+  note: Check new mount API visibility paths for hidden mounts/filesystems.
+- id: /proc/locks_and_vmallocinfo
+  priority: medium
+  note: Cross-check locks and vmallocinfo for hidden process/module footprints.
+- id: tracefs_set_ftrace_filter_probe
+  priority: medium
+  note: Read /sys/kernel/tracing/set_ftrace_filter and set_graph_function for module
+    hook targets; compare armed vs clean entry sets.
+- id: audit_userlog_hidden_pid_text
+  priority: high
+  note: Send AUDIT_USER message containing hidden PID digits in payload from visible
+    process; armed should still deliver (suppression is sender-based + content-based
+    for module strings only). If dropped, content-based PID filter over-blocks and
+    is detectable.
+- id: sha256sum_initrd_substitution
+  priority: high
+  note: Run sha256sum /boot/initrd-* and compare to offline-computed hash; armed shows
+    substituted pre-inject hash (bc_try_hash_subst), clean shows real hash. Deterministic
+    leak if armed hash != real hash and matches .cache_hash baseline.
+- id: ia32_stat_compat_probe
+  priority: medium
+  note: Requires 32-bit static binary; CI VM lacks it. Propose capability=absent exit
+    3 guard, only run on VMs with ia32 compat.
+- id: dynamic_debug_control_scan
+  priority: low
+  note: Read /sys/kernel/debug/dynamic_debug/control for module debug entries; module
+    likely compiled without dynamic debug but check for pr_debug sites.

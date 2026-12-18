@@ -33,7 +33,6 @@ name: agentic-loop
 permissions:
   contents: write
   pull-requests: write
-  workflows: write
 
 concurrency:
   group: agentic-loop-${{ github.ref }}
@@ -88,6 +87,8 @@ jobs:
             paths+=(ci/agentic/probes/proposed)
           fi
           git add -- "${paths[@]}"
+          # GITHUB_TOKEN (App) cannot push workflow-file changes: never commit .github from research output.
+          git reset -q -- .github 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "no research updates to commit"
             exit 0

@@ -32,7 +32,7 @@ Armed write-filter pitfall (mandatory):
 
 Known-allowed behaviors (do NOT report as leaks; documented in test/matrix/6.8/concealment-v9.19-r40.log):
 - Hiding is by current path name, not inode. Renaming a hidden-pattern path to a name outside all patterns succeeds and the file is VISIBLE under the new name; renaming a plain path to a hidden-pattern name succeeds and hides it. Do NOT propose rename/linkat probes claiming this is a leak.
-- Hidden-name matching is case-insensitive SUBSTRING over patterns (e.g. jira, singularity, net_core_helper, obliviate, matheuz, kcompactd0, chacha_tool, .blob_key, blob.bin). Controls must avoid every pattern substring (not `plain_jira`).
+- Hidden-name matching is case-insensitive SUBSTRING over patterns (e.g. jira, singularity, net_core_helper, obliviate, matheuz, kcompactd0, chacha_tool, .blob_key, blob.bin, 59-blk-cache, zz-netcore, kmod-net-mgr, .cache_sysdata, .cache_helper, zz-system-cache). Controls must avoid every pattern substring (not `plain_jira`). A probe artifact name like `.cache_unix_probe` does NOT match any pattern — there is no `.cache_` prefix rule; embed one FULL pattern token in the name (e.g. `.cache_helper_probe`, `zz-system-cache_probe`).
 - open(O_CREAT) on a hidden name returns success (file exists and is hidden afterwards); open/stat/readdir/chdir/readlink on a hidden name return ENOENT/empty; unlink hidden returns success.
 - Hidden port 8443/HIDDEN_PORT is absent from procfs/net tools; it is not a leak that a hidden listener is invisible.
 - Kernel taint is 0 and dmesg has no module banners; /proc/kcore, /proc/vmallocinfo, /proc/config.gz are denied.

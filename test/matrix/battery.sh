@@ -1306,7 +1306,7 @@ if pid == 0:
         open(HID, "a").write("y")
     except OSError:
         os._exit(9)
-    os._exit(0)
+    sys.stdout.flush(); os._exit(0)
 _, status = os.waitpid(pid, 0)
 # auditd flushes asynchronously; under parallel matrix load the record can
 # land seconds late. Poll instead of a fixed sleep so a slow flush is not a
@@ -1639,7 +1639,7 @@ if pid == 0:
             r2 = "ERR%d" % e.errno
         print("HIDDEN_LINK", r1)
         print("CTL_LINK", r2)
-    os._exit(0)
+    sys.stdout.flush(); os._exit(0)
 a.close()
 b.sendmsg([b"fd"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds.tobytes())])
 os.waitpid(pid, 0)
@@ -1714,7 +1714,7 @@ if pid == 0:
     r4, e4 = bpf(LOOKUP, lattr2)
     print("CTL_UPD", r3, e3)
     print("CTL_LKP", r4, e4)
-    os._exit(0)
+    sys.stdout.flush(); os._exit(0)
 os.waitpid(pid, 0)
 PYBPF
 ) 2>/dev/null
@@ -1756,16 +1756,17 @@ if pid == 0:
         cp.bind((0, 0))
     except (PermissionError, OSError):
         print("CTLERR")
-        os._exit(0)
-    out = subprocess.run(["cat", "/proc/net/netlink"], capture_output=True,
-                         text=True).stdout
+        sys.stdout.flush(); os._exit(0)
+    out = subprocess.run(["cat", "/proc/net/netlink"], stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE,
+                         universal_newlines=True).stdout
     mine = [l for l in out.splitlines()
             if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
     par = [l for l in out.splitlines()
            if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
     print("CTL", len(mine))
     print("HID", len(par))
-    os._exit(0)
+    sys.stdout.flush(); os._exit(0)
 os.waitpid(pid, 0)
 hp.close()
 PYNL
@@ -1810,16 +1811,17 @@ if pid == 0:
         cp.connect(("127.0.0.1", 0))
     except (PermissionError, OSError):
         print("CTLERR")
-        os._exit(0)
-    out = subprocess.run(["cat", "/proc/net/icmp"], capture_output=True,
-                         text=True).stdout
+        sys.stdout.flush(); os._exit(0)
+    out = subprocess.run(["cat", "/proc/net/icmp"], stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE,
+                         universal_newlines=True).stdout
     mine = [l for l in out.splitlines()
             if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
     par = [l for l in out.splitlines()
            if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
     print("CTL", len(mine))
     print("HID", len(par))
-    os._exit(0)
+    sys.stdout.flush(); os._exit(0)
 os.waitpid(pid, 0)
 hp.close()
 PYICMP
@@ -1860,16 +1862,17 @@ if pid == 0:
         cp = socket.socket(socket.AF_INET, socket.SOCK_RAW, 255)
     except (PermissionError, OSError):
         print("CTLERR")
-        os._exit(0)
-    out = subprocess.run(["cat", "/proc/net/raw"], capture_output=True,
-                         text=True).stdout
+        sys.stdout.flush(); os._exit(0)
+    out = subprocess.run(["cat", "/proc/net/raw"], stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE,
+                         universal_newlines=True).stdout
     mine = [l for l in out.splitlines()
             if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
     par = [l for l in out.splitlines()
            if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
     print("CTL", len(mine))
     print("HID", len(par))
-    os._exit(0)
+    sys.stdout.flush(); os._exit(0)
 os.waitpid(pid, 0)
 hp.close()
 PYRAW
@@ -1910,16 +1913,17 @@ if pid == 0:
         cp = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, 3)
     except (PermissionError, OSError):
         print("CTLERR")
-        os._exit(0)
-    out = subprocess.run(["cat", "/proc/net/packet"], capture_output=True,
-                         text=True).stdout
+        sys.stdout.flush(); os._exit(0)
+    out = subprocess.run(["cat", "/proc/net/packet"], stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE,
+                         universal_newlines=True).stdout
     mine = [l for l in out.splitlines()
             if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
     par = [l for l in out.splitlines()
            if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
     print("CTL", len(mine))
     print("HID", len(par))
-    os._exit(0)
+    sys.stdout.flush(); os._exit(0)
 os.waitpid(pid, 0)
 hp.close()
 PYPKT
@@ -1983,12 +1987,14 @@ if pid == 0:
     libc.prctl(15, ctypes.c_char_p(b"c30helper"), 0, 0, 0)
     fc = open("/tmp/c30_ctl", "w")
     fcntl.flock(fc, fcntl.LOCK_EX)
-    out = subprocess.run(["cat", "/proc/locks"], capture_output=True, text=True).stdout
+    out = subprocess.run(["cat", "/proc/locks"], stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE,
+                         universal_newlines=True).stdout
     mine = [l for l in out.splitlines() if str(os.getpid()) in l.split()]
     par = [l for l in out.splitlines() if str(os.getppid()) in l.split()]
     print("CTL", len(mine))
     print("HID", len(par))
-    os._exit(0)
+    sys.stdout.flush(); os._exit(0)
 os.waitpid(pid, 0)
 fcntl.flock(fh, fcntl.LOCK_UN)
 PYLCK

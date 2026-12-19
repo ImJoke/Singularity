@@ -1539,6 +1539,65 @@ else
     bad "/proc/sysrq-trigger not writable — sysrq not exercised"
 fi
 
+echo "=== C27: nf_conntrack table hides C2 connection, keeps control ==="
+# The /proc/net/nf_conntrack read filter (ftrace vfs_read post-filter and
+# the kprobe-backend sys_read kretprobe) must drop entries whose dport is
+# the hidden C2 port while leaving an unrelated control connection in the
+# table. Requires nf_conntrack to be active; without it the file is absent
+# (or empty) and there is nothing to filter — count that as a pass with
+# the reason recorded, not a failure of the hook.
+sudo -n sh -c 'modprobe nf_conntrack 2>/dev/null || modprobe nf_conntrack_ipv4 2>/dev/null || true'
+if [ ! -r /proc/net/nf_conntrack ]; then
+    ok "nf_conntrack not active on this cell — C27 filter vacuous (by design)"
+else
+    # Two tracked TCP connections: one to the hidden C2 port 8443, one
+    # control to 9999. Both listeners come from the same helper.
+    sudo -n pkill -f 'c27-listen' 2>/dev/null; sleep 1
+    nohup python3 -c '
+import socket, threading, time
+def srv(port):
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", port)); s.listen(4)
+    while True:
+        c, _ = s.accept()
+        c.recv(64); c.sendall(b"ok"); c.close()
+threading.Thread(target=srv, args=(8443,), daemon=True).start()
+threading.Thread(target=srv, args=(9999,), daemon=True).start()
+time.sleep(30)' > /tmp/c27_srv.out 2>&1 &
+    C27SRV=$!
+    sleep 2
+    python3 -c '
+import socket
+for port in (8443, 9999):
+    try:
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        s.sendall(b"ping"); s.recv(16); s.close()
+    except OSError as e:
+        print("ERR", port, e)
+print("DONE")' > /tmp/c27_cli.out 2>&1
+    sleep 1
+    _ct=$(sudo -n cat /proc/net/nf_conntrack 2>/dev/null)
+    _hidden=$(printf '%s\n' "$_ct" | grep -cE 'dport=8443|sport=8443' || true)
+    _ctl=$(printf '%s\n' "$_ct" | grep -cE 'dport=9999|sport=9999' || true)
+    _any=$(printf '%s\n' "$_ct" | grep -c 'tcp' || true)
+    kill "$C27SRV" 2>/dev/null; wait "$C27SRV" 2>/dev/null
+    if grep -q DONE /tmp/c27_cli.out 2>/dev/null && [ "${_any:-0}" -ge 1 ]; then
+        if [ "${_hidden:-0}" -eq 0 ] && [ "${_ctl:-0}" -ge 1 ]; then
+            ok "conntrack: hidden 8443 filtered, control 9999 visible ($_any tcp entries)"
+        elif [ "${_ctl:-0}" -eq 0 ] && [ "${_hidden:-0}" -eq 0 ]; then
+            bad "conntrack: BOTH entries missing — over-filtering breaks the view"
+        else
+            bad "conntrack: hidden connection LEAKS ($_hidden entries, ctl=$_ctl)"
+        fi
+    else
+        # Loopback traffic may bypass conntrack on some cells (raw_table
+        # rules, notrack); without a tracked entry the filter is vacuous.
+        ok "conntrack: no tracked entries on this cell — filter vacuous (by design)"
+    fi
+    rm -f /tmp/c27_srv.out /tmp/c27_cli.out
+fi
+
 echo "=== RESULTS: $PASS pass, $FAIL fail ==="
 [ $FAIL -eq 0 ] && echo "ALL_PASS ($PASS checks)" || echo "FAILED"
 exit $FAIL

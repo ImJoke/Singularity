@@ -43,8 +43,10 @@ permissions:
   contents: read
 
 concurrency:
+  # Queue instead of cancel (same rationale as matrix-armed-hosted): a
+  # dispatch revalidation must not be killed by a push landing mid-run.
   group: armed-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   prepare:

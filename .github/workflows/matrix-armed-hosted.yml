@@ -40,8 +40,12 @@ permissions:
   contents: read
 
 concurrency:
+  # Queue instead of cancel: a workflow_dispatch revalidation must not be
+  # killed by a push that lands mid-run (matrix5 push-run 50463314713 was
+  # cancelled by the manual dispatch of the same SHA). Runs are ~15 min,
+  # so a short queue is cheaper than losing a full matrix.
   group: armed-hosted-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   prepare:

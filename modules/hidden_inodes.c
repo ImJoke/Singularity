@@ -7,9 +7,11 @@
 #include <linux/namei.h>
 #include <linux/fs.h>
 #include <linux/fdtable.h>
-/* filelock.h (struct file_lock, file_lock_core) only exists from 5.17, when
- * the flock/lease types moved out of fs.h; older kernels declare them there. */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,17,0)
+/* filelock.h (struct file_lock, file_lock_core) only exists from 6.3, when
+ * the flock/lease types moved out of fs.h; older kernels declare them there.
+ * (6.1 has neither filelock.h nor the moved types — verified: the header is
+ * absent in v6.1 and present in v6.3.) */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,3,0)
 #include <linux/filelock.h>
 #endif
 #include <linux/seq_file.h>
@@ -484,14 +486,26 @@ notrace void nch_locks_filter_exit(void)
  * the shared hidden-inode table. A vanished task or fd falls through to
  * the real open, so a racing exit never breaks unrelated fdinfo reads.
  */
-/* files_lookup_fd_locked() arrived in 5.11; older kernels expose the same
- * locked lookup as fcheck_files() (fdtable.h). Defined BEFORE the version
- * guards: the <4.17 kprobe backend uses it too. */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,11,0)
-#define nch_fd_lookup_locked(files, fd) files_lookup_fd_locked(files, fd)
-#else
-#define nch_fd_lookup_locked(files, fd) fcheck_files(files, fd)
+/* Locked fd lookup must work across 3.10..6.12: files_lookup_fd_locked()
+ * exists on 5.11+ and on 5.10.y STABLE (backported) but NOT on vanilla
+ * 5.10; fcheck_files() exists on vanilla <=5.10 but was REMOVED in 5.11
+ * and in 5.10.y stable. No version test separates those 5.10 variants,
+ * so read the fdtable directly — files->fdt under files->file_lock is
+ * exactly what __fcheck_files()/files_lookup_fd_raw() do on every
+ * kernel. Defined BEFORE the version guards: the <4.17 kprobe backend
+ * uses it too. */
+static notrace struct file *nch_fd_lookup_locked(struct files_struct *files,
+                                                 unsigned int fd)
+{
+    struct fdtable *fdt = rcu_dereference_raw(files->fdt);
+
+    if (fd >= fdt->max_fds)
+        return NULL;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,15,0)
+    fd = array_index_nospec(fd, fdt->max_fds);
 #endif
+    return rcu_dereference_raw(fdt->fd[fd]);
+}
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static int (*real_seq_fdinfo_open)(struct inode *inode, struct file *file);

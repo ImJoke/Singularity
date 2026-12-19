@@ -1,0 +1,12 @@
+{
+  "id": "research_bpf_btf_enum",
+  "surface": "bpf_btf",
+  "syscall": "bpf",
+  "description": "Module BTF footprint must be absent from /sys/kernel/btf while armed; enumeration via raw bpf BPF_BTF_GET_NEXT_ID must not return reserved id (probe fails if hidden module BTF visible while armed). Clean mode pass when listing works; exit 3 if no BTF/syscall. Deterministic: no counts",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 545,
+  "script": "research_bpf_btf_enum.sh"
+}

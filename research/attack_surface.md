@@ -32,3 +32,18 @@ Claims become findings only after deterministic Oracle verification on clean vs 
 
 ## Timing / side channels
 - Latency or throughput differences caused by extra hook work on hidden names.
+
+
+## Research notes — 2026-12-19T01:01:50Z
+
+## BPF BTF enumeration
+- `/sys/kernel/btf/` names and BPF_BTF_GET_NEXT_ID idr walk: `hook_bpf` filters only cached `nch_hidden_btf_id`; verify enumeration skips all module id ranges.
+
+## dynamic_debug / tracefs
+- `/sys/kernel/debug/dynamic_debug/control`, `tracefs/kprobe_events` can leak module symbols if pr_debug or kprobe registrations exist. Check every kernel; exit 3 when debugfs/tracefs absent.
+
+## Process lineage procfs
+- `/proc/<pid>/fd`, `maps`, `cmdline`, `status` for children of hidden processes; children inherit hidden_pids via add_child_pid but socket inodes are only scanned in audit path. Test direct enumeration.
+
+## Sock diag paths
+- `NETLINK_SOCK_DIAG` recvmsg/recvfrom hook filters specific protocols; verify inet_diag/unix_diag dump paths with multiple iovecs and different families.

@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_dynamic_debug",
+  "surface": "tracing",
+  "syscall": "openat",
+  "description": "dynamic_debug/control and tracefs kprobe_events must not show module symbol names while armed. Use grep for marker; capability=absent if not mounted. Deterministic stdout",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 30,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_tracing_dynamic_debug.sh"
+}

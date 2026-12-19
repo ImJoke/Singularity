@@ -1,0 +1,12 @@
+{
+  "id": "research_process_proc_fd",
+  "surface": "process_visibility",
+  "syscall": "getdents64",
+  "description": "A child of a hidden process must not expose /proc/<pid>/fd entries for sockets, and its /proc/<pid>/cmdline must not contain hidden marker while armed. Spawn own child, verify /proc/<pid>/ exists in clean and hidden marker absent in armed. Deterministic: only prints fixed tokens",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 30,
+  "suspected_file": "modules/hiding_stat.c",
+  "suspected_line": 1,
+  "script": "research_process_proc_fd.sh"
+}

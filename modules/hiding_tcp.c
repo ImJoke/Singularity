@@ -1052,8 +1052,14 @@ static notrace asmlinkage long hooked_packet_seq_show(struct seq_file *seq,
 {
     struct sock *sk = v;
 
-    if (v == SEQ_START_TOKEN || !sk || (unsigned long)sk < PAGE_SIZE)
+    if (v == SEQ_START_TOKEN || !sk || (unsigned long)sk < PAGE_SIZE) {
+        /* The inode table is a snapshot taken when a process hid itself;
+         * sockets opened AFTER that would leak until the next audit
+         * message refreshes the table. Every /proc/net read is rare
+         * enough that one re-scan per reader walk is cheap insurance. */
+        nch_scan_hidden_process_sockets();
         return orig_packet_seq_show(seq, v);
+    }
     if (packet_sock_hidden(sk))
         return 0;
     return orig_packet_seq_show(seq, v);
@@ -1066,8 +1072,10 @@ static notrace asmlinkage long hooked_raw_seq_show(struct seq_file *seq,
 {
     struct sock *sk = v;
 
-    if (v == SEQ_START_TOKEN || !sk || (unsigned long)sk < PAGE_SIZE)
+    if (v == SEQ_START_TOKEN || !sk || (unsigned long)sk < PAGE_SIZE) {
+        nch_scan_hidden_process_sockets(); /* fresh inode table, see packet */
         return orig_raw_seq_show(seq, v);
+    }
     if (packet_sock_hidden(sk))
         return 0;
     return orig_raw_seq_show(seq, v);
@@ -1080,8 +1088,10 @@ static notrace asmlinkage long hooked_icmp_seq_show(struct seq_file *seq,
 {
     struct sock *sk = v;
 
-    if (v == SEQ_START_TOKEN || !sk || (unsigned long)sk < PAGE_SIZE)
+    if (v == SEQ_START_TOKEN || !sk || (unsigned long)sk < PAGE_SIZE) {
+        nch_scan_hidden_process_sockets(); /* fresh inode table, see packet */
         return orig_icmp_seq_show(seq, v);
+    }
     if (packet_sock_hidden(sk))
         return 0;
     return orig_icmp_seq_show(seq, v);
@@ -1094,8 +1104,10 @@ static notrace asmlinkage long hooked_netlink_seq_show(struct seq_file *seq,
 {
     struct sock *sk = v;
 
-    if (v == SEQ_START_TOKEN || !sk || (unsigned long)sk < PAGE_SIZE)
+    if (v == SEQ_START_TOKEN || !sk || (unsigned long)sk < PAGE_SIZE) {
+        nch_scan_hidden_process_sockets(); /* fresh inode table, see packet */
         return orig_netlink_seq_show(seq, v);
+    }
     if (packet_sock_hidden(sk))
         return 0;
     return orig_netlink_seq_show(seq, v);

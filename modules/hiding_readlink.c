@@ -26,6 +26,13 @@ static notrace bool is_hidden_socket_link(const char *buf)
     }
     if (*p != ']' || p[1] != '\0')
         return false;
+    if (is_inode_hidden(ino))
+        return true;
+    /* Stale-table guard: a socket opened by a process AFTER it hid
+     * itself is not in the inode snapshot yet. Re-scan once on the
+     * socket:[..] miss (readlink of a socket fd is rare) so an
+     * SCM_RIGHTS-passed fd cannot leak through a fresh inode. */
+    nch_scan_hidden_process_sockets();
     return is_inode_hidden(ino);
 }
 

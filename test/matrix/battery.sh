@@ -1617,14 +1617,18 @@ try:
 except OSError as e:
     print("BINDFAIL", e.errno); sys.exit(0)
 srv.listen(1)
-ctl = socket.socket()
-ctl.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-ctl.bind(("127.0.0.1", 19999)); ctl.listen(1)
 a, b = socket.socketpair()
 fds = array.array('i', [srv.fileno()])
 pid = os.fork()
 if pid == 0:
     libc.prctl(15, ctypes.c_char_p(b"c28helper"), 0, 0, 0)
+    # Control socket belongs to the VISIBLE helper (this child), not to
+    # the hidden parent: scan_task_sockets registers every fd of a
+    # hidden task, so a parent-owned control socket would be hidden too
+    # and the assertion could not separate over-hiding from a real pass.
+    ctl = socket.socket()
+    ctl.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    ctl.bind(("127.0.0.1", 19999)); ctl.listen(1)
     msg, anc, flag, addr = a.recvmsg(64, socket.CMSG_SPACE(4))
     for cmsg_level, cmsg_type, cmsg_data in anc:
         got = array.array('i')

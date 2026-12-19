@@ -1730,6 +1730,33 @@ PYBPF
     esac
 fi
 
+echo "=== C31: kprobes list/events hide our hooked symbols ==="
+# On the kprobe tier every hook is a live kprobe; debugfs/tracefs
+# kprobes/list would print each hooked symbol (vfs_readlink,
+# ctnetlink_dump_table, sys_read...). The read filter must drop those
+# lines while keeping unrelated probes. Vacuous pass when debugfs is
+# not mounted or the file is empty (ftrace tier has no kprobes).
+_c31file=/sys/kernel/debug/kprobes/list
+[ -r "$_c31file" ] || _c31file=/sys/kernel/tracing/kprobes/list
+if [ -r "$_c31file" ]; then
+    _c31out=$(cat "$_c31file" 2>/dev/null)
+    _c31leak=""
+    for _c31sym in vfs_readlink ctnetlink_dump_table locks_show; do
+        if printf '%s\n' "$_c31out" | grep -q "$_c31sym"; then
+            _c31leak="$_c31leak $_c31sym"
+        fi
+    done
+    if [ -z "$_c31out" ]; then
+        ok "kprobes list: empty (vacuous — no live probes visible)"
+    elif [ -z "$_c31leak" ]; then
+        ok "kprobes list: hooked symbols filtered ($_c31file)"
+    else
+        bad "kprobes list: hooked symbol LEAKS:$_c31leak"
+    fi
+else
+    ok "kprobes list: debugfs/tracefs not readable (vacuous)"
+fi
+
 echo "=== C30: /proc/locks hides locks owned by hidden pids ==="
 # locks_show prints the owner pid of every flock. A hidden process
 # flock()ing an ordinary file leaks that pid here even though it is

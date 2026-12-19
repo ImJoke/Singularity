@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_perf_tracepoint_footprint",
+  "surface": "tracing",
+  "syscall": "perf_event_open,openat",
+  "description": "While armed, no tracepoint/perf event name should expose module fingerprints. Skips with exit 3 when perf_event_paranoid blocks or tracefs absent. Deterministic stdout: only capability/result lines.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 1,
+  "script": "research_tracing_perf_tracepoint_footprint.sh"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "research_filesystem_metadata_statfs_inode_delta",
+  "surface": "filesystem_metadata",
+  "syscall": "statfs,newfstatat",
+  "description": "Create only non-hidden control files and verify statfs f_ffree decreases by the expected count while armed and clean. Does not create hidden-named files (avoids armed O_CREAT denial being treated as leak). Non-vacuous: requires stat -f or df.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 45,
+  "suspected_file": "modules/hiding_stat.c",
+  "suspected_line": 1,
+  "script": "research_filesystem_metadata_statfs_inode_delta.sh"
+}

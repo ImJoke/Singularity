@@ -1,0 +1,12 @@
+{
+  "id": "research_filesystem_metadata_setuid_mode_contrast",
+  "surface": "filesystem_metadata",
+  "syscall": "stat,lstat,newfstatat",
+  "description": "Control and hidden-pattern files created identically with chmod 4755. Armed mode must not expose the hidden file's setuid mode via stat, since metadata is concealed; clean mode must show matching modes. Non-vacuous: uses only shell builtins plus stat; does not rely on python2 or 32-bit libs.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/hiding_stat.c",
+  "suspected_line": 1,
+  "script": "research_filesystem_metadata_setuid_mode_contrast.sh"
+}

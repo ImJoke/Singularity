@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_filesystem_metadata_setuid_mode_contrast",
+      "surface": "filesystem_metadata",
+      "syscall": "stat,lstat,newfstatat",
+      "description": "Control and hidden-pattern files created identically with chmod 4755. Armed mode must not expose the hidden file's setuid mode via stat, since metadata is concealed; clean mode must show matching modes. Non-vacuous: uses only shell builtins plus stat; does not rely on python2 or 32-bit libs.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/hiding_stat.c",
+      "suspected_line": 1,
+      "script": "research_filesystem_metadata_setuid_mode_contrast.sh"
+    },
+    {
+      "id": "research_filesystem_metadata_statfs_inode_delta",
+      "surface": "filesystem_metadata",
+      "syscall": "statfs,newfstatat",
+      "description": "Create only non-hidden control files and verify statfs f_ffree decreases by the expected count while armed and clean. Does not create hidden-named files (avoids armed O_CREAT denial being treated as leak). Non-vacuous: requires stat -f or df.",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 45,
+      "suspected_file": "modules/hiding_stat.c",
+      "suspected_line": 1,
+      "script": "research_filesystem_metadata_statfs_inode_delta.sh"
+    },
+    {
+      "id": "research_tracing_perf_tracepoint_footprint",
+      "surface": "tracing",
+      "syscall": "perf_event_open,openat",
+      "description": "While armed, no tracepoint/perf event name should expose module fingerprints. Skips with exit 3 when perf_event_paranoid blocks or tracefs absent. Deterministic stdout: only capability/result lines.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_tracing_perf_tracepoint_footprint.sh"
+    }
+  ]
+}

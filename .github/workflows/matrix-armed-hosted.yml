@@ -97,3 +97,11 @@ jobs:
           TRIGGER_SECRET: ${{ secrets.TRIGGER_SECRET || '' }}
           QEMU_ACCEL: kvm
         run: bash ci/run-hosted-cell.sh "${{ matrix.cell }}" "${{ matrix.suite }}" "${{ matrix.target }}"
+      - name: Upload serial log (cell ${{ matrix.cell }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serial-cell-${{ matrix.cell }}-${{ matrix.target }}
+          path: /var/lib/vm-lab/lab${{ matrix.cell }}/serial.log
+          if-no-files-found: ignore
+          retention-days: 7

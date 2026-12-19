@@ -155,6 +155,22 @@
       ],
       "suspected_file": "modules/hiding_tcp.c",
       "suspected_line": 891
+    },
+    {
+      "id": "diag_pattern_branch",
+      "surface": "fs_metadata",
+      "syscall": "stat,getdents64",
+      "description": "Diagnostic: separates the two hypotheses behind pattern-branch leaks — unlock window active vs pattern table dead. Artifact name must hide while the pattern name's visibility state identifies which branch failed.",
+      "script": "diag_pattern_branch.sh",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 30,
+      "requires_tools": [
+        "bash",
+        "python3"
+      ],
+      "suspected_file": "modules/hidden_patterns.c",
+      "suspected_line": 35
     }
   ]
 }

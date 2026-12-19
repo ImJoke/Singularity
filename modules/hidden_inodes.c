@@ -367,9 +367,24 @@ void nch_hidden_ino_exit(void)
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static int (*real_locks_show)(struct seq_file *f, void *v);
 
+/* locks_show receives v = &fl->fl_link (the hlist_node member), NOT the
+ * struct file_lock pointer: fs/locks.c does hlist_entry(v, ...). Reading
+ * fl_file/c.flc_file off v directly lands on garbage offsets, so the
+ * inode check never matched and hidden-file lock rows stayed in
+ * /proc/locks (loop9 F-2 red_procfs_locks_inode_crossref). Convert the
+ * member pointer back to the owner first. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,12,0)
+#define nch_fl_from_link(v)                                                  \
+    container_of(container_of(v, struct file_lock_core, flc_link),           \
+                 struct file_lock, c)
+#else
+#define nch_fl_from_link(v)                                                  \
+    container_of(v, struct file_lock, fl_link)
+#endif
+
 static notrace int hooked_locks_show(struct seq_file *f, void *v)
 {
-    struct file_lock *fl = v;
+    struct file_lock *fl = nch_fl_from_link(v);
 
     if (fl && nch_fl_file(fl)) {
         struct inode *inode = file_inode(nch_fl_file(fl));
@@ -384,7 +399,9 @@ static int (*real_locks_show)(struct seq_file *f, void *v);
 
 static notrace int hook_locks_show_kp(struct pt_regs *regs)
 {
-    struct file_lock *fl = (struct file_lock *)regs->si;
+    /* Same hlist_node-vs-owner conversion as the ftrace backend: the
+     * kprobe fires on locks_show with regs->si = &fl->fl_link. */
+    struct file_lock *fl = nch_fl_from_link((void *)regs->si);
 
     if (fl && nch_fl_file(fl)) {
         struct inode *inode = file_inode(nch_fl_file(fl));

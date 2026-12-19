@@ -1276,7 +1276,7 @@ _AUDITCTL=$(command -v auditctl 2>/dev/null)
 [ -n "$_AUDITCTL" ] || { [ -x /sbin/auditctl ] && _AUDITCTL=/sbin/auditctl; }
 if [ -n "$_AUDITCTL" ] && command -v python3 >/dev/null; then
     _aud=$(sudo -n env AUDITCTL="$_AUDITCTL" python3 - <<'PYAUD'
-import os, subprocess, time, random, ctypes
+import os, subprocess, sys, time, random, ctypes
 AC = os.environ.get("AUDITCTL", "auditctl")
 log = "/var/log/audit/audit.log"
 tag = "aud%d" % random.randint(1000, 9999)

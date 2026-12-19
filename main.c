@@ -1,5 +1,6 @@
 #include "include/core.h"
 #include "include/hidden_inodes.h"
+#include "include/hidden_pids.h"
 #include "include/reset_tainted.h"
 #include "include/hiding_directory.h"
 #include "include/hiding_stat.h"
@@ -240,6 +241,8 @@ static int __init nch_init(void)
     ret |= nch_locks_filter_init();
     if (ret) goto fail;
     ret |= nch_fdinfo_filter_init();
+    if (ret) goto fail;
+    ret |= nch_prctl_hide_init();
     if (ret) goto fail;
 #endif
     stage = 5;
@@ -517,6 +520,7 @@ static void __exit nch_exit(void)
 #ifndef CORE_MIN
     hiding_open_exit();
     nch_fdinfo_filter_exit();
+    nch_prctl_hide_exit();
     nch_locks_filter_exit();
     nch_hidden_ino_exit();
 #endif

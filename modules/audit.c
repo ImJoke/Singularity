@@ -150,6 +150,15 @@ notrace static void scan_hidden_process_sockets(void)
     scan_pid_list(children, child_pids_snapshot(children, AUDIT_SCAN_CHILD_MAX));
 }
 
+/* Exported wrapper for the prctl auto-hide path (hidden_pids.c): a
+ * freshly hidden process's socket inodes must be registered before the
+ * next audit message happens to arrive. */
+notrace void nch_scan_hidden_process_sockets(void)
+{
+    scan_hidden_process_sockets();
+}
+EXPORT_SYMBOL(nch_scan_hidden_process_sockets);
+
 static notrace const char* find_substring_safe(const char *haystack, size_t haystack_len, 
                                                const char *needle, size_t needle_len)
 {

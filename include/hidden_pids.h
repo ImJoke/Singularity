@@ -19,6 +19,11 @@ notrace int child_pids_snapshot(int *dst, int max_entries);
 notrace void add_child_pid(int pid);
 notrace int is_child_pid(int pid);
 notrace void add_hidden_pid(int pid);
+/* v8.13 (HP-1): PR_SET_NAME auto-hide hook — a process that renames
+ * itself to a hidden pattern joins hidden_pids (and its socket inodes
+ * are registered immediately). */
+notrace int nch_prctl_hide_init(void);
+notrace void nch_prctl_hide_exit(void);
 notrace int is_hidden_pid(int pid);
 notrace int pid_is_thread(int tid);
 

@@ -475,12 +475,12 @@ static notrace int hook_prctl_kp(struct pt_regs *regs)
 
 static notrace int hook_prctl_kp32(struct pt_regs *regs)
 {
-    struct pt_regs m = *regs;
-
-    m.di = regs->bx;
-    m.si = regs->cx;
-    m.dx = regs->dx;
-    return hook_prctl_kp(&m);
+    /* nch_resolve_310 maps BOTH hook names to the same native
+     * sys_prctl on <4.17 (no __ia32_ wrapper exists there), so this
+     * pre_handler sees the native entry's pt_regs: option=di,
+     * name=si. The ftrace tier's bx/cx remap belongs to the int $0x80
+     * entry and would read garbage registers here. */
+    return hook_prctl_kp(regs);
 }
 #endif
 

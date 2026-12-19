@@ -1730,6 +1730,60 @@ PYBPF
     esac
 fi
 
+echo "=== C34: /proc/net/icmp hides hidden ping-socket rows ==="
+# A hidden process with a ping socket (SOCK_DGRAM IPPROTO_ICMP —
+# unprivileged, no CAP_NET_RAW) leaks a row in /proc/net/icmp. The
+# icmp_seq_show filter must drop the hidden row and keep a control
+# process's row. Vacuous pass when ping sockets are unavailable.
+_c34out=$(python3 - <<'PYICMP'
+import ctypes, os, socket, subprocess, sys
+libc = ctypes.CDLL(None, use_errno=True)
+# hidden parent: comm matches the hidden pattern list
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+try:
+    hp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM,
+                       socket.IPPROTO_ICMP)  # ping socket
+    hp.connect(("127.0.0.1", 0))  # unconnected ping sockets don't list
+except (PermissionError, OSError):
+    print("NOICMP")
+    sys.exit(0)
+pid = os.fork()
+if pid == 0:
+    # visible helper: non-pattern comm, own ping socket
+    libc.prctl(15, ctypes.c_char_p(b"c34helper"), 0, 0, 0)
+    try:
+        cp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM,
+                           socket.IPPROTO_ICMP)
+        cp.connect(("127.0.0.1", 0))
+    except (PermissionError, OSError):
+        print("CTLERR")
+        os._exit(0)
+    out = subprocess.run(["cat", "/proc/net/icmp"], capture_output=True,
+                         text=True).stdout
+    mine = [l for l in out.splitlines()
+            if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
+    par = [l for l in out.splitlines()
+           if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
+    print("CTL", len(mine))
+    print("HID", len(par))
+    os._exit(0)
+os.waitpid(pid, 0)
+hp.close()
+PYICMP
+) 2>/dev/null
+case "$_c34out" in
+    *"CTL 1"*"HID 0"*)
+        ok "icmp: hidden ping-socket row suppressed, control visible";;
+    *"CTL 0"*"HID 0"*)
+        bad "icmp: BOTH rows missing — over-filtering ($_c34out)";;
+    *"HID 1"*)
+        bad "icmp: hidden ping-socket row LEAKS ($_c34out)";;
+    *"NOICMP"*|*"CTLERR"*)
+        ok "icmp: ping sockets unavailable (vacuous)";;
+    *)
+        bad "icmp: unexpected output ($_c34out)";;
+esac
+
 echo "=== C33: /proc/net/raw hides hidden-socket rows ==="
 # A hidden process with a SOCK_RAW socket (ping, custom ICMP) leaks a
 # row in /proc/net/raw even though tcp/udp/unix rows are filtered. The

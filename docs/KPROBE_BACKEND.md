@@ -255,8 +255,12 @@ an empty line instead of the socket row. One hook per symbol covers
 both caller ABIs. The F15 D-Bus filter runs as a kretprobe pair
 (`dbus_recvmsg_entry`/`dbus_recvmsg_ret`) on `sys_recvmsg`.
 
-**Still empty on <4.17** (battery C13b/c/d/e skip accordingly):
-`unix_seq_show` (needs the kretprobe post-filter pattern below),
+**Phase 4 (landed, 7c8be92):** `unix_seq_show` runs
+`hook_unix_seq_show_kp` — same shape as the tcp/udp handlers
+(`regs->si` IS the `struct sock *`; `NCH_HIDE_ZERO` stops the row
+before it renders). Battery C13b/C13c now execute on legacy cells.
+
+**Still empty on <4.17**:
 `tpacket_rcv` and `ctnetlink_dump_table` (need kprobe pre_handler
 IP-redirect — drop the packet path rather than scrub a buffer),
 `inet_bind` (port-guard bind denial; a `sys_bind` pre_handler with the
@@ -329,6 +333,23 @@ len=`r8`; `vmsplice` fd=`di` nr_segs=`dx`; `tee` in=`di` out=`si`
 len=`dx`; `copy_file_range` out=`di` in=`si` len=`r8`. INT3-safe:
 `fget`/`fput` only, no allocations, no user copies — a zero-copy
 vector has no user buffer to scrub, so drop is the only option.
+
+**Phase 5 (landed, 129e33c):** `show_map_vma` runs
+`hook_show_map_vma_kp` (`vma` = `regs->si`): the path goes through
+`d_path` into a per-CPU 512-byte buffer (no sleeping `__getname` in
+the INT3 context; d_path only reads kernel memory), the decision is
+`should_hide_path_kern` on the truncated path, truncation fails open,
+and a hit returns `NCH_HIDE_ZERO` so the real show_map_vma never
+prints the line. Battery C13d now executes on legacy cells.
+`show_numa_map` stays ftrace-only (no battery coverage).
+
+**Phase 6 (landed, 0a28bc3):** `vfs_readlink` runs as a Kretprobe pair
+(`nch_rl_entry` saves buffer+bufsiz from the C-ABI `di/si/dx`;
+`nch_rl_ret` copies the filled user target into a per-CPU scratch
+under `pagefault_disable` and rewrites the return to `-ENOENT` when
+`should_hide_path_kern` matches — the same observable as the ftrace
+tier's post-filter; copy failure fails open). Battery C13e now
+executes on legacy cells.
 
 **Still empty on <4.17** (`write32` is unnecessary — see above;
 `pwrite64`, `io_uring_enter`, …): consequences on 3.10/4.4:

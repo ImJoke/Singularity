@@ -1598,6 +1598,68 @@ print("DONE")' > /tmp/c27_cli.out 2>&1
     rm -f /tmp/c27_srv.out /tmp/c27_cli.out
 fi
 
+echo "=== C28: hidden-socket inode not leaked via SCM_RIGHTS fd pass ==="
+# A hidden process (comm matches the hidden pattern list) binds a listener
+# on the hidden C2 port and passes the fd over a unix socket to a NORMAL
+# (visible, unrelated-lineage) helper. The helper's /proc/<pid>/fd/N symlink
+# prints "socket:[ino]" — that inode is a stable identifier for the hidden
+# socket, so the vfs_readlink post-filter must answer -ENOENT for it while
+# leaving the helper's OWN control socket readable. (SCM-1, research
+# probe proc_pid_fd_socket_inode_consistency.)
+_c28=$(python3 - <<'PYEOF'
+import ctypes, os, socket, array, sys
+libc = ctypes.CDLL(None, use_errno=True)
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+srv = socket.socket()
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+try:
+    srv.bind(("127.0.0.1", 8443))
+except OSError as e:
+    print("BINDFAIL", e.errno); sys.exit(0)
+srv.listen(1)
+ctl = socket.socket()
+ctl.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+ctl.bind(("127.0.0.1", 19999)); ctl.listen(1)
+a, b = socket.socketpair()
+fds = array.array('i', [srv.fileno()])
+pid = os.fork()
+if pid == 0:
+    libc.prctl(15, ctypes.c_char_p(b"c28helper"), 0, 0, 0)
+    msg, anc, flag, addr = a.recvmsg(64, socket.CMSG_SPACE(4))
+    for cmsg_level, cmsg_type, cmsg_data in anc:
+        got = array.array('i')
+        got.frombytes(cmsg_data)
+        try:
+            r1 = os.readlink("/proc/self/fd/%d" % got[0])
+        except OSError as e:
+            r1 = "ERR%d" % e.errno
+        try:
+            r2 = os.readlink("/proc/self/fd/%d" % ctl.fileno())
+        except OSError as e:
+            r2 = "ERR%d" % e.errno
+        print("HIDDEN_LINK", r1)
+        print("CTL_LINK", r2)
+    os._exit(0)
+a.close()
+b.sendmsg([b"fd"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds.tobytes())])
+os.waitpid(pid, 0)
+PYEOF
+) 2>/dev/null
+case "$_c28" in
+    *BINDFAIL*)
+        bad "C28: bind on hidden port 8443 refused — no socket to pass";;
+    *"HIDDEN_LINK socket:["*)
+        bad "C28: hidden socket inode LEAKS via passed fd ($_c28)";;
+    *"HIDDEN_LINK ERR"*)
+        if echo "$_c28" | grep -q "CTL_LINK socket:\["; then
+            ok "C28: passed hidden fd reads ENOENT, helper control socket visible"
+        else
+            bad "C28: control socket link also unreadable — over-hiding ($_c28)"
+        fi;;
+    *)
+        bad "C28: unexpected output ($_c28)";;
+esac
+
 echo "=== RESULTS: $PASS pass, $FAIL fail ==="
 [ $FAIL -eq 0 ] && echo "ALL_PASS ($PASS checks)" || echo "FAILED"
 exit $FAIL

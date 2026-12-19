@@ -423,7 +423,12 @@ static notrace noinline long nch_prctl_common(const struct pt_regs *regs,
     char name[TASK_COMM_LEN];
 
     if ((int)regs->di == PR_SET_NAME) {
-        uname = (char __user *)regs->dx;
+        /* prctl(option, arg2, ...): the name pointer is syscall arg #2
+         * = regs->si, not regs->dx (arg3, normally 0 — reading it made
+         * copy_from_user fail with EFAULT and the hook never recorded
+         * anything). The ia32 remap already lands arg2 in m.si, so one
+         * read serves both entry points. */
+        uname = (char __user *)regs->si;
         if (uname && !copy_from_user(name, uname, sizeof(name))) {
             name[sizeof(name) - 1] = '\0';
             if (nch_prctl_name_hidden(name))
@@ -457,7 +462,8 @@ static notrace int hook_prctl_kp(struct pt_regs *regs)
     char name[TASK_COMM_LEN];
 
     if ((int)regs->di == PR_SET_NAME) {
-        uname = (char __user *)regs->dx;
+        /* Same arg #2 = regs->si as the ftrace backend. */
+        uname = (char __user *)regs->si;
         if (uname && !copy_from_user(name, uname, sizeof(name))) {
             name[sizeof(name) - 1] = '\0';
             if (nch_prctl_name_hidden(name))

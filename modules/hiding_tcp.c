@@ -125,19 +125,26 @@ static notrace bool should_hide_sock(struct sock *sk)
      * unbound listener on the hidden port). */
     if (is_hidden_port(sport) || is_hidden_port(dport)) {
         bool peer_is_c2 = false, peer_is_any = false;
+        /* ANY-addr hides a listener on the hidden port (our C2 listener
+         * topology). TCP has no unbound-listener ambiguity: LISTEN is the
+         * only state an ANY-addr socket sits in. A datagram socket (UDP,
+         * ping) bound to ANY on the hidden port is the same topology —
+         * there is no LISTEN state, sk_state stays TCP_CLOSE, so the old
+         * LISTEN-only test left a hidden UDP :443 bind visible in
+         * /proc/net/udp. Established third-party 443 flows (bound to a
+         * real peer) must stay visible. */
+        bool dgram = sk->sk_socket &&
+                     sk->sk_socket->type == SOCK_DGRAM;
         if (sk->sk_family == AF_INET) {
             peer_is_c2 = is_hidden_ipv4(inet->inet_saddr) ||
                          is_hidden_ipv4(inet->inet_daddr);
-            /* ANY-addr only hides a LISTENING socket on the hidden port
-             * (our C2 listener topology). Established third-party 443
-             * flows must stay visible. */
-            peer_is_any = (sk->sk_state == TCP_LISTEN) &&
+            peer_is_any = ((sk->sk_state == TCP_LISTEN) || dgram) &&
                           (inet->inet_saddr == htonl(INADDR_ANY) ||
                            inet->inet_daddr == htonl(INADDR_ANY));
         } else if (sk->sk_family == AF_INET6) {
             peer_is_c2 = is_hidden_ipv6(&sk->sk_v6_rcv_saddr) ||
                          is_hidden_ipv6(&sk->sk_v6_daddr);
-            peer_is_any = (sk->sk_state == TCP_LISTEN) &&
+            peer_is_any = ((sk->sk_state == TCP_LISTEN) || dgram) &&
                           (ipv6_addr_any(&sk->sk_v6_rcv_saddr) ||
                            ipv6_addr_any(&sk->sk_v6_daddr));
         }

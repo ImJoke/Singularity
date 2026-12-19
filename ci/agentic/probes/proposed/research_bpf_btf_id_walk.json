@@ -1,0 +1,12 @@
+{
+  "id": "research_bpf_btf_id_walk",
+  "surface": "bpf_btf",
+  "syscall": "bpf",
+  "description": "Walk BPF_BTF_GET_NEXT_ID idr and cross-check /sys/kernel/btf entries; armed must not expose a BTF object whose name matches hidden patterns or whose id is skipped inconsistently (gap in id sequence).",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 1,
+  "script": "research_bpf_btf_id_walk.sh"
+}

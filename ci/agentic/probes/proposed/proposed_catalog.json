@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_bpf_btf_id_walk",
+      "surface": "bpf_btf",
+      "syscall": "bpf",
+      "description": "Walk BPF_BTF_GET_NEXT_ID idr and cross-check /sys/kernel/btf entries; armed must not expose a BTF object whose name matches hidden patterns or whose id is skipped inconsistently (gap in id sequence).",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_bpf_btf_id_walk.sh"
+    },
+    {
+      "id": "research_bpf_map_id_enumeration",
+      "surface": "bpf_btf",
+      "syscall": "bpf",
+      "description": "BPF_MAP_GET_NEXT_ID walk must not expose a map whose name matches hidden patterns; module's obf config map (ARRAY, key=4, val=8, max=1) is a fingerprint if enumerable.",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_bpf_map_id_enumeration.sh"
+    },
+    {
+      "id": "research_tracing_tracefs_kprobe",
+      "surface": "tracing",
+      "syscall": "openat,read",
+      "description": "tracefs kprobe_events and dynamic_debug control must not expose hooked symbol names (audit_log_start, netlink_unicast, bpf_ringbuf_*) while armed.",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_tracing_tracefs_kprobe.sh"
+    }
+  ]
+}

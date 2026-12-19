@@ -1,0 +1,12 @@
+{
+  "id": "research_bpf_map_id_enumeration",
+  "surface": "bpf_btf",
+  "syscall": "bpf",
+  "description": "BPF_MAP_GET_NEXT_ID walk must not expose a map whose name matches hidden patterns; module's obf config map (ARRAY, key=4, val=8, max=1) is a fingerprint if enumerable.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 1,
+  "script": "research_bpf_map_id_enumeration.sh"
+}

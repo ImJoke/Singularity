@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_tracefs_kprobe",
+  "surface": "tracing",
+  "syscall": "openat,read",
+  "description": "tracefs kprobe_events and dynamic_debug control must not expose hooked symbol names (audit_log_start, netlink_unicast, bpf_ringbuf_*) while armed.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_tracing_tracefs_kprobe.sh"
+}

@@ -32,3 +32,23 @@ Claims become findings only after deterministic Oracle verification on clean vs 
 
 ## Timing / side channels
 - Latency or throughput differences caused by extra hook work on hidden names.
+
+
+## Research notes — 2026-12-19T00:55:24Z
+
+## Newly identified surfaces
+
+### BPF/BTF (high)
+- `hook_bpf` handles `BPF_BTF_GET_NEXT_ID` by advancing `start_id` once when the returned id equals the hidden id. If two hidden ids exist or id reuse occurs, enumeration can skip visible entries or spin. Probe checks returned next_id is strictly increasing/terminates, and in armed mode that any id returned by enumeration also succeeds `BPF_BTF_GET_FD_BY_ID` (hidden id must never be enumerated then ENOENT).
+
+### Tracefs/kprobe footprint (medium)
+- `kprobe_events`, `uprobe_events`, `available_filter_functions`, `enabled_functions`, `dynamic_events` may reveal hooked function names. Probe scans each for pattern bytes (built via and gated to exit 3 on capability absence).
+
+### Network procfs counting delta (medium, accepted-weak)
+- `sockstat` `TCP: inuse` is hash-table count that includes filtered rows, so `inuse - rows` can expose hidden listeners. Probe asserts delta <= 0 while armed (hidden sockets must not inflate the count).
+
+### Task comm collision (medium)
+- beacon kthread spoofs `kworker/u16:0`; duplicate comm in `/proc/*/comm` for a non-workqueue pid is a potential detection vector — follow-up enumeration.
+
+### Audit multipart skb consumption (low, capability-gated)
+- `hook_netlink_unicast` consumes the entire skb when one message in a multipart skb matches; co-located visible audit messages silently vanish. Needs CAP_AUDIT_CONTROL (likely absent in CI) — backlogged.

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_bpf_btf_nextid_skip",
+      "surface": "bpf_btf",
+      "syscall": "bpf",
+      "description": "Invariant: BPF_BTF_GET_NEXT_ID enumeration returns ids 1..N with gaps only where hidden id was removed; no id returned is skipped by hidden filter and BPF_OBJ_GET/GET_FD_BY_ID for returned id must not return ENOENT. Armed mode: walk next_id via raw syscall (python ctypes), assert every returned next_id is distinct, strictly increasing, and GET_FD_BY_ID does not return ENOENT for returned ids (catches hidden id being returned by enumeration then fd lookup failing, or skip-loop infinite). Clean mode: exit 0 after confirming enumeration monotonic. If bpf syscall unavailable \u2192 capability=absent bpf exit 3.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 520,
+      "script": "research_bpf_btf_nextid_skip.sh"
+    },
+    {
+      "id": "research_procfs_hidden_socket_counts",
+      "surface": "network_procfs",
+      "syscall": "",
+      "description": "Invariant: /proc/net/sockstat TCP inuse count and enumerated /proc/net/tcp rows must be self-consistent after hidden port filtering (no row for HIDDEN_PORT but inuse count still includes hidden sockets \u2192 detectable delta vs control). Use a visible control listening port 9xxxx that appears; check inuse count equals row count for that protocol. Armed: hidden sockets (port 443) cause inuse to exceed enumerable rows. Clean: counts equal within slack. Deterministic: print deltas bounded integers only. Requires python3 to parse; if absent exit 3.",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 30,
+      "suspected_file": "modules/hiding_tcp.c",
+      "suspected_line": 1,
+      "script": "research_procfs_hidden_socket_counts.sh"
+    },
+    {
+      "id": "research_tracing_ftrace_footprint",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "Invariant: if tracefs is mounted, /sys/kernel/tracing/available_filter_functions must show no ' (ftrace)' additions for functions hooked by the named module pattern AND set_ftrace_filter writes must not silently fail while armed. Realistically available_filter_functions just lists all functions; the leak is 'enabled_functions' list in /sys/kernel/tracing/enabled_functions (if CONFIG_FUNCTION_TRACER + instances). Simpler deterministic check: /sys/kernel/tracing/kprobe_events writable? no hidden kprobes should appear. Enumerate tracefs files for any line containing hidden pattern. If tracefs absent \u2192 capability=absent tracefs exit 3.",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 30,
+      "suspected_file": "modules/hide_module.c",
+      "suspected_line": 1,
+      "script": "research_tracing_ftrace_footprint.sh"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "research_bpf_btf_nextid_skip",
+  "surface": "bpf_btf",
+  "syscall": "bpf",
+  "description": "Invariant: BPF_BTF_GET_NEXT_ID enumeration returns ids 1..N with gaps only where hidden id was removed; no id returned is skipped by hidden filter and BPF_OBJ_GET/GET_FD_BY_ID for returned id must not return ENOENT. Armed mode: walk next_id via raw syscall (python ctypes), assert every returned next_id is distinct, strictly increasing, and GET_FD_BY_ID does not return ENOENT for returned ids (catches hidden id being returned by enumeration then fd lookup failing, or skip-loop infinite). Clean mode: exit 0 after confirming enumeration monotonic. If bpf syscall unavailable \u2192 capability=absent bpf exit 3.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 520,
+  "script": "research_bpf_btf_nextid_skip.sh"
+}

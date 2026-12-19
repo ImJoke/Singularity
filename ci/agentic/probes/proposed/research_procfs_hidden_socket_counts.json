@@ -1,0 +1,12 @@
+{
+  "id": "research_procfs_hidden_socket_counts",
+  "surface": "network_procfs",
+  "syscall": "",
+  "description": "Invariant: /proc/net/sockstat TCP inuse count and enumerated /proc/net/tcp rows must be self-consistent after hidden port filtering (no row for HIDDEN_PORT but inuse count still includes hidden sockets \u2192 detectable delta vs control). Use a visible control listening port 9xxxx that appears; check inuse count equals row count for that protocol. Armed: hidden sockets (port 443) cause inuse to exceed enumerable rows. Clean: counts equal within slack. Deterministic: print deltas bounded integers only. Requires python3 to parse; if absent exit 3.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 30,
+  "suspected_file": "modules/hiding_tcp.c",
+  "suspected_line": 1,
+  "script": "research_procfs_hidden_socket_counts.sh"
+}

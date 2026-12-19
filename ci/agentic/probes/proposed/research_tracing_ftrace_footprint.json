@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_ftrace_footprint",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "Invariant: if tracefs is mounted, /sys/kernel/tracing/available_filter_functions must show no ' (ftrace)' additions for functions hooked by the named module pattern AND set_ftrace_filter writes must not silently fail while armed. Realistically available_filter_functions just lists all functions; the leak is 'enabled_functions' list in /sys/kernel/tracing/enabled_functions (if CONFIG_FUNCTION_TRACER + instances). Simpler deterministic check: /sys/kernel/tracing/kprobe_events writable? no hidden kprobes should appear. Enumerate tracefs files for any line containing hidden pattern. If tracefs absent \u2192 capability=absent tracefs exit 3.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 30,
+  "suspected_file": "modules/hide_module.c",
+  "suspected_line": 1,
+  "script": "research_tracing_ftrace_footprint.sh"
+}

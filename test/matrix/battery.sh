@@ -1730,6 +1730,47 @@ PYBPF
     esac
 fi
 
+echo "=== C30: /proc/locks hides locks owned by hidden pids ==="
+# locks_show prints the owner pid of every flock. A hidden process
+# flock()ing an ordinary file leaks that pid here even though it is
+# invisible in every process listing. The locks_show filter must drop
+# lines whose owner pid is hidden while keeping a control process's
+# lock line (LP-1).
+_c30out=$(python3 - <<'PYLCK'
+import ctypes, fcntl, os, subprocess, sys
+libc = ctypes.CDLL(None, use_errno=True)
+# hidden parent: comm matches the hidden pattern list
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+fh = open("/tmp/c30_hidden", "w")
+fcntl.flock(fh, fcntl.LOCK_EX)
+pid = os.fork()
+if pid == 0:
+    # visible helper: non-pattern comm, own flock on another file
+    libc.prctl(15, ctypes.c_char_p(b"c30helper"), 0, 0, 0)
+    fc = open("/tmp/c30_ctl", "w")
+    fcntl.flock(fc, fcntl.LOCK_EX)
+    out = subprocess.run(["cat", "/proc/locks"], capture_output=True, text=True).stdout
+    mine = [l for l in out.splitlines() if str(os.getpid()) in l.split()]
+    par = [l for l in out.splitlines() if str(os.getppid()) in l.split()]
+    print("CTL", len(mine))
+    print("HID", len(par))
+    os._exit(0)
+os.waitpid(pid, 0)
+fcntl.flock(fh, fcntl.LOCK_UN)
+PYLCK
+) 2>/dev/null
+case "$_c30out" in
+    *"CTL 1"*"HID 0"*)
+        ok "locks: hidden owner pid suppressed, control lock line visible";;
+    *"CTL 0"*"HID 0"*)
+        bad "locks: BOTH lines missing — over-filtering breaks the view ($_c30out)";;
+    *"HID 1"*)
+        bad "locks: hidden owner pid LEAKS ($_c30out)";;
+    *)
+        bad "locks: unexpected output ($_c30out)";;
+esac
+rm -f /tmp/c30_hidden /tmp/c30_ctl
+
 echo "=== RESULTS: $PASS pass, $FAIL fail ==="
 [ $FAIL -eq 0 ] && echo "ALL_PASS ($PASS checks)" || echo "FAILED"
 exit $FAIL

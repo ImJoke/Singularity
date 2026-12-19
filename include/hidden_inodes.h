@@ -41,6 +41,9 @@ notrace void nch_fdinfo_filter_exit(void);
  * when the path does not resolve. */
 void nch_ino_add_path(int dfd, const char __user *pathname);
 void nch_ino_del_path(int dfd, const char __user *pathname);
+/* Sleep-free variant for the <4.17 kprobe tier: add the inode held by the
+ * caller's fd (the O_CREAT open's fresh return value). */
+void nch_hidden_ino_add_fd(int fd);
 /* Resolve BEFORE a destructive op (unlink needs the inode to still exist),
  * then drop the counter after it succeeds. */
 struct super_block *nch_sb_of_path(int dfd, const char __user *pathname);

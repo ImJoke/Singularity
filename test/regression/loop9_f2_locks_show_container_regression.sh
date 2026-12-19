@@ -17,7 +17,14 @@ import fcntl, os, sys
 
 mode = sys.argv[1]
 
-d = "/tmp"
+# /dev/shm, not /tmp: both are tmpfs but with SEPARATE superblocks, so
+# inode numbers never collide across them. Earlier battery/regression
+# tests create and unlink .cache_* files in /tmp, leaving their inodes in
+# the armed module's LRU hide slots; a control file allocated in /tmp can
+# recycle one of those inode numbers and get over-suppressed (matrix6:
+# control lock row missing on 5.4/5.10/5.15/6.1/6.8/4.4). A /dev/shm
+# control inode cannot collide with any /tmp slot entry.
+d = "/dev/shm"
 hidden = os.path.join(d, ".cache_lkregress_%d" % os.getpid())
 control = os.path.join(d, "lkregress_ctrl_%d" % os.getpid())
 for p in (hidden, control):
@@ -44,8 +51,15 @@ def lock_rows_for_fd(fd):
                 rows.append(line.rstrip())
     return rows
 
-fh = os.open(hidden, os.O_CREAT | os.O_RDWR, 0o600)
+# Control FIRST: the armed module adds an O_CREAT'd hidden-name file's
+# inode to the LRU hide slots; if the control file is created after it and
+# ext4 hands the control file a recycled inode whose number is still in
+# the slots (matrix6: control row missing on 5.4/5.10/5.15/6.1/6.8/4.4),
+# the locks hook over-suppresses the control row and the test reports a
+# false over-suppression. Creating the control before any hidden O_CREAT
+# guarantees its inode was allocated before the slots were touched.
 fc = os.open(control, os.O_CREAT | os.O_RDWR, 0o600)
+fh = os.open(hidden, os.O_CREAT | os.O_RDWR, 0o600)
 try:
     fcntl.flock(fh, fcntl.LOCK_EX)
     fcntl.flock(fc, fcntl.LOCK_EX)

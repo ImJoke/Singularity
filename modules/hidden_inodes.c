@@ -507,6 +507,31 @@ static notrace struct file *nch_fd_lookup_locked(struct files_struct *files,
     return rcu_dereference_raw(fdt->fd[fd]);
 }
 
+/* Add the inode held by the CALLER's fd. The <4.17 kprobe backend cannot
+ * call nch_ino_add_path from a hook: user_path_at sleeps and a kprobe/
+ * kretprobe handler runs with preemption off. On the post-create path the
+ * hook instead holds a fresh fd (the O_CREAT open's return value), and
+ * files->fdt->fd[] resolves under a spinlock — no sleeping call needed.
+ * The ftrace backend (>=4.17) keeps the path-based add in its syscall
+ * wrappers, so this helper is only reached from the kprobe tier. */
+notrace void nch_hidden_ino_add_fd(int fd)
+{
+    struct files_struct *files = current->files;
+    struct file *target;
+
+    if (fd < 0 || !files)
+        return;
+    spin_lock(&files->file_lock);
+    target = nch_fd_lookup_locked(files, fd);
+    if (target)
+        get_file(target);
+    spin_unlock(&files->file_lock);
+    if (target) {
+        nch_hidden_ino_add(file_inode(target));
+        fput(target);
+    }
+}
+
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static int (*real_seq_fdinfo_open)(struct inode *inode, struct file *file);
 

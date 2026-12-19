@@ -6,7 +6,11 @@
 #include <linux/dcache.h>
 #include <linux/namei.h>
 #include <linux/fs.h>
+/* filelock.h (struct file_lock, file_lock_core) only exists from 5.17, when
+ * the flock/lease types moved out of fs.h; older kernels declare them there. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,17,0)
 #include <linux/filelock.h>
+#endif
 #include <linux/seq_file.h>
 
 /*

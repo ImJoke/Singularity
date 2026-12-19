@@ -31,7 +31,9 @@ static DEFINE_SPINLOCK(sd_lock);
  * armed, a test module could not resolve its OWN address through
  * __module_text_address() — it fell inside our span — and
  * module_address_lookup() returned NULL for the unrelated tls module. */
-#define NCH_SELF_RANGES 8
+/* 12: six mod_mem sections on 6.4+ (TEXT/DATA/RODATA/BSS/INIT_TEXT/INIT_DATA)
+ * with no merging, plus slack for split allocations on other layouts. */
+#define NCH_SELF_RANGES 12
 static unsigned long nch_rng_lo[NCH_SELF_RANGES];
 static unsigned long nch_rng_hi[NCH_SELF_RANGES];
 static int nch_nrng;
@@ -49,10 +51,15 @@ static notrace void nch_add_range(unsigned long b, unsigned long z)
     int i;
     if (!b || !z)
         return;
-    /* Merge overlapping/adjacent ranges so the table stays small without
-     * ever spanning a gap. */
+    /* Merge OVERLAPPING ranges only. Adjacent-but-disjoint allocations
+     * (another module placed right after ours in the execmem region, as
+     * observed on 6.12: the observer module landed next to our BSS and
+     * every module_address_lookup then answered NULL for it, C22) must
+     * NOT be swallowed: a merged range would make nch_self() claim the
+     * neighbour's text and hide a live unrelated module. Overlap test is
+     * strict: b < hi && b+z > lo (touching endpoints are not overlap). */
     for (i = 0; i < nch_nrng; i++) {
-        if (b <= nch_rng_hi[i] && b + z >= nch_rng_lo[i]) {
+        if (b < nch_rng_hi[i] && b + z > nch_rng_lo[i]) {
             if (b < nch_rng_lo[i])
                 nch_rng_lo[i] = b;
             if (b + z > nch_rng_hi[i])

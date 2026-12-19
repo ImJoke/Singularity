@@ -1,0 +1,12 @@
+{
+  "id": "research_process_lineage_ppid",
+  "surface": "process_visibility",
+  "syscall": "openat,read",
+  "description": "Walk /proc/*/stat and verify every ppid resolves to a visible /proc/<pid> directory; while armed, a hidden parent must not leave orphan ppid references. Clean mode must pass with a control process tree.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/hidden_pids.c",
+  "suspected_line": 1,
+  "script": "research_process_lineage_ppid.sh"
+}

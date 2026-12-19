@@ -1,0 +1,12 @@
+{
+  "id": "research_bpf_btf_idr_walk",
+  "surface": "bpf_btf",
+  "syscall": "bpf",
+  "description": "Walk BPF BTF ids via raw bpf(BPF_BTF_GET_NEXT_ID) and verify no BTF object name matches hidden module patterns while armed; clean mode must see the module BTF if present. Uses python3 ctypes; prints capability=absent and exits 3 if bpf syscall is unavailable.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 1,
+  "script": "research_bpf_btf_idr_walk.sh"
+}

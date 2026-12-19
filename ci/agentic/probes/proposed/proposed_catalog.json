@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_bpf_btf_idr_walk",
+      "surface": "bpf_btf",
+      "syscall": "bpf",
+      "description": "Walk BPF BTF ids via raw bpf(BPF_BTF_GET_NEXT_ID) and verify no BTF object name matches hidden module patterns while armed; clean mode must see the module BTF if present. Uses python3 ctypes; prints capability=absent and exits 3 if bpf syscall is unavailable.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_bpf_btf_idr_walk.sh"
+    },
+    {
+      "id": "research_process_lineage_ppid",
+      "surface": "process_visibility",
+      "syscall": "openat,read",
+      "description": "Walk /proc/*/stat and verify every ppid resolves to a visible /proc/<pid> directory; while armed, a hidden parent must not leave orphan ppid references. Clean mode must pass with a control process tree.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/hidden_pids.c",
+      "suspected_line": 1,
+      "script": "research_process_lineage_ppid.sh"
+    },
+    {
+      "id": "research_tracing_kprobe_dynamic_debug",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "Enumerate tracefs kprobe_events, available_filter_functions, and dynamic_debug/control for hook target symbols or module names while armed; clean mode may show them. Prints capability=absent and exits 3 if tracefs is not mounted.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_tracing_kprobe_dynamic_debug.sh"
+    }
+  ]
+}

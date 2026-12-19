@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_kprobe_dynamic_debug",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "Enumerate tracefs kprobe_events, available_filter_functions, and dynamic_debug/control for hook target symbols or module names while armed; clean mode may show them. Prints capability=absent and exits 3 if tracefs is not mounted.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_tracing_kprobe_dynamic_debug.sh"
+}

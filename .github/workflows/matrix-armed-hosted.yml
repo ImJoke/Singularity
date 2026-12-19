@@ -22,6 +22,15 @@ name: armed-matrix-hosted
         description: "Git ref to test; empty uses the dispatched branch"
         type: string
         default: ""
+  push:
+    branches: [main]
+    paths:
+      - 'modules/**'
+      - 'include/**'
+      - 'main.c'
+      - 'Makefile'
+      - 'ci/**'
+      - 'lab/**'
   pull_request:
     types: [labeled, synchronize]
 
@@ -50,7 +59,12 @@ jobs:
           if [ -z "$cells" ]; then
             cells=$(grep -vE '^[[:space:]]*(#|$)' ci/cells-hosted.txt | tr '\n' ' ')
           fi
-          export CELLS_SPEC="$cells" SUITE="$INPUT_SUITE"
+          # Push-triggered runs default to the fast battery suite; dispatch/PR keep their explicit choice.
+          suite="$INPUT_SUITE"
+          if [ -z "$suite" ]; then
+            if [ "${{ github.event_name }}" = "push" ]; then suite=battery; else suite=all; fi
+          fi
+          export CELLS_SPEC="$cells" SUITE="$suite"
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
           suite = os.environ["SUITE"]

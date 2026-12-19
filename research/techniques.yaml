@@ -194,3 +194,7 @@ backlog:
   note: If a 32-bit static binary is added to the VM, test stat64/fstatat64/openat2
     parity against hidden-pattern names via bc_stat_fix_compat/bc_stat_fix64_ia32
     paths.
+- id: timing_and_read_sidechannel
+  priority: low
+  note: Compare stat/read latency distributions for hidden-pattern vs control names;
+    hard to make deterministic without timing output, keep as backlog.

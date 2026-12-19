@@ -112,6 +112,48 @@ techniques:
   - Documentation/bpf/btf.rst
   - modules/bpf_hook.c hook_bpf_map_lookup_elem
   probe_id: ''
+- id: tracefs_kprobe_events_footprint
+  name: tracefs kprobe_events and ftrace filter footprint
+  surface: tracing
+  description: 'The module installs ftrace hooks (audit_log_start, netlink_unicast,
+    bpf internals) and kprobes on <4.17. While armed, /sys/kernel/tracing/kprobe_events
+    must not list any module-origin probe; available_filter_functions and enabled_functions
+    must not differ from clean in a way that names hooked symbols added by the module.
+    Deterministic: compare presence of specific symbol names in kprobe_events and
+    set_ftrace_filter between clean and armed.'
+  priority: high
+  references:
+  - Documentation/trace/kprobetrace.rst
+  - Documentation/trace/ftrace.rst
+  probe_id: research_tracing_kprobe_events_footprint
+- id: bpf_btf_id_walk_hidden
+  name: BPF BTF id enumeration hides module BTF
+  surface: kernel_visibility
+  description: 'bpf(BPF_BTF_GET_NEXT_ID) walks all BTF objects including module BTF
+    loaded via finit_module. The module filters its own nch_hidden_btf_id, but the
+    walk must be verified: enumerate all BTF ids and names from /sys/kernel/btf/*
+    plus raw bpf() calls; no module BTF name may appear while armed. Also verify BPF_BTF_GET_FD_BY_ID
+    for the hidden id returns ENOENT.'
+  priority: high
+  references:
+  - Documentation/bpf/btf.rst
+  - modules/bpf_hook.c hook_bpf
+  probe_id: research_kernel_visibility_btf_id_walk
+- id: proc_fd_socket_inode_inheritance
+  name: Hidden socket inode leak via fd inheritance
+  surface: process_visibility
+  description: 'audit.c records hidden socket inodes by walking hidden/child task
+    fd tables (scan_task_sockets) and hides matching /proc/net rows. A socket fd passed
+    from a hidden-lineage process to a visible helper (fork or SCM_RIGHTS) may still
+    expose socket:[inode] in /proc/<visible>/fd/N while the /proc/net row is suppressed.
+    The inode is a stable identifier that survives PID hiding. Test: create socket
+    in hidden-lineage process, pass fd to visible helper, readlink /proc/<visible>/fd/N,
+    compare with /proc/net/{tcp,unix} rows and /proc/<visible>/fdinfo/N.'
+  priority: high
+  references:
+  - proc(5) /proc/pid/fd
+  - modules/audit.c scan_task_sockets
+  probe_id: research_process_visibility_fd_socket_inode
 backlog:
 - id: open_by_handle_at_bypass
   priority: high
@@ -138,3 +180,17 @@ backlog:
   priority: low
   note: Check /proc/locks for file locks held by hidden PIDs; audit.c does not filter
     locks. Requires a hidden process holding a lock and a visible reader.
+- id: scm_rights_fd_passing_helper
+  priority: high
+  note: Build a small C helper that creates a socket in a hidden-lineage process and
+    passes the fd via SCM_RIGHTS to a visible helper, then compare /proc/<visible>/fd/N
+    readlink with /proc/net rows. Stronger than the unix-socket approximation in research_process_visibility_fd_socket_inode.
+- id: tracefs_instances_and_ftrace_pid
+  priority: medium
+  note: Check /sys/kernel/tracing/instances and set_ftrace_pid for module-origin trace
+    instances or PID filters that reference hidden PIDs while armed.
+- id: compat_ia32_static_binary
+  priority: medium
+  note: If a 32-bit static binary is added to the VM, test stat64/fstatat64/openat2
+    parity against hidden-pattern names via bc_stat_fix_compat/bc_stat_fix64_ia32
+    paths.

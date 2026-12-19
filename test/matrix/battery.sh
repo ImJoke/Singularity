@@ -802,12 +802,10 @@ echo "=== C13b: hidden-pattern AF_UNIX path filtered from /proc/net/unix ==="
 # while a control socket stays listed. Unique per-run names: a stale HIDDEN
 # socket file survives rm -f (rm lstats, sees ENOENT, skips the unlink) and a
 # second bind on it fails EADDRINUSE, which would fake a module failure.
-# <4.17 kprobe backend (P6 backlog): unix_seq_show is ftrace-only, so the
-# filter is not installed there — the same skip pattern as the stat test.
+# unix_seq_show runs on the kprobe backend <4.17 (P6 phase 4, 7c8be92), so
+# C13b/C13c execute on legacy cells too; show_map_vma/vfs_readlink are
+# still ftrace-only there and skip (P6 backlog).
 if [ "$older" = "$KVER_NUM" ] && [ "$KVER_NUM" != "4.17" ]; then
-    ok "kernel $KVER_NUM < 4.17: unix_seq_show filter not ported to kprobe backend (P6)"
-    echo "=== C13c: abstract-namespace AF_UNIX hidden names filtered from /proc/net/unix ==="
-    ok "kernel $KVER_NUM < 4.17: unix_seq_show filter not ported to kprobe backend (P6)"
     echo "=== C13d: hidden file path filtered from /proc/<pid>/maps ==="
     ok "kernel $KVER_NUM < 4.17: show_map_vma filter not ported to kprobe backend (P6)"
     echo "=== C13e: /proc/<pid>/fd readlink target filtered (vfs_readlink hook) ==="

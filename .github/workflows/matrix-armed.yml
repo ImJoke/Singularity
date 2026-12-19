@@ -1,3 +1,6 @@
+# MULTI-KERNEL GATE (self-hosted lab): deep suite per cell on the local runner pool.
+# NOTE: currently no self-hosted runners are online; hosted matrix (matrix-armed-hosted.yml) is the active path.
+# Triggers: weekly cron, manual dispatch, PR label ci/armed.
 name: armed-matrix
 
 "on":

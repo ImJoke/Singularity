@@ -1,3 +1,6 @@
+# AUTONOMOUS R&D LOOP: research job proposes probes (auto-merged PR), adversarial job runs Red/Oracle/Blue
+# in an armed VM, auto-lands validated module patches (agentic/auto-* PRs) and files issues for unpatched leaks.
+# Triggers: manual dispatch (target/cell/suite), weekly cron Monday 03:17 UTC.
 name: agentic-loop
 
 "on":

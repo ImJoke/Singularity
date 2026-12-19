@@ -1730,6 +1730,65 @@ PYBPF
     esac
 fi
 
+echo "=== C36: hidden C2 port filtered from /proc/net/udp ==="
+# UDP counterpart of C13: a hidden process bound to the hidden C2 port on
+# UDP leaks a row in /proc/net/udp (and udp6) even though the TCP listener
+# is filtered. Control listener on visible UDP port 9999 proves the view
+# still works. Bind on the hidden port may be refused by hooked_inet_bind
+# (same topology as C13) — that case asserts the control row instead.
+_c36out=$(python3 - <<'PYUDP'
+import ctypes, os, socket, subprocess, sys
+libc = ctypes.CDLL(None, use_errno=True)
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+ctl = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+ctl.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+ctl.bind(("0.0.0.0", 9999))
+ctlrows = 0
+try:
+    hp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    hp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    hp.bind(("0.0.0.0", 8443))
+except OSError as e:
+    out = ""
+    if e.errno == 98:
+        print("BINDREFUSED 98")
+        sys.stdout.flush(); os._exit(0)
+    print("BINDREFUSED", e.errno)
+    sys.stdout.flush(); os._exit(0)
+out = subprocess.run(["cat", "/proc/net/udp", "/proc/net/udp6"],
+                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                     universal_newlines=True).stdout
+rows = out.count(":20FB")
+ctlrows = out.count(":270F")
+print("ROWS", rows)
+print("CTL", ctlrows)
+sys.stdout.flush(); os._exit(0)
+PYUDP
+) 2>/dev/null
+case "$_c36out" in
+    BINDREFUSED*98)
+        bad "udp: port 8443 already in use — test invalid";;
+    BINDREFUSED*)
+        # hooked_inet_bind refused the hidden-port bind (same topology as
+        # C13): the module is defending; assert the control view still
+        # shows a normal UDP socket, else the refusal proves nothing.
+        _c36ctl=$(sudo -n cat /proc/net/udp /proc/net/udp6 2>/dev/null | awk 'NR>1 {print $2}' | grep -ci ':270F' || true)
+        if [ "${_c36ctl:-0}" -ge 1 ]; then
+            ok "udp: bind on hidden port refused, control 9999 visible"
+        else
+            bad "udp: bind refused but control invisible (ctl=$_c36ctl)"
+        fi;;
+    *"ROWS 0"*"CTL 1"*)
+        ok "udp: 8443 hidden, control 9999 visible";;
+    *"CTL 0"*)
+        bad "udp: control listener invisible — over-hiding ($_c36out)";;
+    *"ROWS"*)
+        bad "udp: hidden port row LEAKS ($_c36out)";;
+    *)
+        bad "udp: unexpected output ($_c36out)";;
+esac
+
+echo "=== C35: /proc/net/netlink hides hidden-socket rows ==="
 echo "=== C35: /proc/net/netlink hides hidden-socket rows ==="
 # A hidden process with a netlink socket (route monitor, uevent
 # listener) leaks a row (portid, inode, uid) in /proc/net/netlink.

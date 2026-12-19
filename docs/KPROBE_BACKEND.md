@@ -262,7 +262,7 @@ The `tpacket_rcv` and `ctnetlink_dump_table` hooks would need kprobe pre_handler
 IP-redirect (drop packet path rather than buffer scrub). This is deferred — not in
 current P7 scope; battery tests do not catch the gap.
 
-## `hooks_write.c` on <4.17 — phases 1-2 landed (`sys_write`, writev family); zero-copy still open
+## `hooks_write.c` on <4.17 — phases 1-3 landed (`sys_write`, writev family, zero-copy vectors)
 
 **Phase 1 (landed):** `sys_write` runs on the kprobe backend via
 `nch_write_kp` — one hook covers both x64 and int-0x80 callers (the
@@ -303,13 +303,29 @@ copies, one hook per symbol covering both caller ABIs. `pwritev`'s
 `pos_lo/pos_hi` and `pwritev2`'s flags live beyond `dx` and are
 irrelevant to a drop-only hook.
 
-**Still empty on <4.17** (`write32` is unnecessary — see above;
-`pwrite64`, `sendfile`, `splice`, `vmsplice`, `tee`,
-`io_uring_enter`, …): consequences on 3.10/4.4:
+**Phase 3 (landed):** the zero-copy vectors run drop-only kprobe
+handlers mirroring `hooked_fd_transfer_common`:
+`sys_sendfile`/`sys_sendfile64` → `nch_sendfile_kp`,
+`sys_copy_file_range` → `nch_copy_file_range_kp`, `sys_splice` →
+`nch_splice_kp`, `sys_vmsplice` → `nch_vmsplice_kp`, `sys_tee` →
+`nch_tee_kp`. Contract per call: SOURCE fd a blocked /proc file
+(`is_blocked_proc_file`, kcore) → `-ENOENT` (the zero-copy path never
+enters `sys_read`, so the read-hook deny cannot see it — the source
+check is what closes that gap); DESTINATION fd a live tracing file →
+fake a full transfer (`NCH_HIDE_CUSTOM` with the requested length in
+`regs->ax`); otherwise pass. C-ABI arg mapping at function entry:
+`sendfile` out=`di` in=`si` count=`cx`; `splice` in=`di` out=`dx`
+len=`r8`; `vmsplice` fd=`di` nr_segs=`dx`; `tee` in=`di` out=`si`
+len=`dx`; `copy_file_range` out=`di` in=`si` len=`r8`. INT3-safe:
+`fget`/`fput` only, no allocations, no user copies — a zero-copy
+vector has no user buffer to scrub, so drop is the only option.
 
-- taint/marker filtering of `pwrite64` does not run; the writev
-  family never had content filtering on any tier (ftrace tier only
-  checks the target file), so nothing regressed there.
+**Still empty on <4.17** (`write32` is unnecessary — see above;
+`pwrite64`, `io_uring_enter`, …): consequences on 3.10/4.4:
+
+- taint/marker filtering of `pwrite64` does not run; the writev and
+  zero-copy families never had content filtering on any tier (ftrace
+  tier only checks the target file), so nothing regressed there.
 - `boot_camouflage` hash substitution runs for `write` only.
 - ftrace/tracing-file taint scrubbing (`hooked_write_ftrace`) passes
   through unfiltered on <4.17 (documented gap, low value: writing to
@@ -317,7 +333,5 @@ irrelevant to a drop-only hook.
 
 **To convert the rest:** each hook needs a kprobe pre_handler with the
 same drop/scrub/pass contract above (`regs->di` = fd directly on
-<4.17). The zero-copy vectors (sendfile/splice/vmsplice/tee) have no
-user buffer to scrub — they can only drop wholesale
-(`NCH_HIDE_CUSTOM`). The per-CPU reentrancy guard is already handled
-by `nch_kp_pre`; hook bodies must NOT touch the preempt count.
+<4.17). The per-CPU reentrancy guard is already handled by
+`nch_kp_pre`; hook bodies must NOT touch the preempt count.

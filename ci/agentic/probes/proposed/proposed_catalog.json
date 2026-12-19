@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_audit_logging_netlink_inode",
+      "surface": "audit_logging",
+      "syscall": "socket,readlinkat",
+      "description": "While armed, a hidden process's netlink audit socket inode must not be enumerable via /proc/net/netlink or /proc/<pid>/fd; a control netlink socket must remain visible. If /proc/net/netlink is unreadable, print capability=absent and exit 3.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_audit_logging_netlink_inode.sh"
+    },
+    {
+      "id": "research_kernel_visibility_btf_enum",
+      "surface": "kernel_visibility",
+      "syscall": "bpf",
+      "description": "While armed, BTF enumeration via /sys/kernel/btf and raw bpf(BPF_BTF_GET_NEXT_ID) must not expose hidden-pattern or module-name BTF objects; a control BTF object (vmlinux) must remain enumerable. If /sys/kernel/btf is absent or bpf syscall unavailable, print capability=absent and exit 3.",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_kernel_visibility_btf_enum.sh"
+    },
+    {
+      "id": "research_tracing_tracefs_footprint",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "While armed, tracefs kprobe_events and dynamic_debug control must not expose hidden-pattern or module-name strings; a control symbol must be visible to prove the file is readable. If tracefs is absent or unreadable, print capability=absent and exit 3.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/bpf_hook.c",
+      "suspected_line": 1,
+      "script": "research_tracing_tracefs_footprint.sh"
+    }
+  ]
+}

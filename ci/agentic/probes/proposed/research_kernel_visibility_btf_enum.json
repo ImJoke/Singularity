@@ -1,0 +1,12 @@
+{
+  "id": "research_kernel_visibility_btf_enum",
+  "surface": "kernel_visibility",
+  "syscall": "bpf",
+  "description": "While armed, BTF enumeration via /sys/kernel/btf and raw bpf(BPF_BTF_GET_NEXT_ID) must not expose hidden-pattern or module-name BTF objects; a control BTF object (vmlinux) must remain enumerable. If /sys/kernel/btf is absent or bpf syscall unavailable, print capability=absent and exit 3.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 1,
+  "script": "research_kernel_visibility_btf_enum.sh"
+}

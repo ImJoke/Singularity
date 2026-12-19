@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_tracefs_footprint",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "While armed, tracefs kprobe_events and dynamic_debug control must not expose hidden-pattern or module-name strings; a control symbol must be visible to prove the file is readable. If tracefs is absent or unreadable, print capability=absent and exit 3.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/bpf_hook.c",
+  "suspected_line": 1,
+  "script": "research_tracing_tracefs_footprint.sh"
+}

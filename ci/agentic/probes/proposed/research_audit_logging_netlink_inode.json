@@ -1,0 +1,12 @@
+{
+  "id": "research_audit_logging_netlink_inode",
+  "surface": "audit_logging",
+  "syscall": "socket,readlinkat",
+  "description": "While armed, a hidden process's netlink audit socket inode must not be enumerable via /proc/net/netlink or /proc/<pid>/fd; a control netlink socket must remain visible. If /proc/net/netlink is unreadable, print capability=absent and exit 3.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_audit_logging_netlink_inode.sh"
+}

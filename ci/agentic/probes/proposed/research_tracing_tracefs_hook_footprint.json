@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_tracefs_hook_footprint",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "Tracefs/kprobe/dynamic_debug must not expose hook symbols (audit_log_start, netlink_unicast, bpf_ringbuf_*, __x64_sys_bpf) while armed; clean mode may show them. Capability=absent if tracefs is not mounted.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_tracing_tracefs_hook_footprint.sh"
+}

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "research_persistence_hash_subst_scope",
+      "surface": "persistence",
+      "syscall": "",
+      "description": "Boot camouflage hash substitution must cover non-standard hash tools; a hash of the initrd computed by a differently-named binary must not reveal a delta vs the baseline. Capability=absent if no initrd or baseline file exists.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/boot_camouflage.c",
+      "suspected_line": 1,
+      "script": "research_persistence_hash_subst_scope.sh"
+    },
+    {
+      "id": "research_procfs_locks_sockstat_delta",
+      "surface": "procfs",
+      "syscall": "",
+      "description": "/proc/locks must not list lock owners with hidden PIDs, and /proc/net/sockstat TCP inuse count must not exceed visible socket rows by a hidden-socket delta while armed. Deterministic count comparison only.",
+      "oracle_mode": "assert",
+      "severity": "medium",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_procfs_locks_sockstat_delta.sh"
+    },
+    {
+      "id": "research_tracing_tracefs_hook_footprint",
+      "surface": "tracing",
+      "syscall": "",
+      "description": "Tracefs/kprobe/dynamic_debug must not expose hook symbols (audit_log_start, netlink_unicast, bpf_ringbuf_*, __x64_sys_bpf) while armed; clean mode may show them. Capability=absent if tracefs is not mounted.",
+      "oracle_mode": "assert",
+      "severity": "high",
+      "probe_timeout": 45,
+      "suspected_file": "modules/audit.c",
+      "suspected_line": 1,
+      "script": "research_tracing_tracefs_hook_footprint.sh"
+    }
+  ]
+}

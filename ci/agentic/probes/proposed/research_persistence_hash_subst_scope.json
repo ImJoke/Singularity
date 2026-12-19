@@ -1,0 +1,12 @@
+{
+  "id": "research_persistence_hash_subst_scope",
+  "surface": "persistence",
+  "syscall": "",
+  "description": "Boot camouflage hash substitution must cover non-standard hash tools; a hash of the initrd computed by a differently-named binary must not reveal a delta vs the baseline. Capability=absent if no initrd or baseline file exists.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/boot_camouflage.c",
+  "suspected_line": 1,
+  "script": "research_persistence_hash_subst_scope.sh"
+}

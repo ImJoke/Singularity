@@ -1,0 +1,12 @@
+{
+  "id": "research_procfs_locks_sockstat_delta",
+  "surface": "procfs",
+  "syscall": "",
+  "description": "/proc/locks must not list lock owners with hidden PIDs, and /proc/net/sockstat TCP inuse count must not exceed visible socket rows by a hidden-socket delta while armed. Deterministic count comparison only.",
+  "oracle_mode": "assert",
+  "severity": "medium",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_procfs_locks_sockstat_delta.sh"
+}

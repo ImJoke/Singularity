@@ -260,11 +260,18 @@ both caller ABIs. The F15 D-Bus filter runs as a kretprobe pair
 (`regs->si` IS the `struct sock *`; `NCH_HIDE_ZERO` stops the row
 before it renders). Battery C13b/C13c now execute on legacy cells.
 
+**Phase 7 (landed, c8e373e):** `sys_bind` runs `hook_inet_bind_kp`
+(`fd=di`, `umymaddr=si`, `addrlen=dx`): the sockaddr is copied under
+`pagefault_disable` into a per-CPU buffer (no `GFP_KERNEL` in the
+INT3 context), the AF_INET/AF_INET6 + PORT + port-in-use decision
+mirrors `nch_inet_bind_common`, and a hit returns `-EADDRINUSE`
+through the new `nch_skip_eaddrinuse` gadget so the caller sees the
+same errno the >=4.17 backend produces. One hook covers x64 and
+int-0x80 callers.
+
 **Still empty on <4.17**:
 `tpacket_rcv` and `ctnetlink_dump_table` (need kprobe pre_handler
-IP-redirect — drop the packet path rather than scrub a buffer),
-`inet_bind` (port-guard bind denial; a `sys_bind` pre_handler with the
-same sockaddr copy pattern as hiding_stat is possible but not ported).
+IP-redirect — drop the packet path rather than scrub a buffer).
 
 **Battery coverage:** C13 (port hidden) passes trivially on legacy cells because no
 active socket exists on the checked port at test time — not because the hook works.

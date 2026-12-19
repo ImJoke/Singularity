@@ -1730,6 +1730,59 @@ PYBPF
     esac
 fi
 
+echo "=== C35: /proc/net/netlink hides hidden-socket rows ==="
+# A hidden process with a netlink socket (route monitor, uevent
+# listener) leaks a row (portid, inode, uid) in /proc/net/netlink.
+# The netlink_seq_show filter must drop the hidden row and keep a
+# control process's row. NETLINK_ROUTE is available unprivileged for
+# reads; vacuous pass if socket creation fails.
+_c35out=$(python3 - <<'PYNL'
+import ctypes, os, socket, subprocess, sys
+libc = ctypes.CDLL(None, use_errno=True)
+# hidden parent: comm matches the hidden pattern list
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+try:
+    hp = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, socket.NETLINK_ROUTE)
+    hp.bind((0, 0))  # auto portid
+except (PermissionError, OSError):
+    print("NONL")
+    sys.exit(0)
+pid = os.fork()
+if pid == 0:
+    # visible helper: non-pattern comm, own netlink socket
+    libc.prctl(15, ctypes.c_char_p(b"c35helper"), 0, 0, 0)
+    try:
+        cp = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, socket.NETLINK_ROUTE)
+        cp.bind((0, 0))
+    except (PermissionError, OSError):
+        print("CTLERR")
+        os._exit(0)
+    out = subprocess.run(["cat", "/proc/net/netlink"], capture_output=True,
+                         text=True).stdout
+    mine = [l for l in out.splitlines()
+            if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
+    par = [l for l in out.splitlines()
+           if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
+    print("CTL", len(mine))
+    print("HID", len(par))
+    os._exit(0)
+os.waitpid(pid, 0)
+hp.close()
+PYNL
+) 2>/dev/null
+case "$_c35out" in
+    *"CTL 1"*"HID 0"*)
+        ok "netlink: hidden netlink row suppressed, control visible";;
+    *"CTL 0"*"HID 0"*)
+        bad "netlink: BOTH rows missing — over-filtering ($_c35out)";;
+    *"HID 1"*)
+        bad "netlink: hidden netlink row LEAKS ($_c35out)";;
+    *"NONL"*|*"CTLERR"*)
+        ok "netlink: netlink unavailable (vacuous)";;
+    *)
+        bad "netlink: unexpected output ($_c35out)";;
+esac
+
 echo "=== C34: /proc/net/icmp hides hidden ping-socket rows ==="
 # A hidden process with a ping socket (SOCK_DGRAM IPPROTO_ICMP —
 # unprivileged, no CAP_NET_RAW) leaks a row in /proc/net/icmp. The

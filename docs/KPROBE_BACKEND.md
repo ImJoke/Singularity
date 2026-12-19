@@ -269,9 +269,19 @@ through the new `nch_skip_eaddrinuse` gadget so the caller sees the
 same errno the >=4.17 backend produces. One hook covers x64 and
 int-0x80 callers.
 
+**Phase 8 (landed, 66f85c3):** `tpacket_rcv` runs
+`hook_tpacket_rcv_kp` (`skb=di`): the same hidden-IP/port decision as
+the ftrace tier, but the header read touches only the linear area
+(`skb_headlen`) — no `skb_linearize` in the INT3 context, a nonlinear
+or truncated header fails open. A hit sets `regs->ax = NET_RX_DROP`
+and returns `NCH_HIDE_CUSTOM`, so the caller sees a dropped packet
+without the original running. Battery C13 (pcap tap) now drops on
+legacy cells too.
+
 **Still empty on <4.17**:
-`tpacket_rcv` and `ctnetlink_dump_table` (need kprobe pre_handler
-IP-redirect — drop the packet path rather than scrub a buffer).
+`ctnetlink_dump_table` (needs the kretprobe skb-trim pattern the
+ftrace tier uses — a Kretprobe on the function rewrites the dump
+length, no IP-redirect needed after all).
 
 **Battery coverage:** C13 (port hidden) passes trivially on legacy cells because no
 active socket exists on the checked port at test time — not because the hook works.

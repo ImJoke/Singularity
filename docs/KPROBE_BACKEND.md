@@ -261,3 +261,25 @@ Active connections established after the C8 loader starts WOULD be visible in
 The `tpacket_rcv` and `ctnetlink_dump_table` hooks would need kprobe pre_handler
 IP-redirect (drop packet path rather than buffer scrub). This is deferred — not in
 current P7 scope; battery tests do not catch the gap.
+
+## Known Gap: `hooks_write.c` output filtering on <4.17
+
+The whole write-family hook table (`write`, `write32`, `pwrite64`,
+`pwrite64_ia32`, `writev`, `sendfile`, `splice`, `vmsplice`, `tee`,
+`io_uring_enter`, …) is **empty on <4.17** (`static struct ftrace_hook
+hooks[0]`). Consequences on 3.10/4.4:
+
+- taint/marker output filtering (`needs_taint_filter` /
+  `needs_marker_filter`, incl. the F-4 pipe NUL-bypass fix) does not run
+  — `f4_mmap_writepipe_bypass_regression` skips these cells (P6).
+- `boot_camouflage` hash substitution (`bc_try_hash_subst`) is not
+  reached — `/proc/sys/kernel/*` reads stay unmodified.
+- `is_archive_comm` / fs-tool sanitization never engage.
+
+**To convert:** each hook needs a kprobe pre_handler IP-redirect with
+the arg-adapter above (`regs->di` = fd directly on <4.17), a kretprobe
+scrubbing the user buffer on return for passthrough cases, and the
+per-CPU reentrancy guard when calling the original write. The
+`copy_from_user` in the pre_handler is legal (process context, no
+spinlock held), but `buf_is_text`/`buffer_has_marker` must stay
+allocation-free or use the existing per-CPU scratch buffers.

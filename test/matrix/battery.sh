@@ -1609,24 +1609,14 @@ echo "=== C28: hidden-socket inode not leaked via SCM_RIGHTS fd pass ==="
 _c28=$(python3 - <<'PYEOF'
 import ctypes, os, socket, array, sys
 libc = ctypes.CDLL(None, use_errno=True)
-libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
-srv = socket.socket()
-srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-try:
-    srv.bind(("127.0.0.1", 8443))
-except OSError as e:
-    print("BINDFAIL", e.errno); sys.exit(0)
-srv.listen(1)
-a, b = socket.socketpair()
-fds = array.array('i', [srv.fileno()])
+# The helper must be forked BEFORE the parent hides itself: children
+# born after prctl are recorded by the fork handler and their sockets
+# land in the hidden inode table too, which makes the control socket
+# unreadable as well (matrix hosted@1cc9b22 cell 1: CTL_LINK ERR2).
 pid = os.fork()
 if pid == 0:
     libc.prctl(15, ctypes.c_char_p(b"c28helper"), 0, 0, 0)
-    # Control socket belongs to the VISIBLE helper (this child), not to
-    # the hidden parent: scan_task_sockets registers every fd of a
-    # hidden task, so a parent-owned control socket would be hidden too
-    # and the assertion could not separate over-hiding from a real pass.
-    ctl = socket.socket()
+    a, ctl = socket.socketpair(), socket.socket()
     ctl.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     ctl.bind(("127.0.0.1", 19999)); ctl.listen(1)
     msg, anc, flag, addr = a.recvmsg(64, socket.CMSG_SPACE(4))
@@ -1644,8 +1634,16 @@ if pid == 0:
         print("HIDDEN_LINK", r1)
         print("CTL_LINK", r2)
     sys.stdout.flush(); os._exit(0)
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+srv = socket.socket()
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+try:
+    srv.bind(("127.0.0.1", 8443))
+except OSError as e:
+    print("BINDFAIL", e.errno); sys.exit(0)
+srv.listen(1)
 a.close()
-b.sendmsg([b"fd"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds.tobytes())])
+b.sendmsg([b"fd"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array('i', [srv.fileno()]).tobytes())])
 os.waitpid(pid, 0)
 PYEOF
 ) 2>/dev/null
@@ -1808,14 +1806,10 @@ echo "=== C35: /proc/net/netlink hides hidden-socket rows ==="
 _c35out=$(python3 - <<'PYNL'
 import ctypes, os, socket, subprocess, sys
 libc = ctypes.CDLL(None, use_errno=True)
-# hidden parent: comm matches the hidden pattern list
-libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
-try:
-    hp = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, socket.NETLINK_ROUTE)
-    hp.bind((0, 0))  # auto portid
-except (PermissionError, OSError):
-    print("NONL")
-    sys.exit(0)
+# Fork the helper BEFORE the parent hides itself: children born after
+# prctl are recorded by the fork handler and their sockets land in the
+# hidden inode table too, suppressing the control row as well
+# (matrix hosted@1cc9b22 cell 1: BOTH rows missing).
 pid = os.fork()
 if pid == 0:
     # visible helper: non-pattern comm, own netlink socket
@@ -1831,11 +1825,23 @@ if pid == 0:
                          universal_newlines=True).stdout
     mine = [l for l in out.splitlines()
             if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
-    par = [l for l in out.splitlines()
-           if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
     print("CTL", len(mine))
-    print("HID", len(par))
     sys.stdout.flush(); os._exit(0)
+# hidden parent: comm matches the hidden pattern list
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+try:
+    hp = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, socket.NETLINK_ROUTE)
+    hp.bind((0, 0))  # auto portid
+except (PermissionError, OSError):
+    print("NONL")
+    sys.exit(0)
+out = subprocess.run(["cat", "/proc/net/netlink"], stdout=subprocess.PIPE,
+                     stderr=subprocess.PIPE,
+                     universal_newlines=True).stdout
+par = [l for l in out.splitlines()
+       if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
+print("HID", len(par))
+sys.stdout.flush()
 os.waitpid(pid, 0)
 hp.close()
 PYNL
@@ -1861,15 +1867,10 @@ echo "=== C34: /proc/net/icmp hides hidden ping-socket rows ==="
 _c34out=$(python3 - <<'PYICMP'
 import ctypes, os, socket, subprocess, sys
 libc = ctypes.CDLL(None, use_errno=True)
-# hidden parent: comm matches the hidden pattern list
-libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
-try:
-    hp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM,
-                       socket.IPPROTO_ICMP)  # ping socket
-    hp.connect(("127.0.0.1", 0))  # unconnected ping sockets don't list
-except (PermissionError, OSError):
-    print("NOICMP")
-    sys.exit(0)
+# Fork the helper BEFORE the parent hides itself: children born after
+# prctl are recorded by the fork handler and their sockets land in the
+# hidden inode table too, suppressing the control row as well
+# (matrix hosted@1cc9b22 cell 1: BOTH rows missing).
 pid = os.fork()
 if pid == 0:
     # visible helper: non-pattern comm, own ping socket
@@ -1886,11 +1887,24 @@ if pid == 0:
                          universal_newlines=True).stdout
     mine = [l for l in out.splitlines()
             if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
-    par = [l for l in out.splitlines()
-           if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
     print("CTL", len(mine))
-    print("HID", len(par))
     sys.stdout.flush(); os._exit(0)
+# hidden parent: comm matches the hidden pattern list
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+try:
+    hp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM,
+                       socket.IPPROTO_ICMP)  # ping socket
+    hp.connect(("127.0.0.1", 0))  # unconnected ping sockets don't list
+except (PermissionError, OSError):
+    print("NOICMP")
+    sys.exit(0)
+out = subprocess.run(["cat", "/proc/net/icmp"], stdout=subprocess.PIPE,
+                     stderr=subprocess.PIPE,
+                     universal_newlines=True).stdout
+par = [l for l in out.splitlines()
+       if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
+print("HID", len(par))
+sys.stdout.flush()
 os.waitpid(pid, 0)
 hp.close()
 PYICMP
@@ -1916,13 +1930,10 @@ echo "=== C33: /proc/net/raw hides hidden-socket rows ==="
 _c33out=$(python3 - <<'PYRAW'
 import ctypes, os, socket, subprocess, sys
 libc = ctypes.CDLL(None, use_errno=True)
-# hidden parent: comm matches the hidden pattern list
-libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
-try:
-    hp = socket.socket(socket.AF_INET, socket.SOCK_RAW, 255)  # IPPROTO_RAW
-except (PermissionError, OSError):
-    print("NORAW")
-    sys.exit(0)
+# Fork the helper BEFORE the parent hides itself: children born after
+# prctl are recorded by the fork handler and their sockets land in the
+# hidden inode table too, suppressing the control row as well
+# (matrix hosted@1cc9b22 cell 1: BOTH rows missing).
 pid = os.fork()
 if pid == 0:
     # visible helper: non-pattern comm, own SOCK_RAW socket
@@ -1937,11 +1948,22 @@ if pid == 0:
                          universal_newlines=True).stdout
     mine = [l for l in out.splitlines()
             if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
-    par = [l for l in out.splitlines()
-           if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
     print("CTL", len(mine))
-    print("HID", len(par))
     sys.stdout.flush(); os._exit(0)
+# hidden parent: comm matches the hidden pattern list
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+try:
+    hp = socket.socket(socket.AF_INET, socket.SOCK_RAW, 255)  # IPPROTO_RAW
+except (PermissionError, OSError):
+    print("NORAW")
+    sys.exit(0)
+out = subprocess.run(["cat", "/proc/net/raw"], stdout=subprocess.PIPE,
+                     stderr=subprocess.PIPE,
+                     universal_newlines=True).stdout
+par = [l for l in out.splitlines()
+       if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
+print("HID", len(par))
+sys.stdout.flush()
 os.waitpid(pid, 0)
 hp.close()
 PYRAW
@@ -1967,13 +1989,10 @@ echo "=== C32: /proc/net/packet hides hidden-socket rows ==="
 _c32out=$(python3 - <<'PYPKT'
 import ctypes, os, socket, subprocess, sys
 libc = ctypes.CDLL(None, use_errno=True)
-# hidden parent: comm matches the hidden pattern list
-libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
-try:
-    hp = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, 3)  # ETH_P_ALL
-except (PermissionError, OSError):
-    print("NOAF")
-    sys.exit(0)
+# Fork the helper BEFORE the parent hides itself: children born after
+# prctl are recorded by the fork handler and their sockets land in the
+# hidden inode table too, suppressing the control row as well
+# (matrix hosted@1cc9b22 cell 1: BOTH rows missing).
 pid = os.fork()
 if pid == 0:
     # visible helper: non-pattern comm, own AF_PACKET socket
@@ -1988,11 +2007,22 @@ if pid == 0:
                          universal_newlines=True).stdout
     mine = [l for l in out.splitlines()
             if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
-    par = [l for l in out.splitlines()
-           if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
     print("CTL", len(mine))
-    print("HID", len(par))
     sys.stdout.flush(); os._exit(0)
+# hidden parent: comm matches the hidden pattern list
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+try:
+    hp = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, 3)  # ETH_P_ALL
+except (PermissionError, OSError):
+    print("NOAF")
+    sys.exit(0)
+out = subprocess.run(["cat", "/proc/net/packet"], stdout=subprocess.PIPE,
+                     stderr=subprocess.PIPE,
+                     universal_newlines=True).stdout
+par = [l for l in out.splitlines()
+       if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
+print("HID", len(par))
+sys.stdout.flush()
 os.waitpid(pid, 0)
 hp.close()
 PYPKT
@@ -2046,18 +2076,18 @@ echo "=== C30: /proc/locks hides locks owned by hidden pids ==="
 _c30out=$(python3 - <<'PYLCK'
 import ctypes, fcntl, os, subprocess, sys, time
 libc = ctypes.CDLL(None, use_errno=True)
-# hidden parent: comm matches the hidden pattern list
-libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
-fh = open("/tmp/c30_hidden", "w")
-fcntl.flock(fh, fcntl.LOCK_EX)
+# The control lock must belong to a process that was NEVER part of the
+# hidden lineage: every fork made after prctl is recorded by the fork
+# handler (even grandchildren re-parented to init), so its owner pid is
+# suppressed by the same rule (matrix hosted@1cc9b22 cell 1: BOTH lines
+# missing). Fork the helper BEFORE the parent hides itself; the helper
+# forks a grandchild that takes the lock and sleeps, the middle exits
+# so the grandchild re-parents to init, and the grandchild pid travels
+# back through a pipe for the exact-match assertion.
+r, w = os.pipe()
 pid = os.fork()
 if pid == 0:
-    # The control lock must belong to a process OUTSIDE the hidden
-    # lineage: a direct child is a child of a hidden pid and is
-    # suppressed by the same rule (matrix hosted@9e49220 cell 1:
-    # BOTH lines missing). Fork a grandchild, keep the lock in it, and
-    # exit the middle process so the grandchild is re-parented to init
-    # — its owner pid then passes the lineage check.
+    os.close(w)
     libc.prctl(15, ctypes.c_char_p(b"c30helper"), 0, 0, 0)
     gpid = os.fork()
     if gpid == 0:
@@ -2066,15 +2096,20 @@ if pid == 0:
         fcntl.flock(fc, fcntl.LOCK_EX)
         time.sleep(8)  # hold the lock while the parent reads /proc/locks
         os._exit(0)
+    os.write(r, str(gpid).encode())
     os._exit(0)  # middle exits: grandchild re-parents to init
-# give the grandchild time to take the lock and re-parent
-time.sleep(2)
+os.close(r)
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+fh = open("/tmp/c30_hidden", "w")
+fcntl.flock(fh, fcntl.LOCK_EX)
+gpid = int(os.read(w, 32).decode() or 0)
+time.sleep(2)  # give the grandchild time to take the lock
 out = subprocess.run(["cat", "/proc/locks"], stdout=subprocess.PIPE,
                      stderr=subprocess.PIPE,
                      universal_newlines=True).stdout
-par = [l for l in out.splitlines() if str(os.getppid()) in l.split()]
+par = [l for l in out.splitlines() if str(os.getpid()) in l.split()]
 ctl = [l for l in out.splitlines()
-       if l.split()[4:5] and l.split()[4].isdigit() and int(l.split()[4]) not in (os.getpid(), os.getppid()) and int(l.split()[4]) > 1]
+       if l.split()[4:5] and l.split()[4].isdigit() and int(l.split()[4]) == gpid]
 print("CTL", len(ctl))
 print("HID", len(par))
 sys.stdout.flush()

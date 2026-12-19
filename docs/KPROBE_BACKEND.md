@@ -262,7 +262,7 @@ The `tpacket_rcv` and `ctnetlink_dump_table` hooks would need kprobe pre_handler
 IP-redirect (drop packet path rather than buffer scrub). This is deferred — not in
 current P7 scope; battery tests do not catch the gap.
 
-## `hooks_write.c` on <4.17 — phase 1 (`sys_write`) landed; rest of the family still open
+## `hooks_write.c` on <4.17 — phases 1-2 landed (`sys_write`, writev family); zero-copy still open
 
 **Phase 1 (landed):** `sys_write` runs on the kprobe backend via
 `nch_write_kp` — one hook covers both x64 and int-0x80 callers (the
@@ -291,12 +291,25 @@ Return contract (see `kprobe_helper.h`):
   semantics).
 - pass → 0 (original runs untouched).
 
+**Phase 2 (landed):** `sys_writev`, `sys_pwritev`, `sys_pwritev2` run
+`nch_writev_kp` — a drop-only mirror of the ftrace tier's
+`hooked_writev_common`: look the fd up, and if it is a tracing file
+(`is_real_ftrace_enabled` / `is_real_tracing_on` /
+`is_current_tracer`) fake a full-write success (`regs->ax = vlen`,
+`NCH_HIDE_CUSTOM`), else pass. `vlen` is the IOVEC COUNT, not the
+byte total — the ftrace tier returns exactly that, and the kprobe tier
+mirrors the observable behavior on purpose. No allocations, no user
+copies, one hook per symbol covering both caller ABIs. `pwritev`'s
+`pos_lo/pos_hi` and `pwritev2`'s flags live beyond `dx` and are
+irrelevant to a drop-only hook.
+
 **Still empty on <4.17** (`write32` is unnecessary — see above;
-`pwrite64`, `writev`, `sendfile`, `splice`, `vmsplice`, `tee`,
+`pwrite64`, `sendfile`, `splice`, `vmsplice`, `tee`,
 `io_uring_enter`, …): consequences on 3.10/4.4:
 
-- taint/marker filtering of those vectors does not run (the F-4 pipe
-  regression test covers `write` and now PASSES on 3.10/4.4).
+- taint/marker filtering of `pwrite64` does not run; the writev
+  family never had content filtering on any tier (ftrace tier only
+  checks the target file), so nothing regressed there.
 - `boot_camouflage` hash substitution runs for `write` only.
 - ftrace/tracing-file taint scrubbing (`hooked_write_ftrace`) passes
   through unfiltered on <4.17 (documented gap, low value: writing to
@@ -304,8 +317,7 @@ Return contract (see `kprobe_helper.h`):
 
 **To convert the rest:** each hook needs a kprobe pre_handler with the
 same drop/scrub/pass contract above (`regs->di` = fd directly on
-<4.17). `writev` needs an iovec walk under `pagefault_disable`; the
-zero-copy vectors (sendfile/splice/vmsplice/tee) have no user buffer
-to scrub — they can only drop wholesale (`NCH_HIDE_CUSTOM`). The
-per-CPU reentrancy guard is already handled by `nch_kp_pre`; hook
-bodies must NOT touch the preempt count.
+<4.17). The zero-copy vectors (sendfile/splice/vmsplice/tee) have no
+user buffer to scrub — they can only drop wholesale
+(`NCH_HIDE_CUSTOM`). The per-CPU reentrancy guard is already handled
+by `nch_kp_pre`; hook bodies must NOT touch the preempt count.

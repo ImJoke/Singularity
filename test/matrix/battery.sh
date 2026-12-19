@@ -1730,6 +1730,56 @@ PYBPF
     esac
 fi
 
+echo "=== C33: /proc/net/raw hides hidden-socket rows ==="
+# A hidden process with a SOCK_RAW socket (ping, custom ICMP) leaks a
+# row in /proc/net/raw even though tcp/udp/unix rows are filtered. The
+# raw_seq_show filter must drop the hidden row and keep a control
+# process's row. Vacuous pass when SOCK_RAW is unavailable.
+_c33out=$(python3 - <<'PYRAW'
+import ctypes, os, socket, subprocess, sys
+libc = ctypes.CDLL(None, use_errno=True)
+# hidden parent: comm matches the hidden pattern list
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+try:
+    hp = socket.socket(socket.AF_INET, socket.SOCK_RAW, 255)  # IPPROTO_RAW
+except (PermissionError, OSError):
+    print("NORAW")
+    sys.exit(0)
+pid = os.fork()
+if pid == 0:
+    # visible helper: non-pattern comm, own SOCK_RAW socket
+    libc.prctl(15, ctypes.c_char_p(b"c33helper"), 0, 0, 0)
+    try:
+        cp = socket.socket(socket.AF_INET, socket.SOCK_RAW, 255)
+    except (PermissionError, OSError):
+        print("CTLERR")
+        os._exit(0)
+    out = subprocess.run(["cat", "/proc/net/raw"], capture_output=True,
+                         text=True).stdout
+    mine = [l for l in out.splitlines()
+            if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
+    par = [l for l in out.splitlines()
+           if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
+    print("CTL", len(mine))
+    print("HID", len(par))
+    os._exit(0)
+os.waitpid(pid, 0)
+hp.close()
+PYRAW
+) 2>/dev/null
+case "$_c33out" in
+    *"CTL 1"*"HID 0"*)
+        ok "raw: hidden SOCK_RAW row suppressed, control visible";;
+    *"CTL 0"*"HID 0"*)
+        bad "raw: BOTH rows missing — over-filtering ($_c33out)";;
+    *"HID 1"*)
+        bad "raw: hidden SOCK_RAW row LEAKS ($_c33out)";;
+    *"NORAW"*|*"CTLERR"*)
+        ok "raw: SOCK_RAW unavailable (vacuous)";;
+    *)
+        bad "raw: unexpected output ($_c33out)";;
+esac
+
 echo "=== C32: /proc/net/packet hides hidden-socket rows ==="
 # A hidden process with an AF_PACKET socket leaks a row (inode, uid)
 # in /proc/net/packet even though its tcp/udp/unix rows are filtered.

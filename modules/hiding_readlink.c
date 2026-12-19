@@ -118,7 +118,10 @@ static int nch_rl_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
         return 0;               /* fault: fail-open */
     buf[copied] = '\0';
     if (should_hide_path_kern(buf))
-        regs_set_return_value(regs, -ENOENT);
+        /* regs_set_return_value() absent on 3.10/4.4 — write x86_64's
+         * return register directly (kretprobe handlers are x86_64-only
+         * in this tree, same as sd_kallsyms_ret_handler). */
+        regs->ax = (unsigned long)(-ENOENT);
     return 0;
 }
 

@@ -652,6 +652,15 @@ static notrace int hooked_seq_fdinfo_open(struct inode *inode,
     }
     if (target) {
         hit = nch_hidden_ino_hit_verified(file_inode(target));
+        /* loop20 F-4: the inode table only catches files the create
+         * path registered. A hidden-NAMED file that slipped past it
+         * (pre-existing, or an unwired create hook on some kernel)
+         * still leaks its ino: line cross-process — fall back to the
+         * target's own dentry name. */
+        if (!hit && target->f_path.dentry &&
+            target->f_path.dentry->d_name.name)
+            hit = nch_should_hide_name(
+                target->f_path.dentry->d_name.name);
         fput(target);
     }
     if (hit)
@@ -699,6 +708,11 @@ static notrace int hook_seq_fdinfo_open_kp(struct pt_regs *regs)
     }
     if (target) {
         hit = nch_hidden_ino_hit_verified(file_inode(target));
+        /* Same name fallback as the ftrace backend (loop20 F-4). */
+        if (!hit && target->f_path.dentry &&
+            target->f_path.dentry->d_name.name)
+            hit = nch_should_hide_name(
+                target->f_path.dentry->d_name.name);
         fput(target);
     }
     return hit ? -ENOENT : 0;   /* -ENOENT replaces the original's retval */

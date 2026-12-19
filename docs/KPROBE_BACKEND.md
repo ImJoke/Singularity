@@ -243,24 +243,34 @@ KO size grows from ~200 KB to ~845 KB. Acceptable for lab use.
 
 ---
 
-## Known Gap: `hiding_tcp.c` port hiding on <4.17
+## `hiding_tcp.c` port hiding on <4.17 — tcp/udp seq_show landed; unix/tpacket/netlink still open
 
-The 8 ftrace hooks in `hiding_tcp.c` (`tcp4_seq_show`, `tcp6_seq_show`, `udp4_seq_show`,
-`udp6_seq_show`, `tpacket_rcv`, `ctnetlink_dump_table`, `inet_bind`, `unix_seq_show`)
-are **intentionally empty on <4.17** (`static struct ftrace_hook hooks[0]`).
+**Landed (a246236):** `tcp4_seq_show`, `tcp6_seq_show`, `udp4_seq_show`,
+`udp6_seq_show` run `hook_*_seq_show_kp` pre_handlers on <4.17: the
+seq_show C-ABI is `(struct seq_file *seq, void *v)` so `regs->si` IS the
+`struct sock *`; the handler validates `v` (NULL / SEQ_START_TOKEN /
+`1UL` / below PAGE_SIZE are iterator states, not sockets) and returns
+`NCH_HIDE_ZERO` when `should_hide_sock()` matches — the caller renders
+an empty line instead of the socket row. One hook per symbol covers
+both caller ABIs. The F15 D-Bus filter runs as a kretprobe pair
+(`dbus_recvmsg_entry`/`dbus_recvmsg_ret`) on `sys_recvmsg`.
+
+**Still empty on <4.17** (battery C13b/c/d/e skip accordingly):
+`unix_seq_show` (needs the kretprobe post-filter pattern below),
+`tpacket_rcv` and `ctnetlink_dump_table` (need kprobe pre_handler
+IP-redirect — drop the packet path rather than scrub a buffer),
+`inet_bind` (port-guard bind denial; a `sys_bind` pre_handler with the
+same sockaddr copy pattern as hiding_stat is possible but not ported).
 
 **Battery coverage:** C13 (port hidden) passes trivially on legacy cells because no
 active socket exists on the checked port at test time — not because the hook works.
 Active connections established after the C8 loader starts WOULD be visible in
-`/proc/net/tcp` on 3.10/4.4.
+`/proc/net/tcp` on 3.10/4.4 — but tcp4/tcp6_seq_show ARE hooked now, so this
+paragraph applies to the remaining unported hooks only.
 
-**To convert:** Each `seq_show` hook requires a kretprobe that:
+**To convert the rest:** each `seq_show` hook requires a kretprobe that:
 1. Captures the `seq_file *` and buffer bounds in `entry_handler`
 2. Post-filters the written seq_buf data in `ret_handler` (similar to `filter_dirent_buffer`)
-
-The `tpacket_rcv` and `ctnetlink_dump_table` hooks would need kprobe pre_handler
-IP-redirect (drop packet path rather than buffer scrub). This is deferred — not in
-current P7 scope; battery tests do not catch the gap.
 
 ## `hooks_write.c` on <4.17 — phases 1-3 landed (`sys_write`, writev family, zero-copy vectors)
 

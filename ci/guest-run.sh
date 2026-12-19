@@ -137,7 +137,17 @@ ensure_armed() {
 
     if [ "$armed" = 0 ]; then
         sudo -n env TRIGGER_SECRET="$SECRET" python3 "${TREE}/scripts/unlock.py" --write
-        sudo -n env TRIGGER_SECRET="$SECRET" insmod "${TREE}/net_core_helper.ko"
+        # While armed the .ko path is hidden from stat/open, so a stale
+        # armed=0 verdict (probe race right after the unlock refresh at
+        # 1 Hz) makes insmod fail with ENOENT and kills the phase. Retry
+        # through the unlocked state before giving up.
+        local tries=0
+        until sudo -n env TRIGGER_SECRET="$SECRET" insmod "${TREE}/net_core_helper.ko" 2>/dev/null; do
+            tries=$((tries + 1))
+            [ "$tries" -ge 3 ] && break
+            sudo -n env TRIGGER_SECRET="$SECRET" python3 "${TREE}/scripts/unlock.py" --write
+            sleep 2
+        done
         sudo -n env TRIGGER_SECRET="$SECRET" python3 "${TREE}/scripts/unlock.py" --remove
         sleep 3
         sudo -n sh -c ': > /tmp/.cache_ci_probe' || true

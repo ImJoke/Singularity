@@ -153,7 +153,7 @@ ensure_armed() {
 run_test() {
     local name=$1 script=$2
     log_run "$name" sudo -n env "TRIGGER_SECRET=${SECRET}" "NCH_DIR=${TREE}" \
-        "C2_PORT=8443" "HIDDEN_PORT=19999" bash "${TREE}/${script}"
+        "C2_PORT=8443" "CANARY_PORT=19999" bash "${TREE}/${script}"
 }
 
 case "$PHASE" in

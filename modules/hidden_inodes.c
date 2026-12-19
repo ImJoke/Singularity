@@ -45,7 +45,7 @@
  * oracle. Track the exact (dev, ino) pairs behind the sb counter so a
  * locks_show filter can drop those lines. Value-keyed (no pointer
  * lifetime issues): capture before a destructive op, drop after success. */
-#define NCH_HIDDEN_INO_MAX 64
+#define NCH_HIDDEN_INO_MAX 512
 
 struct nch_sb_slot {
     dev_t dev;
@@ -57,6 +57,7 @@ struct nch_ino_slot {
     dev_t dev;
     u64 ino;
     bool used;
+    unsigned long stamp;    /* jiffies at last add/hit: LRU victim choice */
 };
 
 static struct nch_sb_slot nch_sb_slots[NCH_HIDDEN_SB_MAX];
@@ -65,24 +66,43 @@ static DEFINE_SPINLOCK(nch_hidden_lock);
 
 static notrace void nch_ino_table_add(dev_t dev, u64 ino)
 {
-    int i, free_slot = -1;
+    int i, free_slot = -1, victim = -1;
 
     if (!ino)
         return;
+    spin_lock(&nch_hidden_lock);
     for (i = 0; i < NCH_HIDDEN_INO_MAX; i++) {
         if (nch_ino_slots[i].used && nch_ino_slots[i].dev == dev &&
-            nch_ino_slots[i].ino == ino)
-            return;             /* already tracked */
+            nch_ino_slots[i].ino == ino) {
+            nch_ino_slots[i].stamp = jiffies;   /* refresh LRU */
+            spin_unlock(&nch_hidden_lock);
+            return;
+        }
         if (!nch_ino_slots[i].used && free_slot < 0)
             free_slot = i;
     }
     if (free_slot >= 0) {
-        nch_ino_slots[free_slot].used = true;
-        nch_ino_slots[free_slot].dev = dev;
-        nch_ino_slots[free_slot].ino = ino;
+        victim = free_slot;
+    } else {
+        /* Table full: overwrite the least-recently-touched slot. The old
+         * orphan's locks line may re-expose (a detector sees a stale inode
+         * number), but a NEW hidden file's locks line leaking is the worse
+         * oracle — the fresh file is what a live probe just created. */
+        unsigned long oldest = ~0UL;
+        for (i = 0; i < NCH_HIDDEN_INO_MAX; i++) {
+            if (nch_ino_slots[i].stamp < oldest) {
+                oldest = nch_ino_slots[i].stamp;
+                victim = i;
+            }
+        }
     }
-    /* 65th distinct hidden inode: not tracked, the locks filter misses it
-     * (over-exposure), the sb counter stays exact. Never corrupts a slot. */
+    if (victim >= 0) {
+        nch_ino_slots[victim].used = true;
+        nch_ino_slots[victim].dev = dev;
+        nch_ino_slots[victim].ino = ino;
+        nch_ino_slots[victim].stamp = jiffies;
+    }
+    spin_unlock(&nch_hidden_lock);
 }
 
 
@@ -178,9 +198,7 @@ void nch_hidden_ino_add(struct inode *inode)
 {
     if (inode && inode->i_sb) {
         nch_sb_add(inode->i_sb, 1);
-        spin_lock(&nch_hidden_lock);
         nch_ino_table_add(inode->i_sb->s_dev, inode->i_ino);
-        spin_unlock(&nch_hidden_lock);
     }
 }
 
@@ -237,6 +255,7 @@ bool nch_hidden_ino_hit(const struct inode *inode)
         if (nch_ino_slots[i].used && nch_ino_slots[i].dev == dev &&
             nch_ino_slots[i].ino == inode->i_ino) {
             hit = true;
+            nch_ino_slots[i].stamp = jiffies;   /* refresh LRU */
             break;
         }
     }

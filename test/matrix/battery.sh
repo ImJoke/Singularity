@@ -1,7 +1,7 @@
 #!/bin/bash
 # E2E battery (C1-C20-ish; per-run total varies with mode) for Singularity LKM
 # Run on target VM as lab user with sudo.
-# Build: C2_PORT=8443, HIDDEN_PORT=19999 (decoupled for listener bind)
+# Build: C2_PORT=8443, CANARY_PORT=19999 (decoupled for listener bind)
 set -u
 PASS=0; FAIL=0
 ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }

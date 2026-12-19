@@ -90,6 +90,7 @@ extern asmlinkage void nch_skip_ebadf(void);
 extern asmlinkage void nch_skip_esrch(void);
 extern asmlinkage void nch_skip_zero(void);
 extern asmlinkage void nch_skip_rax(void);
+extern asmlinkage void nch_skip_eaddrinuse(void);
 
 /* mov to the 64-bit register, not %eax: a syscall returns a long, and the
  * glibc syscall wrappers test the FULL rax sign ("testq %rax"). Writing
@@ -116,7 +117,11 @@ asm(".text                                  \n"
     "   retq                                \n"
     ".globl nch_skip_rax                     \n"
     "nch_skip_rax:                           \n"
-    "   retq   /* keep pre_handler's regs->ax */ \n");
+    "   retq   /* keep pre_handler's regs->ax */ \n"
+    ".globl nch_skip_eaddrinuse              \n"
+    "nch_skip_eaddrinuse:                    \n"
+    "   movq $-114, %rax  /* -EADDRINUSE */  \n"
+    "   retq                                \n");
 
 unsigned long nch_skip_addr(int retval)
 {
@@ -127,12 +132,14 @@ unsigned long nch_skip_addr(int retval)
     case 0:       return (unsigned long)nch_skip_zero;
     case NCH_HIDE_ZERO: return (unsigned long)nch_skip_zero;
     case NCH_HIDE_CUSTOM: return (unsigned long)nch_skip_rax;
+    case -EADDRINUSE: return (unsigned long)nch_skip_eaddrinuse;
     default:      return 0;   /* unmapped retval — see contract note */
     }
 }
 
 /* Hook contract: a blocking hook may return ONLY {0, -ENOENT, -EBADF,
- * -ESRCH, NCH_HIDE_ZERO, NCH_HIDE_CUSTOM} on the kprobe backend.
+ * -ESRCH, NCH_HIDE_ZERO, NCH_HIDE_CUSTOM, -EADDRINUSE} on the kprobe
+ * backend.
  * NCH_HIDE_ZERO skips the original but its CALLER sees 0 (kernel-internal
  * callbacks like filldir where 0 = continue/suppressed). NCH_HIDE_CUSTOM
  * skips the original and returns the pre_handler's regs->ax (fake

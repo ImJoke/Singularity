@@ -1696,12 +1696,14 @@ fd, err = bpf(MAP_CREATE, attr)
 if fd < 0:
     print("MAPFAIL", err); sys.exit(0)
 
-# hidden parent: comm matches hidden pattern list
+# The PARENT hides itself (comm matches the hidden pattern list) BEFORE
+# forking: the bpf key under test is the parent pid. Renaming the child
+# instead recorded the child — the parent stayed visible and the lookup
+# legitimately succeeded (matrix hosted@9e49220 cell 1: HIDDEN_LKP 0 0).
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
 pid = os.fork()
 if pid == 0:
-    libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
-    # child acts as the VISIBLE helper only after its OWN pid is visible:
-    # rename to a non-pattern comm so its pid is enumerable.
+    # child acts as the VISIBLE helper: non-pattern comm, own pid key.
     libc.prctl(15, ctypes.c_char_p(b"c29helper"), 0, 0, 0)
     mypid = os.getpid()
     parent = os.getppid()
@@ -1711,10 +1713,14 @@ if pid == 0:
     r2, e2 = bpf(LOOKUP, lattr)
     print("HIDDEN_UPD", r, e)
     print("HIDDEN_LKP", r2, e2)
-    # control: own (visible) pid key
-    uattr2 = struct.pack('<I4xQQQ', fd, ctypes.addressof(ctypes.create_string_buffer(struct.pack('<I', mypid), 4)), ctypes.addressof(ctypes.create_string_buffer(b'\x02' * 8, 8)), 0)
+    # control: a pid outside the hidden lineage entirely. The child is a
+    # child of the hidden parent, so its own pid is suppressed by the
+    # lineage rule too — use init (pid 1): never hidden, never a hidden
+    # child, never a thread.
+    ctlkey = 1
+    uattr2 = struct.pack('<I4xQQQ', fd, ctypes.addressof(ctypes.create_string_buffer(struct.pack('<I', ctlkey), 4)), ctypes.addressof(ctypes.create_string_buffer(b'\x02' * 8, 8)), 0)
     r3, e3 = bpf(UPDATE, uattr2)
-    lattr2 = struct.pack('<I4xQQ', fd, ctypes.addressof(ctypes.create_string_buffer(struct.pack('<I', mypid), 4)), ctypes.addressof(ctypes.create_string_buffer(8)))
+    lattr2 = struct.pack('<I4xQQ', fd, ctypes.addressof(ctypes.create_string_buffer(struct.pack('<I', ctlkey), 4)), ctypes.addressof(ctypes.create_string_buffer(8)))
     r4, e4 = bpf(LOOKUP, lattr2)
     print("CTL_UPD", r3, e3)
     print("CTL_LKP", r4, e4)
@@ -2038,7 +2044,7 @@ echo "=== C30: /proc/locks hides locks owned by hidden pids ==="
 # lines whose owner pid is hidden while keeping a control process's
 # lock line (LP-1).
 _c30out=$(python3 - <<'PYLCK'
-import ctypes, fcntl, os, subprocess, sys
+import ctypes, fcntl, os, subprocess, sys, time
 libc = ctypes.CDLL(None, use_errno=True)
 # hidden parent: comm matches the hidden pattern list
 libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
@@ -2046,18 +2052,32 @@ fh = open("/tmp/c30_hidden", "w")
 fcntl.flock(fh, fcntl.LOCK_EX)
 pid = os.fork()
 if pid == 0:
-    # visible helper: non-pattern comm, own flock on another file
+    # The control lock must belong to a process OUTSIDE the hidden
+    # lineage: a direct child is a child of a hidden pid and is
+    # suppressed by the same rule (matrix hosted@9e49220 cell 1:
+    # BOTH lines missing). Fork a grandchild, keep the lock in it, and
+    # exit the middle process so the grandchild is re-parented to init
+    # — its owner pid then passes the lineage check.
     libc.prctl(15, ctypes.c_char_p(b"c30helper"), 0, 0, 0)
-    fc = open("/tmp/c30_ctl", "w")
-    fcntl.flock(fc, fcntl.LOCK_EX)
-    out = subprocess.run(["cat", "/proc/locks"], stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE,
-                         universal_newlines=True).stdout
-    mine = [l for l in out.splitlines() if str(os.getpid()) in l.split()]
-    par = [l for l in out.splitlines() if str(os.getppid()) in l.split()]
-    print("CTL", len(mine))
-    print("HID", len(par))
-    sys.stdout.flush(); os._exit(0)
+    gpid = os.fork()
+    if gpid == 0:
+        libc.prctl(15, ctypes.c_char_p(b"c30helper"), 0, 0, 0)
+        fc = open("/tmp/c30_ctl", "w")
+        fcntl.flock(fc, fcntl.LOCK_EX)
+        time.sleep(8)  # hold the lock while the parent reads /proc/locks
+        os._exit(0)
+    os._exit(0)  # middle exits: grandchild re-parents to init
+# give the grandchild time to take the lock and re-parent
+time.sleep(2)
+out = subprocess.run(["cat", "/proc/locks"], stdout=subprocess.PIPE,
+                     stderr=subprocess.PIPE,
+                     universal_newlines=True).stdout
+par = [l for l in out.splitlines() if str(os.getppid()) in l.split()]
+ctl = [l for l in out.splitlines()
+       if l.split()[4:5] and l.split()[4].isdigit() and int(l.split()[4]) not in (os.getpid(), os.getppid()) and int(l.split()[4]) > 1]
+print("CTL", len(ctl))
+print("HID", len(par))
+sys.stdout.flush()
 os.waitpid(pid, 0)
 fcntl.flock(fh, fcntl.LOCK_UN)
 PYLCK

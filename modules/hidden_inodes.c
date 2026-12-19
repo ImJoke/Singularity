@@ -455,3 +455,141 @@ notrace void nch_locks_filter_exit(void)
 {
     fh_remove_hooks(nch_locks_hooks, ARRAY_SIZE(nch_locks_hooks));
 }
+
+/* /proc/<pid>/fdinfo/<fd> filter (loop15 F-1..F-4, red_procfs_fdinfo_
+ * hidden_file_inode_cross): seq_show in fs/proc/fd.c prints the held
+ * file's inode ("ino:\t%lu") straight from struct file — no path-based
+ * hiding hook sees it, so a hidden-named file opened while armed leaks
+ * its inode to any cross-process fdinfo reader. locks_show already
+ * suppresses the /proc/locks copy of the same inode.
+ *
+ * seq_show is static AND its name is shared by dozens of unrelated
+ * seq_file callbacks, so it cannot be hooked by name. seq_fdinfo_open
+ * (the .open of proc_fdinfo_file_operations) is a unique kallsyms
+ * symbol and runs before the buffer is filled: returning -ENOENT there
+ * makes the whole fdinfo read fail exactly like stat/open of the hidden
+ * path (ENOENT armed), instead of surgically editing the seq buffer.
+ *
+ * seq_fdinfo_open receives the PROC inode, and the fd lives in the
+ * private struct proc_inode — but the dentry chain carries both numbers
+ * publicly: dentry name = fd, d_parent name = pid. Resolve the task via
+ * find_vpid and the target file via files_lookup_fd_locked (same
+ * task_lock + file_lock discipline as seq_show itself), then consult
+ * the shared hidden-inode table. A vanished task or fd falls through to
+ * the real open, so a racing exit never breaks unrelated fdinfo reads.
+ */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
+static int (*real_seq_fdinfo_open)(struct inode *inode, struct file *file);
+
+static notrace int hooked_seq_fdinfo_open(struct inode *inode,
+                                          struct file *file)
+{
+    const unsigned char *fd_name, *pid_name;
+    unsigned int fd, pid;
+    struct task_struct *task;
+    struct files_struct *files;
+    struct file *target = NULL;
+    bool hit = false;
+
+    if (!inode || !file || !file->f_path.dentry)
+        return real_seq_fdinfo_open(inode, file);
+
+    fd_name = file->f_path.dentry->d_name.name;
+    pid_name = file->f_path.dentry->d_parent ?
+               file->f_path.dentry->d_parent->d_name.name : NULL;
+    if (!fd_name || !pid_name)
+        return real_seq_fdinfo_open(inode, file);
+    if (kstrtouint(fd_name, 10, &fd) ||
+        kstrtouint(pid_name, 10, &pid))
+        return real_seq_fdinfo_open(inode, file);   /* not an fdinfo leaf */
+
+    task = pid_task(find_vpid(pid), PIDTYPE_PID);
+    if (task) {
+        task_lock(task);
+        files = task->files;
+        if (files) {
+            spin_lock(&files->file_lock);
+            target = files_lookup_fd_locked(files, fd);
+            if (target)
+                get_file(target);
+            spin_unlock(&files->file_lock);
+        }
+        task_unlock(task);
+    }
+    if (target) {
+        hit = nch_hidden_ino_hit(file_inode(target));
+        fput(target);
+    }
+    if (hit)
+        return -ENOENT;
+    return real_seq_fdinfo_open(inode, file);
+}
+#else
+static int (*real_seq_fdinfo_open)(struct inode *inode, struct file *file);
+
+static notrace int hook_seq_fdinfo_open_kp(struct pt_regs *regs)
+{
+    struct inode *inode = (struct inode *)regs->di;
+    struct file *file = (struct file *)regs->si;
+    const unsigned char *fd_name, *pid_name;
+    unsigned int fd, pid;
+    struct task_struct *task;
+    struct files_struct *files;
+    struct file *target = NULL;
+    bool hit = false;
+
+    if (!inode || !file || !file->f_path.dentry)
+        return 0;               /* passthrough */
+
+    fd_name = file->f_path.dentry->d_name.name;
+    pid_name = file->f_path.dentry->d_parent ?
+               file->f_path.dentry->d_parent->d_name.name : NULL;
+    if (!fd_name || !pid_name)
+        return 0;
+    if (kstrtouint(fd_name, 10, &fd) ||
+        kstrtouint(pid_name, 10, &pid))
+        return 0;
+
+    task = pid_task(find_vpid(pid), PIDTYPE_PID);
+    if (task) {
+        task_lock(task);
+        files = task->files;
+        if (files) {
+            spin_lock(&files->file_lock);
+            target = files_lookup_fd_locked(files, fd);
+            if (target)
+                get_file(target);
+            spin_unlock(&files->file_lock);
+        }
+        task_unlock(task);
+    }
+    if (target) {
+        hit = nch_hidden_ino_hit(file_inode(target));
+        fput(target);
+    }
+    return hit ? -ENOENT : 0;   /* -ENOENT replaces the original's retval */
+}
+#endif
+
+static struct ftrace_hook nch_fdinfo_hooks[] = {
+    HOOK("seq_fdinfo_open",
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
+         hooked_seq_fdinfo_open,
+#else
+         hook_seq_fdinfo_open_kp,
+#endif
+         &real_seq_fdinfo_open),
+};
+
+notrace int nch_fdinfo_filter_init(void)
+{
+    /* seq_fdinfo_open is static in fs/proc/fd.c — kallsyms fallback
+     * resolves it; absent symbol (no CONFIG_PROC_FS) skips quietly. */
+    return fh_install_hooks_optional(nch_fdinfo_hooks,
+                                     ARRAY_SIZE(nch_fdinfo_hooks));
+}
+
+notrace void nch_fdinfo_filter_exit(void)
+{
+    fh_remove_hooks(nch_fdinfo_hooks, ARRAY_SIZE(nch_fdinfo_hooks));
+}

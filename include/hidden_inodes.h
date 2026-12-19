@@ -31,6 +31,12 @@ bool nch_hidden_ino_hit(const struct inode *inode);
  * inode — the orphan-inode oracle from the loop7 pre-audit. */
 notrace int nch_locks_filter_init(void);
 notrace void nch_locks_filter_exit(void);
+/* /proc/<pid>/fdinfo/<fd> inode filter: hook over seq_fdinfo_open
+ * (unique static in fs/proc/fd.c). Denies the fdinfo open with ENOENT
+ * when the held file is a tracked hidden inode, mirroring the locks_show
+ * filter and the armed stat/open ENOENT semantics. */
+notrace int nch_fdinfo_filter_init(void);
+notrace void nch_fdinfo_filter_exit(void);
 /* Resolve a user path and add/drop its inode's superblock counter. No-op
  * when the path does not resolve. */
 void nch_ino_add_path(int dfd, const char __user *pathname);

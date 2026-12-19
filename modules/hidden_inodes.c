@@ -6,6 +6,7 @@
 #include <linux/dcache.h>
 #include <linux/namei.h>
 #include <linux/fs.h>
+#include <linux/fdtable.h>
 /* filelock.h (struct file_lock, file_lock_core) only exists from 5.17, when
  * the flock/lease types moved out of fs.h; older kernels declare them there. */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,17,0)
@@ -483,16 +484,17 @@ notrace void nch_locks_filter_exit(void)
  * the shared hidden-inode table. A vanished task or fd falls through to
  * the real open, so a racing exit never breaks unrelated fdinfo reads.
  */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
-static int (*real_seq_fdinfo_open)(struct inode *inode, struct file *file);
-
 /* files_lookup_fd_locked() arrived in 5.11; older kernels expose the same
- * locked lookup as fcheck_files() (fdtable.h). */
+ * locked lookup as fcheck_files() (fdtable.h). Defined BEFORE the version
+ * guards: the <4.17 kprobe backend uses it too. */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,11,0)
 #define nch_fd_lookup_locked(files, fd) files_lookup_fd_locked(files, fd)
 #else
 #define nch_fd_lookup_locked(files, fd) fcheck_files(files, fd)
 #endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
+static int (*real_seq_fdinfo_open)(struct inode *inode, struct file *file);
 
 static notrace int hooked_seq_fdinfo_open(struct inode *inode,
                                           struct file *file)

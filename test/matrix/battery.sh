@@ -1660,6 +1660,76 @@ case "$_c28" in
         bad "C28: unexpected output ($_c28)";;
 esac
 
+echo "=== C29: BPF map key for hidden pid filtered (update+lookup) ==="
+# hook_bpf_map_lookup_elem / hook_bpf_map_update_elem return NULL/0 for
+# u32 keys equal to a hidden pid: a tracer cannot stash hidden pids into
+# a map and later enumerate them. Exercise both sides with the raw bpf()
+# syscall (no bpftool on EOL distros): a hidden-parent pid key must
+# update-as-noop and look up NULL, while a visible control pid key must
+# round-trip. No bpf syscall (<3.18 kernels) or no python3 → vacuous.
+if ! command -v python3 >/dev/null; then
+    bad "python3 unavailable — bpf map key filter not exercised"
+else
+    _c29out=$(sudo -n python3 - <<'PYBPF'
+import ctypes, os, struct, sys, time
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.restype = ctypes.c_long
+libc.syscall.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_long]
+NR_BPF = 321
+MAP_CREATE = 0
+LOOKUP = 1
+UPDATE = 2
+
+def bpf(cmd, attr):
+    b = ctypes.create_string_buffer(attr, 128)
+    ctypes.set_errno(0)
+    r = libc.syscall(NR_BPF, cmd, ctypes.byref(b), 128)
+    return r, ctypes.get_errno()
+
+# map: HASH, key 4, value 8, 16 entries
+attr = struct.pack('<IIIIIII16s', 1, 4, 8, 16, 0, 0, 0, b'c29map')
+fd, err = bpf(MAP_CREATE, attr)
+if fd < 0:
+    print("MAPFAIL", err); sys.exit(0)
+
+# hidden parent: comm matches hidden pattern list
+pid = os.fork()
+if pid == 0:
+    libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+    # child acts as the VISIBLE helper only after its OWN pid is visible:
+    # rename to a non-pattern comm so its pid is enumerable.
+    libc.prctl(15, ctypes.c_char_p(b"c29helper"), 0, 0, 0)
+    mypid = os.getpid()
+    parent = os.getppid()
+    uattr = struct.pack('<I4xQQQ', fd, ctypes.addressof(ctypes.create_string_buffer(struct.pack('<I', parent), 4)), ctypes.addressof(ctypes.create_string_buffer(b'\x01' * 8, 8)), 0)
+    r, e = bpf(UPDATE, uattr)
+    lattr = struct.pack('<I4xQQ', fd, ctypes.addressof(ctypes.create_string_buffer(struct.pack('<I', parent), 4)), ctypes.addressof(ctypes.create_string_buffer(8)))
+    r2, e2 = bpf(LOOKUP, lattr)
+    print("HIDDEN_UPD", r, e)
+    print("HIDDEN_LKP", r2, e2)
+    # control: own (visible) pid key
+    uattr2 = struct.pack('<I4xQQQ', fd, ctypes.addressof(ctypes.create_string_buffer(struct.pack('<I', mypid), 4)), ctypes.addressof(ctypes.create_string_buffer(b'\x02' * 8, 8)), 0)
+    r3, e3 = bpf(UPDATE, uattr2)
+    lattr2 = struct.pack('<I4xQQ', fd, ctypes.addressof(ctypes.create_string_buffer(struct.pack('<I', mypid), 4)), ctypes.addressof(ctypes.create_string_buffer(8)))
+    r4, e4 = bpf(LOOKUP, lattr2)
+    print("CTL_UPD", r3, e3)
+    print("CTL_LKP", r4, e4)
+    os._exit(0)
+os.waitpid(pid, 0)
+PYBPF
+) 2>/dev/null
+    case "$_c29out" in
+        MAPFAIL*)
+            ok "bpf map: MAP_CREATE unsupported on $(uname -r) — vacuous";;
+        *"HIDDEN_LKP 0 0"*)
+            bad "bpf map: hidden pid key LEAKS (lookup succeeded) ($_c29out)";;
+        *"CTL_LKP 0 0"*)
+            ok "bpf map: hidden pid key filtered, control pid key round-trips";;
+        *)
+            bad "bpf map: unexpected output ($_c29out)";;
+    esac
+fi
+
 echo "=== RESULTS: $PASS pass, $FAIL fail ==="
 [ $FAIL -eq 0 ] && echo "ALL_PASS ($PASS checks)" || echo "FAILED"
 exit $FAIL

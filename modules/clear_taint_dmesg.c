@@ -1282,6 +1282,15 @@ notrace static bool should_filter_file(const char *filename) {
         strcmp(filename, "enabled_functions") == 0 ||
         strcmp(filename, "available_filter_functions") == 0 ||
         strcmp(filename, "available_filter_functions_addrs") == 0 ||
+        /* loop20 F-2/F-5 (research_tracing_kprobe_events_footprint):
+         * kprobe_events / dynamic_events (6.x merged file) / kprobe_
+         * profile name the probe sites the kprobe backend registers —
+         * line-filter them like the rest of tracefs, dropping only the
+         * lines that carry a hooked symbol so the file keeps its
+         * natural shape. */
+        strcmp(filename, "kprobe_events") == 0 ||
+        strcmp(filename, "dynamic_events") == 0 ||
+        strcmp(filename, "kprobe_profile") == 0 ||
         strcmp(filename, "debug") == 0 || strcmp(filename, "trace") == 0 ||
         strcmp(filename, "vmallocinfo") == 0 ||
         strcmp(filename, "trace_pipe") == 0 ||

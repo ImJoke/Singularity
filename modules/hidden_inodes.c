@@ -387,15 +387,13 @@ void nch_hidden_ino_exit(void)
 #define nch_fl_file(fl)   ((fl)->fl_file)
 #endif
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
-static int (*real_locks_show)(struct seq_file *f, void *v);
-
 /* locks_show receives v = &fl->fl_link (the hlist_node member), NOT the
  * struct file_lock pointer: fs/locks.c does hlist_entry(v, ...). Reading
  * fl_file/c.flc_file off v directly lands on garbage offsets, so the
  * inode check never matched and hidden-file lock rows stayed in
  * /proc/locks (loop9 F-2 red_procfs_locks_inode_crossref). Convert the
- * member pointer back to the owner first. */
+ * member pointer back to the owner first. Defined BEFORE the version
+ * guards: the <4.17 kprobe backend uses it too. */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6,12,0)
 #define nch_fl_from_link(v)                                                  \
     container_of(container_of(v, struct file_lock_core, flc_link),           \
@@ -404,6 +402,9 @@ static int (*real_locks_show)(struct seq_file *f, void *v);
 #define nch_fl_from_link(v)                                                  \
     container_of(v, struct file_lock, fl_link)
 #endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
+static int (*real_locks_show)(struct seq_file *f, void *v);
 
 static notrace int hooked_locks_show(struct seq_file *f, void *v)
 {
@@ -485,6 +486,14 @@ notrace void nch_locks_filter_exit(void)
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,17,0)
 static int (*real_seq_fdinfo_open)(struct inode *inode, struct file *file);
 
+/* files_lookup_fd_locked() arrived in 5.11; older kernels expose the same
+ * locked lookup as fcheck_files() (fdtable.h). */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,11,0)
+#define nch_fd_lookup_locked(files, fd) files_lookup_fd_locked(files, fd)
+#else
+#define nch_fd_lookup_locked(files, fd) fcheck_files(files, fd)
+#endif
+
 static notrace int hooked_seq_fdinfo_open(struct inode *inode,
                                           struct file *file)
 {
@@ -513,7 +522,7 @@ static notrace int hooked_seq_fdinfo_open(struct inode *inode,
         files = task->files;
         if (files) {
             spin_lock(&files->file_lock);
-            target = files_lookup_fd_locked(files, fd);
+            target = nch_fd_lookup_locked(files, fd);
             if (target)
                 get_file(target);
             spin_unlock(&files->file_lock);
@@ -560,7 +569,7 @@ static notrace int hook_seq_fdinfo_open_kp(struct pt_regs *regs)
         files = task->files;
         if (files) {
             spin_lock(&files->file_lock);
-            target = files_lookup_fd_locked(files, fd);
+            target = nch_fd_lookup_locked(files, fd);
             if (target)
                 get_file(target);
             spin_unlock(&files->file_lock);

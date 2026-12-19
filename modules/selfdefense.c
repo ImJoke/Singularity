@@ -213,6 +213,8 @@ static void notrace kprobe_ftrace_thunk(unsigned long ip,
         nch_set_ip(regs, (unsigned long)hook_register_kprobe);
 }
 
+static bool sd_bootstrap_installed;
+
 notrace int sd_bootstrap_kprobe_hook(void)
 {
     unsigned long addr = (unsigned long)&register_kprobe;
@@ -237,12 +239,22 @@ notrace int sd_bootstrap_kprobe_hook(void)
         return err;
     }
 
+    sd_bootstrap_installed = true;
     return 0;
 }
 
 notrace void sd_bootstrap_kprobe_unhook(void)
 {
     unsigned long addr = (unsigned long)&register_kprobe;
+
+    /* The hook() failure path ("bootstrap hook skip (IPMODIFY unavail)")
+     * leaves the ops unregistered; unregistering it anyway trips
+     * FTRACE_WARN_ON in __unregister_ftrace_function (measured on the
+     * 5.10.262 guest: WARNING ftrace.c:349 twice, 2.6s apart, at the
+     * init-err exit). Skip when never installed. */
+    if (!sd_bootstrap_installed)
+        return;
+    sd_bootstrap_installed = false;
     unregister_ftrace_function(&kprobe_hook_ops);
     ftrace_set_filter_ip(&kprobe_hook_ops, addr, 1, 0);
 }

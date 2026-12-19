@@ -278,10 +278,17 @@ and returns `NCH_HIDE_CUSTOM`, so the caller sees a dropped packet
 without the original running. Battery C13 (pcap tap) now drops on
 legacy cells too.
 
-**Still empty on <4.17**:
-`ctnetlink_dump_table` (needs the kretprobe skb-trim pattern the
-ftrace tier uses — a Kretprobe on the function rewrites the dump
-length, no IP-redirect needed after all).
+**Phase 9 (landed, b609229):** `ctnetlink_dump_table` runs as a
+Kretprobe pair (`ctnetlink_dump_entry` saves the skb from `regs->di`;
+`ctnetlink_dump_ret` runs `filter_conntrack_messages` over the
+returned length and `skb_trim`s when a C2 IP/port match was removed).
+The filter is non-sleeping (`memcmp`/`memmove`), so it is safe in the
+kretprobe trampoline context; `regs->ax` keeps the original return
+(netlink consumes `skb->len`, which the trim fixed). `conntrack -L`
+is now filtered on legacy cells too.
+
+**Nothing left on the P6 port list**: every hook the ftrace tier
+installs now has a kprobe-backend equivalent <4.17.
 
 **Battery coverage:** C13 (port hidden) passes trivially on legacy cells because no
 active socket exists on the checked port at test time — not because the hook works.

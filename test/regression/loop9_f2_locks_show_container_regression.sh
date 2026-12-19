@@ -28,8 +28,11 @@ for p in (hidden, control):
 
 fail = 0
 
-def lock_rows_for(path):
-    st = os.stat(path)
+def lock_rows_for_fd(fd):
+    # fstat on the open fd: the armed module returns ENOENT for stat on a
+    # .cache_* basename (name-based hide, not pid-gated), so resolving the
+    # inode through the path would fail before /proc/locks is even read.
+    st = os.fstat(fd)
     # /proc/locks rows carry the inode as "dev:ino" (e.g. 08:01:272577);
     # match ":<ino> " with the dev hex prefix so plain range numbers in
     # other fields can never collide.
@@ -46,8 +49,8 @@ fc = os.open(control, os.O_CREAT | os.O_RDWR, 0o600)
 try:
     fcntl.flock(fh, fcntl.LOCK_EX)
     fcntl.flock(fc, fcntl.LOCK_EX)
-    hrows = lock_rows_for(hidden)
-    crows = lock_rows_for(control)
+    hrows = lock_rows_for_fd(fh)
+    crows = lock_rows_for_fd(fc)
     if not crows:
         print("PROBE-BROKEN: control lock row missing from /proc/locks")
         fail = 1

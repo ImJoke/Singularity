@@ -305,6 +305,12 @@ static int nch_install_ret(struct ftrace_hook *hook)
     hook->kr.kp.pre_handler  = NULL;
     hook->kr.kp.post_handler = nch_dummy_post;
     /* entry_handler / handler / data_size were filled by KHOOK_KRET. */
+    /* Default maxactive = max(10, 2*ncpu): hot paths (vfs_readlink runs
+     * for every /proc/<pid>/fd/cwd/exe scan) exhaust the instance pool
+     * and the kernel silently skips the kretprobe (nmissed++) — the
+     * filter never runs and the readlink target LEAKS (measured on the
+     * 3.10 cell: C13e). Size the pool for the hottest consumer. */
+    hook->kr.maxactive = NCH_KRET_MAXACTIVE;
     return register_kretprobe(&hook->kr);
 }
 

@@ -75,6 +75,13 @@ struct ftrace_hook {          /* name kept for source compat */
     struct kretprobe kr;
 };
 
+/* Kretprobe instance pool: the kernel default (max(10, 2*ncpu)) is too
+ * small for hot paths — vfs_readlink runs for every /proc/<pid>/fd,
+ * cwd and exe scan and exhausts 10 instances, after which the kernel
+ * silently skips the kretprobe (nmissed++) and the filter never runs
+ * (C13e leak on the 3.10 cell). 512 covers the hottest bursts. */
+#define NCH_KRET_MAXACTIVE 512
+
 /* HOOK() macro from ftrace_helper.h works verbatim: kind defaults to
  * NCH_KPRE (zero-filled). Kretprobe tables use KHOOK_KRET. */
 #define KHOOK_KRET(_name, _entry, _ret_handler, _data_size) \

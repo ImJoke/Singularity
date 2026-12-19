@@ -287,6 +287,20 @@ kretprobe trampoline context; `regs->ax` keeps the original return
 (netlink consumes `skb->len`, which the trim fixed). `conntrack -L`
 is now filtered on legacy cells too.
 
+**Phase 10 (landed, 53afc65):** `__x64_sys_read` runs as a Kretprobe
+pair (`kret_read_entry` saves `fd/buf/count` from the C-ABI
+`di/si/dx`; `kret_read_ret` re-fgets the file and post-filters the
+bytes already copied to user space, rewriting `regs->ax` to the
+filtered length). The dispatcher mirrors the ftrace tier's vfs_read
+post-filters: `/proc/net/nf_conntrack` message filter,
+`nf_conntrack_count` reconciliation (subtract `nch_conntrack_hidden_delta`),
+cgroup.procs / children / tasks-JSON pid filtering when a hidden PID
+exists, `trace_pipe` blanking while fake-disabled, and the whole-file
+tainted/kallsyms/kcore denial. Per-CPU scratch under
+`pagefault_disable` only; no allocation in the kretprobe context.
+This closes the pre-existing gap where <4.17 had no /proc read
+filtering at all.
+
 **Nothing left on the P6 port list**: every hook the ftrace tier
 installs now has a kprobe-backend equivalent <4.17.
 

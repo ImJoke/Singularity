@@ -1,0 +1,12 @@
+{
+  "id": "research_tracing_kprobe_events",
+  "surface": "tracing",
+  "syscall": "",
+  "description": "kprobe_events/debugfs kprobes list must not show module-registered probe symbols (audit_log_start, netlink_unicast) while armed; clean shows none either (module not loaded). Invariant: armed tracefs kprobe listing equals clean listing.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_tracing_kprobe_events.sh"
+}

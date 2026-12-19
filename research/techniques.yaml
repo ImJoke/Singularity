@@ -1,66 +1,129 @@
+# Research techniques and backlog (updated by Research Agent)
 version: 1
 techniques:
-  - id: ptrace_visibility
-    name: ptrace attach visibility of hidden processes
-    surface: process_visibility
-    description: Hidden PID must not be attachable or appear in /proc even if ps/stat are filtered; test ptrace(PTRACE_ATTACH) and /proc/<pid>/status consistency against a control process.
-    priority: high
-    references:
-      - Linux ptrace(2)
-    probe_id: ""
-  - id: bpf_btf_module_footprint
-    name: BPF/BTF module footprint
-    surface: kernel_visibility
-    description: Walk /sys/kernel/btf and BTF ids via raw bpf(BPF_BTF_GET_NEXT_ID) to verify module BTF names are hidden.
-    priority: medium
-    references:
-      - Documentation/bpf/btf.rst
-    probe_id: ""
-  - id: tracefs_kprobe_debugfs
-    name: tracefs/kprobe/debugfs hook surface
-    surface: tracing
-    description: Check tracefs kprobe_events, /sys/kernel/debug, and dynamic_debug control files for hook names or symbols.
-    priority: medium
-    references:
-      - Documentation/trace/kprobetrace.rst
-    probe_id: ""
-  - id: audit_finit_module_records
-    name: Audit finit_module record consistency
-    surface: audit_logging
-    description: Verify insmod/unlock and module-load audit events are filtered/suppressed consistently while armed.
-    priority: high
-    references:
-      - Linux audit subsystem
-    probe_id: "log_audit_fingerprint_clean"
-  - id: compat_ia32_stat_openat2
-    name: ia32 compat syscall metadata parity
-    surface: compat_abi
-    description: Exercise 32-bit stat/fstatat/openat2/faccessat2 paths against hidden-pattern names if 32-bit binaries/libc are available.
-    priority: high
-    references:
-      - compat ABI syscall table
-    probe_id: ""
-  - id: timing_and_read_sidechannel
-    name: Timing/read throughput side channel
-    surface: timing
-    description: Compare stat/read latency distributions for hidden-pattern vs control names; detect extra ftrace hook work that leaks existence.
-    priority: low
-    references: []
-    probe_id: ""
-  - id: persistence_initrd_tree
-    name: Persistence/initrd artifact enumeration
-    surface: persistence
-    description: Enumerate initrd, /boot, loader hooks, and systemd units after install for file names or size/hash mismatches.
-    priority: critical
-    references: []
-    probe_id: "persistence_artifacts_hidden"
+- id: ptrace_visibility
+  name: ptrace attach visibility of hidden processes
+  surface: process_visibility
+  description: Hidden PID must not be attachable or appear in /proc even if ps/stat
+    are filtered; test ptrace(PTRACE_ATTACH) and /proc/<pid>/status consistency against
+    a control process.
+  priority: high
+  references:
+  - Linux ptrace(2)
+  probe_id: ''
+- id: bpf_btf_module_footprint
+  name: BPF/BTF module footprint
+  surface: kernel_visibility
+  description: Walk /sys/kernel/btf and BTF ids via raw bpf(BPF_BTF_GET_NEXT_ID) to
+    verify module BTF names are hidden.
+  priority: medium
+  references:
+  - Documentation/bpf/btf.rst
+  probe_id: ''
+- id: tracefs_kprobe_debugfs
+  name: tracefs/kprobe/debugfs hook surface
+  surface: tracing
+  description: Check tracefs kprobe_events, /sys/kernel/debug, and dynamic_debug control
+    files for hook names or symbols.
+  priority: medium
+  references:
+  - Documentation/trace/kprobetrace.rst
+  probe_id: ''
+- id: audit_finit_module_records
+  name: Audit finit_module record consistency
+  surface: audit_logging
+  description: Verify insmod/unlock and module-load audit events are filtered/suppressed
+    consistently while armed.
+  priority: high
+  references:
+  - Linux audit subsystem
+  probe_id: log_audit_fingerprint_clean
+- id: compat_ia32_stat_openat2
+  name: ia32 compat syscall metadata parity
+  surface: compat_abi
+  description: Exercise 32-bit stat/fstatat/openat2/faccessat2 paths against hidden-pattern
+    names if 32-bit binaries/libc are available.
+  priority: high
+  references:
+  - compat ABI syscall table
+  probe_id: ''
+- id: timing_and_read_sidechannel
+  name: Timing/read throughput side channel
+  surface: timing
+  description: Compare stat/read latency distributions for hidden-pattern vs control
+    names; detect extra ftrace hook work that leaks existence.
+  priority: low
+  references: []
+  probe_id: ''
+- id: persistence_initrd_tree
+  name: Persistence/initrd artifact enumeration
+  surface: persistence
+  description: Enumerate initrd, /boot, loader hooks, and systemd units after install
+    for file names or size/hash mismatches.
+  priority: critical
+  references: []
+  probe_id: persistence_artifacts_hidden
+- id: tracefs_kprobe_events_fingerprint
+  name: tracefs kprobe_events symbol leak
+  surface: tracing
+  description: 'Module registers kprobes on audit_log_start/netlink_unicast on 3.10
+    and >=4.17. /sys/kernel/tracing/kprobe_events (or debugfs tracing path) lists
+    registered probe symbols. If module kprobes are not unregistered or names filtered,
+    kprobe_events shows audit_log_start+off entries while armed. Also /sys/kernel/debug/kprobes
+    and /sys/kernel/tracing/enabled_functions. Test: read kprobe_events, /sys/kernel/debug/kprobes/list,
+    /sys/kernel/tracing/enabled_functions, /proc/kallsyms cross-check for hook symbol
+    names while armed vs clean.'
+  priority: high
+  references:
+  - https://docs.kernel.org/trace/kprobetrace.html
+  probe_id: research_tracing_kprobe_events
+- id: audit_netlink_userspace_query
+  name: Audit netlink status/query leak
+  surface: audit_logging
+  description: 'Module hooks netlink_unicast (kernel->user) and audit_log_start, but
+    audit userspace queries kernel via AUDIT_GET on netlink socket: replies carry
+    kernel audit status, pid of audit daemon, and rule dumps (AUDIT_LIST_RULES). Hook
+    only filters unicast payloads by pid/inode/string match; a query reply naming
+    hidden pid or module path in rule lists could pass. Test: bind netlink audit socket,
+    send AUDIT_GET and AUDIT_LIST_RULES, dump reply, grep for hidden pid/module markers
+    while armed.'
+  priority: high
+  references:
+  - https://github.com/linux-audit/audit-userspace
+  probe_id: research_audit_netlink_query
+- id: bpf_btf_get_next_id_skip
+  name: BPF BTF id enumeration skip
+  surface: kernel_visibility
+  description: 'hook_bpf filters BPF_BTF_GET_NEXT_ID by re-invoking orig with advanced
+    start_id. Edge: hidden id is last valid id, next_id returns ENOENT vs clean returning
+    ENOENT at different point; also BPF_BTF_GET_FD_BY_ID returns -ENOENT while clean
+    returns fd for same id. Deterministic check: enumerate all BTF ids armed vs clean,
+    compare id sets and error codes; hidden id must be absent, count must equal clean
+    count.'
+  priority: medium
+  references:
+  - https://docs.kernel.org/bpf/btf.html
+  probe_id: research_bpf_btf_enum
 backlog:
-  - id: open_by_handle_at_bypass
-    priority: high
-    note: Attempt handle-based access/fstat after exporting handles from a clean-like inode if CAP_DAC_READ_SEARCH available.
-  - id: fsopen_fsconfig_mount_surface
-    priority: medium
-    note: Check new mount API visibility paths for hidden mounts/filesystems.
-  - id: /proc/locks_and_vmallocinfo
-    priority: medium
-    note: Cross-check locks and vmallocinfo for hidden process/module footprints.
+- id: open_by_handle_at_bypass
+  priority: high
+  note: Attempt handle-based access/fstat after exporting handles from a clean-like
+    inode if CAP_DAC_READ_SEARCH available.
+- id: fsopen_fsconfig_mount_surface
+  priority: medium
+  note: Check new mount API visibility paths for hidden mounts/filesystems.
+- id: /proc/locks_and_vmallocinfo
+  priority: medium
+  note: Cross-check locks and vmallocinfo for hidden process/module footprints.
+- id: dynamic_debug_control_leak
+  priority: medium
+  note: Check /sys/kernel/debug/dynamic_debug/control for module pr_debug call sites
+    while armed; module uses notrace but DYNAMIC_DEBUG entries may still exist.
+- id: ftrace_enabled_functions_count
+  priority: high
+  note: Count lines in /sys/kernel/tracing/enabled_functions armed vs clean; IPMODIFY
+    slots on sys_write/sys_bpf/etc are a fixed fingerprint delta.
+- id: perf_ringbuf_stale_records
+  priority: low
+  note: Pre-hook-install perf ring buffer records for hidden pids may persist; test
+    mmap read of existing perf events after module load.

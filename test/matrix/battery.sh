@@ -802,15 +802,9 @@ echo "=== C13b: hidden-pattern AF_UNIX path filtered from /proc/net/unix ==="
 # while a control socket stays listed. Unique per-run names: a stale HIDDEN
 # socket file survives rm -f (rm lstats, sees ENOENT, skips the unlink) and a
 # second bind on it fails EADDRINUSE, which would fake a module failure.
-# unix_seq_show runs on the kprobe backend <4.17 (P6 phase 4, 7c8be92), so
-# C13b/C13c execute on legacy cells too; show_map_vma/vfs_readlink are
-# still ftrace-only there and skip (P6 backlog).
-if [ "$older" = "$KVER_NUM" ] && [ "$KVER_NUM" != "4.17" ]; then
-    echo "=== C13d: hidden file path filtered from /proc/<pid>/maps ==="
-    ok "kernel $KVER_NUM < 4.17: show_map_vma filter not ported to kprobe backend (P6)"
-    echo "=== C13e: /proc/<pid>/fd readlink target filtered (vfs_readlink hook) ==="
-    ok "kernel $KVER_NUM < 4.17: vfs_readlink filter not ported to kprobe backend (P6)"
-else
+# All four C13b/c/d/e filters run on the kprobe backend <4.17 now
+# (P6 phases 4-6: unix_seq_show 7c8be92, show_map_vma 129e33c,
+# vfs_readlink kretprobe 0a28bc3) — no legacy-cell skips left.
 UXH="/tmp/.cache_helper_probe_$$_battery"
 UXC="/tmp/uxctl_battery_$$_probe"
 python3 - "$UXH" "$UXC" <<'PYEOF' > /tmp/uxbind.out 2>&1 &
@@ -976,7 +970,6 @@ else
     fi
 fi
 rm -f "/tmp/.cache_helper_mapstest_$$" "/tmp/mapstest_control_$$" /tmp/fdlink_probe.out 2>/dev/null
-fi
 
 echo "=== C14: ftrace liveness + tracefs plausibility (v8.6) ==="
 # F1/SD-2: enabling a tracer flips recs — with the stale-snapshot bug this

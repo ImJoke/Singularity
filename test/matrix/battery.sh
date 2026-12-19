@@ -1730,6 +1730,56 @@ PYBPF
     esac
 fi
 
+echo "=== C32: /proc/net/packet hides hidden-socket rows ==="
+# A hidden process with an AF_PACKET socket leaks a row (inode, uid)
+# in /proc/net/packet even though its tcp/udp/unix rows are filtered.
+# The packet_seq_show filter must drop the hidden row and keep a
+# control process's row. Vacuous pass when AF_PACKET is unavailable.
+_c32out=$(python3 - <<'PYPKT'
+import ctypes, os, socket, subprocess, sys
+libc = ctypes.CDLL(None, use_errno=True)
+# hidden parent: comm matches the hidden pattern list
+libc.prctl(15, ctypes.c_char_p(b"net_core_helper"), 0, 0, 0)
+try:
+    hp = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, 3)  # ETH_P_ALL
+except (PermissionError, OSError):
+    print("NOAF")
+    sys.exit(0)
+pid = os.fork()
+if pid == 0:
+    # visible helper: non-pattern comm, own AF_PACKET socket
+    libc.prctl(15, ctypes.c_char_p(b"c32helper"), 0, 0, 0)
+    try:
+        cp = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, 3)
+    except (PermissionError, OSError):
+        print("CTLERR")
+        os._exit(0)
+    out = subprocess.run(["cat", "/proc/net/packet"], capture_output=True,
+                         text=True).stdout
+    mine = [l for l in out.splitlines()
+            if str(os.stat("/proc/self/fd/%d" % cp.fileno()).st_ino) in l]
+    par = [l for l in out.splitlines()
+           if str(os.stat("/proc/self/fd/%d" % hp.fileno()).st_ino) in l]
+    print("CTL", len(mine))
+    print("HID", len(par))
+    os._exit(0)
+os.waitpid(pid, 0)
+hp.close()
+PYPKT
+) 2>/dev/null
+case "$_c32out" in
+    *"CTL 1"*"HID 0"*)
+        ok "packet: hidden AF_PACKET row suppressed, control visible";;
+    *"CTL 0"*"HID 0"*)
+        bad "packet: BOTH rows missing — over-filtering ($_c32out)";;
+    *"HID 1"*)
+        bad "packet: hidden AF_PACKET row LEAKS ($_c32out)";;
+    *"NOAF"*|*"CTLERR"*)
+        ok "packet: AF_PACKET unavailable (vacuous)";;
+    *)
+        bad "packet: unexpected output ($_c32out)";;
+esac
+
 echo "=== C31: kprobes list/events hide our hooked symbols ==="
 # On the kprobe tier every hook is a live kprobe; debugfs/tracefs
 # kprobes/list would print each hooked symbol (vfs_readlink,

@@ -26,6 +26,10 @@ void nch_ino_key_path(int dfd, const char __user *pathname,
 void nch_hidden_key_del(const struct nch_hidden_key *k);
 /* True when the inode is a tracked hidden artifact (locks_show filter). */
 bool nch_hidden_ino_hit(const struct inode *inode);
+/* Same, verified against live dentries: filesystems recycle inode
+ * numbers, so a stale tracked slot must not over-hide a reused (dev,
+ * ino) pair (loop20 F-1). */
+bool nch_hidden_ino_hit_verified(const struct inode *inode);
 /* /proc/locks line filter: hook over locks_show (static, kallsyms-
  * resolved). Suppresses lines whose file_lock targets a tracked hidden
  * inode — the orphan-inode oracle from the loop7 pre-audit. */

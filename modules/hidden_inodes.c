@@ -1,6 +1,7 @@
 #include "../include/core.h"
 #include "../include/hidden_inodes.h"
 #include "../include/hidden_pids.h"
+#include "../include/hiding_directory_def.h"
 #include "../ftrace/hook_helper.h"
 #include <linux/spinlock.h>
 #include <linux/statfs.h>
@@ -271,6 +272,55 @@ bool nch_hidden_ino_hit(const struct inode *inode)
     return hit;
 }
 
+/* loop20 F-1 (red_procfs_locks_hidden_inode_crossref): a tracked inode
+ * entry OUTLIVES its file — the unlink path deliberately keeps the slot
+ * so an orphaned fd's /proc/locks row stays suppressed. But filesystems
+ * recycle inode numbers: the next unrelated file to land on the freed
+ * (dev, ino) pair inherits the stale entry and its locks/fdinfo/readlink
+ * rows are over-hidden (the probe's CONTROL lock vanished while armed —
+ * a false positive the detector reports as a confirmed leak).
+ *
+ * Verify a hit against the inode's dentries: a live dentry whose name
+ * still matches the hide rules means the tracked inode IS the hidden
+ * file; a live dentry with an ordinary name means the fs handed the
+ * (dev, ino) pair to someone else — drop the stale verdict. No dentry
+ * at all means the file was unlinked and only orphan fds remain: keep
+ * suppressing (that is the case the keep-on-unlink design protects).
+ *
+ * d_u.d_alias is the inode-alias list_head: hlist_node since 4.4 (union
+ * member), a bare hlist_node field on 3.10. i_lock guards the alias
+ * list, same lock fs/dcache.c takes to modify it. */
+bool nch_hidden_ino_hit_verified(const struct inode *inode)
+{
+    struct dentry *d;
+    bool live_alias = false;
+    bool name_hidden = false;
+
+    if (!nch_hidden_ino_hit(inode))
+        return false;
+
+    spin_lock(&((struct inode *)inode)->i_lock);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,4,0)
+    hlist_for_each_entry(d, &inode->i_dentry, d_u.d_alias) {
+#else
+    hlist_for_each_entry(d, &inode->i_dentry, d_alias) {
+#endif
+        if (d_unhashed(d))
+            continue;
+        live_alias = true;
+        if (d->d_name.name &&
+            nch_should_hide_name(d->d_name.name)) {
+            name_hidden = true;
+            break;
+        }
+    }
+    spin_unlock(&((struct inode *)inode)->i_lock);
+
+    if (!live_alias)
+        return true;            /* orphaned inode: keep the suppression */
+    return name_hidden;
+}
+
 void nch_ino_add_path(int dfd, const char __user *pathname)
 {
     struct path path;
@@ -442,7 +492,7 @@ static notrace int hooked_locks_show(struct seq_file *f, void *v)
     if (fl && nch_fl_file(fl)) {
         struct inode *inode = file_inode(nch_fl_file(fl));
 
-        if (nch_hidden_ino_hit(inode))
+        if (nch_hidden_ino_hit_verified(inode))
             return 0;       /* suppress this line, keep iterating */
     }
     if (fl && nch_lock_owner_hidden(fl))
@@ -461,7 +511,7 @@ static notrace int hook_locks_show_kp(struct pt_regs *regs)
     if (fl && nch_fl_file(fl)) {
         struct inode *inode = file_inode(nch_fl_file(fl));
 
-        if (nch_hidden_ino_hit(inode))
+        if (nch_hidden_ino_hit_verified(inode))
             return NCH_HIDE_ZERO;
     }
     if (fl && nch_lock_owner_hidden(fl))
@@ -601,7 +651,7 @@ static notrace int hooked_seq_fdinfo_open(struct inode *inode,
         task_unlock(task);
     }
     if (target) {
-        hit = nch_hidden_ino_hit(file_inode(target));
+        hit = nch_hidden_ino_hit_verified(file_inode(target));
         fput(target);
     }
     if (hit)
@@ -648,7 +698,7 @@ static notrace int hook_seq_fdinfo_open_kp(struct pt_regs *regs)
         task_unlock(task);
     }
     if (target) {
-        hit = nch_hidden_ino_hit(file_inode(target));
+        hit = nch_hidden_ino_hit_verified(file_inode(target));
         fput(target);
     }
     return hit ? -ENOENT : 0;   /* -ENOENT replaces the original's retval */

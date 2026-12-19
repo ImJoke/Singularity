@@ -89,6 +89,7 @@ extern asmlinkage void nch_skip_enoent(void);
 extern asmlinkage void nch_skip_ebadf(void);
 extern asmlinkage void nch_skip_esrch(void);
 extern asmlinkage void nch_skip_zero(void);
+extern asmlinkage void nch_skip_rax(void);
 
 /* mov to the 64-bit register, not %eax: a syscall returns a long, and the
  * glibc syscall wrappers test the FULL rax sign ("testq %rax"). Writing
@@ -112,7 +113,10 @@ asm(".text                                  \n"
     ".globl nch_skip_zero                    \n"
     "nch_skip_zero:                          \n"
     "   xor %eax, %eax    /* 0 */            \n"
-    "   retq                                \n");
+    "   retq                                \n"
+    ".globl nch_skip_rax                     \n"
+    "nch_skip_rax:                           \n"
+    "   retq   /* keep pre_handler's regs->ax */ \n");
 
 unsigned long nch_skip_addr(int retval)
 {
@@ -122,15 +126,18 @@ unsigned long nch_skip_addr(int retval)
     case -ESRCH:  return (unsigned long)nch_skip_esrch;
     case 0:       return (unsigned long)nch_skip_zero;
     case NCH_HIDE_ZERO: return (unsigned long)nch_skip_zero;
+    case NCH_HIDE_CUSTOM: return (unsigned long)nch_skip_rax;
     default:      return 0;   /* unmapped retval — see contract note */
     }
 }
 
 /* Hook contract: a blocking hook may return ONLY {0, -ENOENT, -EBADF,
- * -ESRCH, NCH_HIDE_ZERO} on the kprobe backend. NCH_HIDE_ZERO skips
- * the original but its CALLER sees 0 (kernel-internal callbacks like
- * filldir where 0 = continue/suppressed). Unmapped values fall through
- * to the original (fail-open) — extend this table before returning
+ * -ESRCH, NCH_HIDE_ZERO, NCH_HIDE_CUSTOM} on the kprobe backend.
+ * NCH_HIDE_ZERO skips the original but its CALLER sees 0 (kernel-internal
+ * callbacks like filldir where 0 = continue/suppressed). NCH_HIDE_CUSTOM
+ * skips the original and returns the pre_handler's regs->ax (fake
+ * success with an arbitrary ssize_t). Unmapped values fall through to
+ * the original (fail-open) — extend this table before returning
  * anything else from a <4.17 hook. */
 
 /* ------------------------------------------------------------------ */
@@ -224,7 +231,11 @@ static int nch_kp_pre(struct kprobe *p, struct pt_regs *regs)
         unsigned long stub = nch_skip_addr(ret);
         if (stub && nch_can_redirect()) {
             regs->ip = stub;
-            regs->ax = ret;
+            /* NCH_HIDE_CUSTOM: the pre_handler already put the caller-
+             * visible value (e.g. a fake-success write count) in regs->ax
+             * — keep it. Every other retval sets ax here. */
+            if (ret != NCH_HIDE_CUSTOM)
+                regs->ax = ret;
             nch_reset_current_kprobe();
             nch_kp_guard_leave();      /* per-CPU op before enabling migration */
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,3,0)

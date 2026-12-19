@@ -262,24 +262,50 @@ The `tpacket_rcv` and `ctnetlink_dump_table` hooks would need kprobe pre_handler
 IP-redirect (drop packet path rather than buffer scrub). This is deferred — not in
 current P7 scope; battery tests do not catch the gap.
 
-## Known Gap: `hooks_write.c` output filtering on <4.17
+## `hooks_write.c` on <4.17 — phase 1 (`sys_write`) landed; rest of the family still open
 
-The whole write-family hook table (`write`, `write32`, `pwrite64`,
-`pwrite64_ia32`, `writev`, `sendfile`, `splice`, `vmsplice`, `tee`,
-`io_uring_enter`, …) is **empty on <4.17** (`static struct ftrace_hook
-hooks[0]`). Consequences on 3.10/4.4:
+**Phase 1 (landed):** `sys_write` runs on the kprobe backend via
+`nch_write_kp` — one hook covers both x64 and int-0x80 callers (the
+kernel has already unpacked args into the C ABI on <4.17, so
+`regs->di/si/dx` are fd/buf/count for both; see the `nch_ia32_caller`
+note in `hiding_stat.c`). The body is INT3-safe: every allocation is
+`GFP_ATOMIC`, every user copy is wrapped in `pagefault_disable()`
+(a faulting page returns -EFAULT instead of sleeping), and no helper
+that kmallocs `GFP_KERNEL` (`hooked_write_ftrace`, the 2MB kvmalloc
+buffer) is reached. Filtering runs only for `count <= BUF_SIZE` (4096);
+larger writes pass through unfiltered.
 
-- taint/marker output filtering (`needs_taint_filter` /
-  `needs_marker_filter`, incl. the F-4 pipe NUL-bypass fix) does not run
-  — `f4_mmap_writepipe_bypass_regression` skips these cells (P6).
-- `boot_camouflage` hash substitution (`bc_try_hash_subst`) is not
-  reached — `/proc/sys/kernel/*` reads stay unmodified.
-- `is_archive_comm` / fs-tool sanitization never engage.
+Return contract (see `kprobe_helper.h`):
+- drop (antiforensic log path by hidden/child pid, hidden-content
+  match, cpio-listing full suppression, marker/taint filter produced
+  zero lines) → `NCH_HIDE_CUSTOM` with `regs->ax = count`: the caller
+  sees a FULL-WRITE success while nothing reaches the file/pipe. The
+  new `nch_skip_rax` gadget (`retq` only) preserves the pre_handler's
+  `regs->ax`; every other retval still overwrites it in
+  `nch_kp_pre`.
+- scrub (cpio line filter, marker/taint line filter, fs-tool
+  sanitize) → the user buffer is rewritten via `copy_to_user` under
+  `pagefault_disable`, `regs->dx` is shrunk to the filtered length,
+  and the hook returns 0 so the ORIGINAL write consumes the scrubbed
+  buffer (caller sees the filtered byte count, matching real write
+  semantics).
+- pass → 0 (original runs untouched).
 
-**To convert:** each hook needs a kprobe pre_handler IP-redirect with
-the arg-adapter above (`regs->di` = fd directly on <4.17), a kretprobe
-scrubbing the user buffer on return for passthrough cases, and the
-per-CPU reentrancy guard when calling the original write. The
-`copy_from_user` in the pre_handler is legal (process context, no
-spinlock held), but `buf_is_text`/`buffer_has_marker` must stay
-allocation-free or use the existing per-CPU scratch buffers.
+**Still empty on <4.17** (`write32` is unnecessary — see above;
+`pwrite64`, `writev`, `sendfile`, `splice`, `vmsplice`, `tee`,
+`io_uring_enter`, …): consequences on 3.10/4.4:
+
+- taint/marker filtering of those vectors does not run (the F-4 pipe
+  regression test covers `write` and now PASSES on 3.10/4.4).
+- `boot_camouflage` hash substitution runs for `write` only.
+- ftrace/tracing-file taint scrubbing (`hooked_write_ftrace`) passes
+  through unfiltered on <4.17 (documented gap, low value: writing to
+  tracefs from a hidden task is already an anomaly).
+
+**To convert the rest:** each hook needs a kprobe pre_handler with the
+same drop/scrub/pass contract above (`regs->di` = fd directly on
+<4.17). `writev` needs an iovec walk under `pagefault_disable`; the
+zero-copy vectors (sendfile/splice/vmsplice/tee) have no user buffer
+to scrub — they can only drop wholesale (`NCH_HIDE_CUSTOM`). The
+per-CPU reentrancy guard is already handled by `nch_kp_pre`; hook
+bodies must NOT touch the preempt count.

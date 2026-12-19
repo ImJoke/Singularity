@@ -30,6 +30,10 @@
 
 
 #define NCH_HIDE_ZERO (-100000)   /* outside errno range; maps to nch_skip_zero */
+/* NCH_HIDE_CUSTOM: skip the original and hand the CALLER the value the
+ * pre_handler already left in regs->ax (fake-success write path: the
+ * syscall must report `count`, not a fixed constant). */
+#define NCH_HIDE_CUSTOM (-100001) /* outside errno range; maps to nch_skip_rax */
 #include <linux/kprobes.h>
 #include <linux/version.h>
 #include <linux/percpu.h>

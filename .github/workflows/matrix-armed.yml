@@ -24,6 +24,15 @@ name: armed-matrix
         default: ""
   schedule:
     - cron: "17 2 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - 'modules/**'
+      - 'include/**'
+      - 'main.c'
+      - 'Makefile'
+      - 'ci/**'
+      - 'lab/**'
   pull_request:
     types: [labeled, synchronize]
 

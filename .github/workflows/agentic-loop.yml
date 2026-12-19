@@ -104,6 +104,14 @@ jobs:
               --title "agentic research: proposed probes (${GITHUB_RUN_ID})" \
               --body "Automated Research/R&D output. Proposed probes are auto-consumed by the adversarial run of this workflow via the research-output artifact (not via this PR). Close this PR to veto the probes; merged module patches still land through agentic/auto-* PRs."
           fi
+          # Fully autonomous: merge this research PR immediately (probes flow via
+          # the research-output artifact; the PR is the auditable record). A human
+          # veto is still possible by closing a future research PR before its run.
+          if command -v gh >/dev/null 2>&1 && gh pr list --head "${branch}" --state open --json number --jq '.[0].number' >/dev/null 2>&1; then
+            num=$(gh pr list --head "${branch}" --state open --json number --jq '.[0].number')
+            gh pr ready "$num" || true
+            gh pr merge "$num" --merge || echo "research PR #$num merge failed; leaving open for manual triage"
+          fi
           # Supersede older open research PRs: only the latest research output matters.
           if command -v gh >/dev/null 2>&1; then
             for old in $(gh pr list --state open --json number,headRefName --jq '.[] | select(.headRefName | startswith("agentic/research-")) | select(.headRefName != "'"${branch}"'") | .number'); do

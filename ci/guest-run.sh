@@ -152,8 +152,12 @@ ensure_armed() {
 
 run_test() {
     local name=$1 script=$2
+    # sudo resets the environment, so an exported PROBE_MODE never reaches
+    # the test unless it is passed explicitly (loop9_f2 contract: the
+    # regression phase runs its tests against the armed module).
     log_run "$name" sudo -n env "TRIGGER_SECRET=${SECRET}" "NCH_DIR=${TREE}" \
-        "C2_PORT=8443" "CANARY_PORT=19999" bash "${TREE}/${script}"
+        "C2_PORT=8443" "CANARY_PORT=19999" "PROBE_MODE=${PROBE_MODE:-clean}" \
+        bash "${TREE}/${script}"
 }
 
 case "$PHASE" in

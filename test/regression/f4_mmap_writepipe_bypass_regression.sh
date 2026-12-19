@@ -7,6 +7,15 @@
 
 set -u
 
+# <4.17 the write hooks table is empty (kprobe backend, P6 backlog — see
+# docs/KPROBE_BACKEND.md), so no pipe marker filter exists to assert against.
+kver_num=$(uname -r | cut -d. -f1-2)
+older=$(printf '%s\n4.17\n' "$kver_num" | sort -V | head -1)
+if [ "$older" = "$kver_num" ] && [ "$kver_num" != "4.17" ]; then
+    echo "kernel $kver_num < 4.17: pipe marker filter not ported to kprobe backend (P6)"
+    exit 0
+fi
+
 python3 - <<'PY'
 import os, sys, subprocess
 

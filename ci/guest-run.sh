@@ -221,6 +221,11 @@ case "$PHASE" in
         fi
         ensure_services
         ensure_armed
+        # Regression tests run against the ARMED module: PROBE_MODE=armed is
+        # the contract (loop9_f2 asserts the hidden lock row is suppressed
+        # and the control row survives). Without it the default "clean"
+        # branch expects rows the armed module correctly hides.
+        export PROBE_MODE=armed
         for script in "${tests[@]}"; do
             base=$(basename "$script" .sh)
             run_test "regression-${base}" "$script"

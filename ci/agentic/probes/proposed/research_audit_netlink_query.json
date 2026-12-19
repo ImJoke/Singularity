@@ -1,0 +1,12 @@
+{
+  "id": "research_audit_netlink_query",
+  "surface": "audit_logging",
+  "syscall": "socket,bind,sendto,recvfrom",
+  "description": "Invariant: raw netlink AUDIT_GET/AUDIT_LIST_RULES queries from userspace must return consistent status while armed; audit.c hooks netlink_unicast (kernel->user) so reply suppression or counter gaps are detectable. Deterministic: fixed queries, no timing.",
+  "oracle_mode": "assert",
+  "severity": "high",
+  "probe_timeout": 45,
+  "suspected_file": "modules/audit.c",
+  "suspected_line": 1,
+  "script": "research_audit_netlink_query.sh"
+}

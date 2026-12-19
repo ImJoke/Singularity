@@ -341,10 +341,25 @@ static struct module *(*orig_module_address)(unsigned long addr);
 
 static notrace struct module *hook_module_address(unsigned long addr)
 {
+    /* Ask the real lookup FIRST: if it resolves a live module that is not
+     * ours, that module must win over our range check. On 6.12 execmem a
+     * neighbour module (the C22 observer) can land adjacent to our BSS and
+     * an over-wide self range would otherwise claim its text and answer
+     * NULL for every one of its lookups (measured: mal(self)=<null>,
+     * matrix run 50470270403 cell 9, while the identical code passed the
+     * same cell in the previous run — layout lottery, so the deny must be
+     * provably scoped). Our own module is OFF mod_tree (mod_tree_hide), so
+     * orig never returns THIS_MODULE for our text — the nch_self() deny
+     * below stays the only path that hides us. */
+    struct module *m = orig_module_address(addr);
+
+    if (m && m != THIS_MODULE)
+        return m;
+
     if (nch_self(addr))
         return NULL;
 
-    return orig_module_address(addr);
+    return m;
 }
 
 /* v6.11: tracefs integrity. t_show() -> print_rec() -> kallsyms_lookup()
@@ -362,6 +377,19 @@ static notrace const char *
 hook_kallsyms_lookup(unsigned long addr, unsigned long *symbolsize,
                      unsigned long *offset, char **modname, char *namebuf)
 {
+    /* Neighbour rule FIRST (same as hook_module_address): if the real
+     * lookup resolves a symbol, serve it even when an over-wide self
+     * range claims the address — a fabricated kernel_helper name for a
+     * live neighbour's symbol is a fabrication oracle. Our own text has
+     * no core-kallsyms entry and is off mod_tree, so orig answers NULL
+     * for every genuinely-self address and the plausible fill below
+     * still runs for it. */
+    {
+        const char *real = orig_kallsyms_lookup(addr, symbolsize, offset,
+                                                modname, namebuf);
+        if (real && real[0])
+            return real;
+    }
     if (nch_self(addr)) {
         /* Find the closest snap entry to compute a plausible offset.
          * snap[] holds pre-hook function entry points. */
@@ -402,7 +430,7 @@ hook_kallsyms_lookup(unsigned long addr, unsigned long *symbolsize,
         }
         return namebuf;
     }
-    return orig_kallsyms_lookup(addr, symbolsize, offset, modname, namebuf);
+    return NULL;
 }
 
 static struct module *(*orig_find_module)(const char *name);

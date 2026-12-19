@@ -53,6 +53,21 @@ notrace static bool mod_tree_remove_self(void)
             if (!mod->mem[t].size)
                 continue;
 
+            /* The kernel already erased every init-class node from
+             * mod_tree when the module reached MODULE_STATE_LIVE
+             * (mod_tree_remove_init). rb_erase() does not clear the
+             * erased node's __rb_parent_color or its stale child
+             * pointers, so the guard below cannot tell an erased node
+             * from a linked one and re-erasing a stale node rewrites
+             * OTHER nodes' pointers from stale data — a corrupted
+             * latch tree whose mod_find() then misses live modules
+             * (measured: C22 mal(self)=<null>, matrix runs
+             * 50470270403/50472040772 cell 9, while the identical
+             * erase sequence passed one run earlier: whether the
+             * stale re-erase corrupts depends on the tree shape). */
+            if (mod_mem_type_is_init(t))
+                continue;
+
             n0 = &mod->mem[t].mtn.node.node[0];
             n1 = &mod->mem[t].mtn.node.node[1];
             r0 = &mod_tree_ptr->tree[0];
@@ -101,6 +116,13 @@ notrace static bool mod_tree_remove_self(void)
     /* Ubuntu 4.4.302 ABI: mtn_core/mtn_init directly on struct module */
     {
         int i;
+        /* mtn_core is still linked while the module is live. mtn_init was
+         * already erased by the kernel's own mod_tree_remove_init() when
+         * the module reached MODULE_STATE_LIVE, and rb_erase() leaves the
+         * erased node's parent color and stale child pointers intact, so
+         * re-erasing it rewrites OTHER nodes' pointers from stale data —
+         * the same latch-tree corruption fixed in the NCH_HAVE_MOD_MEM
+         * path above (C22 mal(self)=<null>). */
         for (i = 0; i < 2; i++) {
             struct rb_root *root = &mod_tree_ptr->tree[i];
             struct rb_node *n = &mod->mtn_core.node.node[i];
